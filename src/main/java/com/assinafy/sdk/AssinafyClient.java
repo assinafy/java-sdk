@@ -15,10 +15,8 @@ import com.assinafy.sdk.request.CreateSignerRequest;
 import com.assinafy.sdk.request.SignerReference;
 import com.assinafy.sdk.request.UpdateSignerRequest;
 import com.assinafy.sdk.request.UploadAndRequestSignaturesRequest;
-import com.assinafy.sdk.resources.ApiKeyResource;
 import com.assinafy.sdk.resources.ScheduledSendResource;
 import com.assinafy.sdk.resources.AssignmentResource;
-import com.assinafy.sdk.resources.AuthenticationResource;
 import com.assinafy.sdk.resources.BaseResource;
 import com.assinafy.sdk.resources.ContractResource;
 import com.assinafy.sdk.resources.DocumentResource;
@@ -44,9 +42,10 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Entry point for Assinafy API operations. Credentials are optional for login and public
- * document endpoints; authenticated and account-scoped operations require the corresponding
- * credential/account configuration.
+ * Entry point for Assinafy API operations. Authenticate with a workspace API key, or with an
+ * OAuth access token for an application acting in a user's workspace. Credentials are optional only
+ * for the public document and signer-code endpoints; account-scoped operations also need an
+ * account ID.
  *
  * <p>The client is thread-safe when used with its default OkHttp transport. Resource accessors
  * return the instances owned by this client.
@@ -69,8 +68,6 @@ public class AssinafyClient {
     private final FieldResource fields;
     private final TagResource tags;
     private final PublicDocumentResource publicDocuments;
-    private final ApiKeyResource apiKeys;
-    private final AuthenticationResource authentication;
     private final UserResource users;
     private final OAuthResource oauth;
     private final Logger logger;
@@ -79,7 +76,7 @@ public class AssinafyClient {
     /**
      * Build a client from {@code options}, constructing the default OkHttp-backed transport.
      *
-     * @param options authentication, endpoint, timeout, webhook, and logging options
+     * @param options authentication, endpoint, timeout, and logging options
      * @throws NullPointerException if {@code options} is {@code null}
      * @throws ValidationException if the configured timeout is not positive
      * @throws IllegalArgumentException if the configured base URL is invalid
@@ -123,12 +120,8 @@ public class AssinafyClient {
         this.fields = new FieldResource(http, defaultAccountId, this.logger);
         this.tags = new TagResource(http, defaultAccountId, this.logger);
         this.publicDocuments = new PublicDocumentResource(http, this.logger);
-        this.apiKeys = new ApiKeyResource(http, this.logger);
-        this.authentication = new AuthenticationResource(http, this.logger);
         this.users = new UserResource(http, this.logger);
-        this.oauth = new OAuthResource(http, publicHttp,
-                options.getBaseUrl() != null ? options.getBaseUrl() : AssinafyClientOptions.DEFAULT_BASE_URL,
-                options.getTimeoutMs(), this.logger);
+        this.oauth = new OAuthResource(http, publicHttp, baseUrl(options), options.getTimeoutMs(), this.logger);
     }
 
     /**
@@ -150,7 +143,7 @@ public class AssinafyClient {
      *
      * @param apiKey API key sent in the {@code X-Api-Key} header
      * @param accountId default account for account-scoped operations
-     * @param extras optional base URL, token, webhook secret, timeout, and logger settings;
+     * @param extras optional base URL, token, timeout, and logger settings;
      *               {@code null} uses defaults
      * @return a configured client
      */
@@ -168,13 +161,19 @@ public class AssinafyClient {
     }
 
     private static ApiHttpClient buildHttp(AssinafyClientOptions options) {
+        return new OkHttpApiClient(baseUrl(options), options.getApiKey(), options.getToken(), timeoutMs(options));
+    }
+
+    private static String baseUrl(AssinafyClientOptions options) {
         Objects.requireNonNull(options, "options");
+        return options.getBaseUrl() != null ? options.getBaseUrl() : AssinafyClientOptions.DEFAULT_BASE_URL;
+    }
+
+    private static long timeoutMs(AssinafyClientOptions options) {
         if (options.getTimeoutMs() <= 0) {
             throw new ValidationException("Timeout must be greater than zero");
         }
-        // OkHttpApiClient normalises the base URL in its constructor (single source of truth).
-        String baseUrl = options.getBaseUrl() != null ? options.getBaseUrl() : AssinafyClientOptions.DEFAULT_BASE_URL;
-        return new OkHttpApiClient(baseUrl, options.getApiKey(), options.getToken(), options.getTimeoutMs());
+        return options.getTimeoutMs();
     }
 
     /** {@return operations for sending and managing document envelopes} */
@@ -192,12 +191,7 @@ public class AssinafyClient {
      * connection.
      */
     private static ApiHttpClient buildPublicHttp(AssinafyClientOptions options) {
-        Objects.requireNonNull(options, "options");
-        if (options.getTimeoutMs() <= 0) {
-            throw new ValidationException("Timeout must be greater than zero");
-        }
-        String baseUrl = options.getBaseUrl() != null ? options.getBaseUrl() : AssinafyClientOptions.DEFAULT_BASE_URL;
-        return new OkHttpApiClient(baseUrl, null, null, options.getTimeoutMs(), false);
+        return new OkHttpApiClient(baseUrl(options), null, null, timeoutMs(options), false);
     }
 
     /**
@@ -447,9 +441,10 @@ public class AssinafyClient {
     private boolean isDuplicateSignerCreateFailure(RuntimeException failure) {
         if (failure instanceof ApiException api) {
             if (api.getStatusCode() == 409) return true;
-            String message = api.getMessage() != null ? api.getMessage().toLowerCase(Locale.ROOT) : "";
-            return api.getStatusCode() == 400 && (message.contains("already")
-                    || message.contains("exist") || message.contains("duplic") || message.contains("já"));
+            if (api.getStatusCode() != 400 || "InvalidEmail".equals(api.getCode())
+                    || api.getMessage() == null) return false;
+            String message = api.getMessage().toLowerCase(Locale.ROOT);
+            return message.contains("already exists") || message.contains("já existe");
         }
         return false;
     }
@@ -572,18 +567,13 @@ public class AssinafyClient {
     /** {@return unauthenticated document and signer-code operations} */
     public PublicDocumentResource publicDocuments() { return publicDocuments; }
 
-    /** {@return API-key management operations} */
-    public ApiKeyResource apiKeys() { return apiKeys; }
-
-    /** {@return login, social-login, and password-management operations} */
-    public AuthenticationResource authentication() { return authentication; }
-
     /** {@return authenticated-user settings and notification preferences} */
     public UserResource users() { return users; }
 
     /** {@return OAuth 2.1 and OpenID Connect operations for apps acting in other people's workspaces} */
     public OAuthResource oauth() { return oauth; }
-    /** Deferred assignment and envelope requests; available on staging.
+
+    /** Deferred assignment and envelope requests.
      * @return scheduled-send operations
      */
     public ScheduledSendResource scheduledSends() { return scheduledSends; }

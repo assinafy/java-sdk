@@ -127,13 +127,13 @@ public class WhatsappNotification {
         private String url;
 
         /**
-         * Returns the simulated signing/verification URL in sandbox; production strips it.
-         * @return the sandbox bearer URL, or null; never log this value
+         * Returns the button's signing or verification URL when the API includes it; it is normally stripped.
+         * @return the bearer URL, or null; never log this value
          */
         public String getUrl() { return url; }
 
         /** Sets the url.
-         * @param url the sandbox bearer URL, kept out of logs
+         * @param url the bearer URL, kept out of logs
          */
         public void setUrl(String url) { this.url = url; }
 

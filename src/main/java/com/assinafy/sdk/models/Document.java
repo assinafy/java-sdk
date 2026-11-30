@@ -400,22 +400,25 @@ public class Document {
     }
 
     /**
-     * Returns the activities.
+     * @deprecated Not returned by the API; always {@code null}.
      *
      * @return the activities
      */
+    @Deprecated
     public List<DocumentActivity> getActivities() { return activities; }
 
     /**
-     * Sets the activities.
+     * @deprecated Not returned by the API; always {@code null}.
      *
      * @param activities the activities
      */
+    @Deprecated
     public void setActivities(List<DocumentActivity> activities) { this.activities = activities; }
+
     @JsonProperty("envelope_id")
     private String envelopeId;
 
-    /** Only on `GET /v1/documents/{documentId}?expand=envelope_id` read by the workspace, not in document lists or webhooks, so their payloads keep their shape: the envelope this document is in, or `null` for a document sent on its own, taken out of its envelope, or whose envelope was deleted.
+    /** Only on <code>GET /v1/documents/{documentId}?expand=envelope_id</code> read by the workspace, not in document lists or webhooks, so their payloads keep their shape: the envelope this document is in, or <code>null</code> for a document sent on its own, taken out of its envelope, or whose envelope was deleted.
      * @return the envelope_id value, or null when absent
      */
     public String getEnvelopeId() { return envelopeId; }

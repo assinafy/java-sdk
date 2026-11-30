@@ -68,11 +68,15 @@ public class TagResource extends BaseResource {
      * List tags for an explicit or default account ({@code GET /accounts/{id}/tags}).
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/accounts/{accountId}/tags</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>search</code> (query, optional): Search term.</li>
+     * <li><code>page</code> (query, optional): Page number.</li>
+     * <li><code>per-page</code> (query, optional): Records per page.</li>
      * </ul>
+     * <p>The API paginates this list and returns the <code>X-Pagination-*</code> headers, although
+     * its OpenAPI description lists only <code>search</code>.</p>
      * <p>Request body: none.</p>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
@@ -92,11 +96,16 @@ public class TagResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The workspace tags; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The workspace tags.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param params paging and filter options; {@code null} sends no query parameters
      * @param accountId explicit account ID, or {@code null} for the default
@@ -126,7 +135,7 @@ public class TagResource extends BaseResource {
      * Create a tag ({@code POST /accounts/{id}/tags}).
      *
      * <p><strong>HTTP:</strong> <code>POST /v1/accounts/{accountId}/tags</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * </ul>
@@ -152,12 +161,18 @@ public class TagResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The created tag; 400 One or more fields failed validation.; 409 A
-     * tag with the same name already exists.; 401 Missing or invalid credentials.; 500 Unexpected server
-     * error. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403 raise
-     * <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O failures
-     * raise <code>NetworkException</code>. Invalid local arguments raise
-     * <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The created tag.</li>
+     * <li>400: One or more fields failed validation.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>409: A tag with the same name already exists.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param request tag name and optional color
      * @param accountId explicit account ID, or {@code null} for the default
@@ -192,7 +207,7 @@ public class TagResource extends BaseResource {
      * Update a tag ({@code PUT /accounts/{id}/tags/{tagId}}).
      *
      * <p><strong>HTTP:</strong> <code>PUT /v1/accounts/{accountId}/tags/{tagId}</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>tagId</code> (path, required): The tag ID.</li>
@@ -219,12 +234,18 @@ public class TagResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The updated tag; 400 One or more fields failed validation.; 404
-     * The requested resource does not exist.; 401 Missing or invalid credentials.; 500 Unexpected server
-     * error. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403 raise
-     * <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O failures
-     * raise <code>NetworkException</code>. Invalid local arguments raise
-     * <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The updated tag.</li>
+     * <li>400: One or more fields failed validation.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>404: The requested resource does not exist.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param tagId tag ID
      * @param request fields to update; {@code null} sends an empty object
@@ -234,7 +255,7 @@ public class TagResource extends BaseResource {
     public Tag rename(String tagId, RenameTagRequest request, String accountId) {
         String id = pathSegment(accountId(accountId), "Account ID");
         String tid = pathSegment(tagId, "Tag ID");
-        // Build the body explicitly so the documented tri-state for </code>color</code> is honoured:
+        // Build the body explicitly so the documented tri-state for color is honoured:
         // omit = leave unchanged, value = set, explicit null (clearColor) = clear.
         Map<String, Object> payload = new LinkedHashMap<>();
         if (request != null) {
@@ -280,7 +301,7 @@ public class TagResource extends BaseResource {
      * Delete a tag from an explicit or default account.
      *
      * <p><strong>HTTP:</strong> <code>DELETE /v1/accounts/{accountId}/tags/{tagId}</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>tagId</code> (path, required): The tag ID.</li>
@@ -298,10 +319,16 @@ public class TagResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Tag deleted; 404 The requested resource does not exist.; 401
-     * Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Tag deleted.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>404: The requested resource does not exist.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param tagId tag ID

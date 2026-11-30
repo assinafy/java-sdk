@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 
-/** The workspace&#x27;s notification rules, set by its owners. */
+/** The workspace's notification rules, set by its owners. */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class NotificationPolicy {
 
@@ -27,7 +27,7 @@ public class NotificationPolicy {
     @JsonProperty("owners_receive_all")
     private Boolean ownersReceiveAll;
 
-    /** Owners also get the push alerts for every member&#x27;s documents. Each owner&#x27;s own preferences still apply.
+    /** Owners also get the push alerts for every member's documents. Each owner's own preferences still apply.
      * @return the owners_receive_all value, or null when absent
      */
     public Boolean getOwnersReceiveAll() { return ownersReceiveAll; }

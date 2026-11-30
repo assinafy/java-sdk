@@ -28,18 +28,21 @@ class WorkspaceResourceTest {
     void throwsWhenGettingWorkspaceWithoutAccountId() {
         assertThatThrownBy(() -> resource.get(""))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
     void throwsWhenUpdatingWorkspaceWithoutAccountId() {
         assertThatThrownBy(() -> resource.update("", UpdateWorkspaceRequest.builder().name("Test").build()))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
     void throwsWhenDeletingWorkspaceWithoutAccountId() {
         assertThatThrownBy(() -> resource.delete(""))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
@@ -148,6 +151,7 @@ class WorkspaceResourceTest {
                 .isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> resource.uploadLogo("acc-123", new byte[]{1, 2, 3}, "logo.png"))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test

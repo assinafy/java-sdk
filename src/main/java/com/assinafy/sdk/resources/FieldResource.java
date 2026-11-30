@@ -62,7 +62,7 @@ public class FieldResource extends BaseResource {
      * Create a field definition in an explicit or default account.
      *
      * <p><strong>HTTP:</strong> <code>POST /v1/accounts/{accountId}/fields</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * </ul>
@@ -95,10 +95,16 @@ public class FieldResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The created field; 400 One or more fields failed validation.; 401
-     * Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The created field.</li>
+     * <li>400: One or more fields failed validation.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param request field definition to create
@@ -146,7 +152,7 @@ public class FieldResource extends BaseResource {
      * List field definitions ({@code GET /accounts/{accountId}/fields}).
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/accounts/{accountId}/fields</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>include_inactive</code> (query, optional): Include inactive field definitions.</li>
@@ -176,11 +182,16 @@ public class FieldResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Field definitions; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Field definitions.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param params paging and filter options; {@code null} sends no query parameters
      * @param accountId explicit account ID, or {@code null} for the default
@@ -210,7 +221,7 @@ public class FieldResource extends BaseResource {
      * Fetch a field definition ({@code GET /accounts/{accountId}/fields/{fieldId}}).
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/accounts/{accountId}/fields/{fieldId}</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>fieldId</code> (path, required): The field ID.</li>
@@ -237,10 +248,16 @@ public class FieldResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The field; 404 The requested resource does not exist.; 401
-     * Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The field.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>404: The requested resource does not exist.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param fieldId field definition ID
@@ -273,7 +290,7 @@ public class FieldResource extends BaseResource {
      * Update a field definition in an explicit or default account.
      *
      * <p><strong>HTTP:</strong> <code>PUT /v1/accounts/{accountId}/fields/{fieldId}</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>fieldId</code> (path, required): The field ID.</li>
@@ -306,10 +323,16 @@ public class FieldResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The updated field; 404 The requested resource does not exist.;
-     * 401 Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The updated field.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>404: The requested resource does not exist.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param fieldId field definition ID
@@ -342,7 +365,7 @@ public class FieldResource extends BaseResource {
      * Delete a field definition ({@code DELETE /accounts/{accountId}/fields/{fieldId}}).
      *
      * <p><strong>HTTP:</strong> <code>DELETE /v1/accounts/{accountId}/fields/{fieldId}</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>fieldId</code> (path, required): The field ID.</li>
@@ -359,10 +382,16 @@ public class FieldResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Field deleted; 404 The requested resource does not exist.; 401
-     * Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Field deleted.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>404: The requested resource does not exist.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param fieldId field definition ID
@@ -418,11 +447,22 @@ public class FieldResource extends BaseResource {
      *   }
      * }</pre>
      * <p>The SDK unwraps the envelope and returns <code>data</code>.</p>
-     * <p>Documented HTTP statuses: 200 Validation result; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Validation result.</li>
+     * <li>400: <code>value</code> is missing, or the signer's step has not started yet (sequential
+     * signing).</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>403: With a user's token or key, a deactivated membership, a role or an OAuth scope
+     * refuses it.</li>
+     * <li>404: The field is not one of the workspace, or the workspace does not exist.</li>
+     * <li>410: With a signer's access code: the code is closed.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param fieldId field definition ID
      * @param value value to validate; may be {@code null}
@@ -455,7 +495,7 @@ public class FieldResource extends BaseResource {
      * token.
      *
      * <p><strong>HTTP:</strong> <code>POST /v1/accounts/{accountId}/fields/{fieldId}/validate</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Request body, response and statuses are the same as
      * {@link #validate(String, Object, String, String)}, without the access code.</p>
      *
@@ -529,11 +569,22 @@ public class FieldResource extends BaseResource {
      *   ]
      * }</pre>
      * <p>The SDK unwraps the envelope and returns <code>data</code>.</p>
-     * <p>Documented HTTP statuses: 200 Validation results; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Validation results.</li>
+     * <li>400: <code>value</code> is missing, or the signer's step has not started yet (sequential
+     * signing).</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>403: With a user's token or key, a deactivated membership, a role or an OAuth scope
+     * refuses it.</li>
+     * <li>404: The field is not one of the workspace, or the workspace does not exist.</li>
+     * <li>410: With a signer's access code: the code is closed.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param entries field IDs and values; {@code null} sends an empty array
      * @param signerAccessCode signer query credential; required
@@ -565,7 +616,7 @@ public class FieldResource extends BaseResource {
      * bearer token.
      *
      * <p><strong>HTTP:</strong> <code>POST /v1/accounts/{accountId}/fields/validate-multiple</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Request body, response and statuses are the same as
      * {@link #validateMultiple(List, String, String)}, without the access code.</p>
      *
@@ -600,7 +651,7 @@ public class FieldResource extends BaseResource {
      * List supported input types ({@code /field-types}). Workspace-independent.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/field-types</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Request body: none.</p>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
@@ -616,11 +667,16 @@ public class FieldResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Field types; 401 Missing or invalid credentials.; 500 Unexpected
-     * server error. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
-     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
-     * failures raise <code>NetworkException</code>. Invalid local arguments raise
-     * <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Field types.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @return supported field types
      */

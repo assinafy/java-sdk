@@ -275,6 +275,9 @@ class ContractResourceTest {
                 .updatedAt("2026-10-23T12:00:00Z").build());
         contracts.terminate("d2");
 
+        assertThat(http.capturedAt(0).getMethod()).isEqualTo("POST");
+        assertThat(http.capturedAt(0).getPath()).isEqualTo("/accounts/account/documents/d1/contract/terminate");
+        assertThat(http.capturedAt(1).getPath()).isEqualTo("/accounts/account/documents/d2/contract/terminate");
         assertThat(http.capturedAt(0).getJsonBody())
                 .contains("\"reason\":\"Replaced by a new agreement\"");
         assertThat(http.capturedAt(1).getJsonBody()).isEqualTo("{}");
@@ -292,5 +295,57 @@ class ContractResourceTest {
     private static String rootResponse(String status, int term) {
         return "{\"status\":200,\"data\":{\"resource\":\"document_contract\"," +
                 "\"document_id\":\"d1\",\"status\":\"" + status + "\",\"term\":" + term + "}}";
+    }
+
+    @Test
+    void setRejectsTermsTheRelationTypeCannotChangeBeforeSending() {
+        List<SetContractRequest> requests = List.of(
+                SetContractRequest.builder().parentDocumentId("d1").relationType("renewal")
+                        .endDate("2028-10-31").currency("BRL").build(),
+                SetContractRequest.builder().parentDocumentId("d1").relationType("termination")
+                        .endDate("2027-01-31").value(new BigDecimal("1")).build(),
+                SetContractRequest.builder().parentDocumentId("d1").relationType("amendment")
+                        .status("active").build(),
+                SetContractRequest.builder().relationType("amendment").ownerId("user").build());
+
+        requests.forEach(request ->
+                assertThatThrownBy(() -> contracts.set("a1", request))
+                        .isInstanceOf(ValidationException.class)
+                        .hasMessageContaining("cannot change"));
+        assertThat(http.capturedCount()).isZero();
+    }
+
+    @Test
+    void setSendsTheTermsEachRelationTypeMayChange() {
+        String amendment = "{\"status\":200,\"data\":{\"resource\":\"document_contract_amendment\",\"document_id\":\"a1\"}}";
+        http.enqueue(200, amendment).enqueue(200, amendment);
+
+        contracts.set("a1", SetContractRequest.builder().parentDocumentId("d1").relationType("renewal")
+                .endDate("2028-10-31").value(new BigDecimal("130000")).updatedAt("2026-10-23T12:00:00Z").build());
+        contracts.set("a1", SetContractRequest.builder().parentDocumentId("d1").relationType("termination")
+                .endDate("2027-01-31").build());
+
+        assertThat(http.capturedAt(0).getMethod()).isEqualTo("PUT");
+        assertThat(http.capturedAt(0).getPath()).isEqualTo("/accounts/account/documents/a1/contract");
+        assertThat(http.capturedAt(0).getJsonBody()).contains("\"relation_type\":\"renewal\"", "\"value\":130000");
+        assertThat(http.capturedAt(1).getJsonBody()).contains("\"relation_type\":\"termination\"", "\"end_date\":\"2027-01-31\"");
+    }
+
+    @Test
+    void explicitAccountWinsOverDefault() {
+        http.enqueue(200, rootResponse("active", 1)).enqueue(200, rootResponse("active", 1))
+                .enqueue(200, rootResponse("active", 2)).enqueue(200, rootResponse("terminated", 2));
+
+        contracts.set("d1", SetContractRequest.builder().status("active").build(), "x/y");
+        contracts.listRelated("d1", "x/y");
+        contracts.renew("d1", RenewContractRequest.builder().term(1).build(), "x/y");
+        contracts.terminate("d1", null, "x/y");
+
+        assertThat(http.getCaptured()).extracting(MockApiHttpClient.CapturedRequest::getMethod)
+                .containsExactly("PUT", "GET", "POST", "POST");
+        assertThat(http.getCaptured()).extracting(MockApiHttpClient.CapturedRequest::getPath).containsExactly(
+                "/accounts/x%2Fy/documents/d1/contract", "/accounts/x%2Fy/documents/d1/contract/related",
+                "/accounts/x%2Fy/documents/d1/contract/renew", "/accounts/x%2Fy/documents/d1/contract/terminate");
+        assertThat(http.lastCaptured().getJsonBody()).isEqualTo("{}");
     }
 }

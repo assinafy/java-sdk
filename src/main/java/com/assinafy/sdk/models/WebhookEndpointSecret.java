@@ -14,7 +14,7 @@ public class WebhookEndpointSecret {
     @JsonProperty("secret")
     private String secret;
 
-    /** Standard Webhooks secret: `whsec_` followed by the base64-encoded key.
+    /** Standard Webhooks secret: <code>whsec_</code> followed by the base64-encoded key.
      * @return the secret value, or null when absent
      */
     public String getSecret() { return secret; }

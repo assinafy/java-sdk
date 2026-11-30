@@ -88,11 +88,16 @@ public class PublicDocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The public document; 404 The requested resource does not exist.;
-     * 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The public document.</li>
+     * <li>404: The requested resource does not exist.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId document ID
      * @return public document details
@@ -105,7 +110,7 @@ public class PublicDocumentResource extends BaseResource {
     }
 
     /**
-     * Send a one-time access token by email to a signer of a public document
+     * Send a signer the document's existing signature request again by e-mail
      * ({@code PUT /public/documents/{documentId}/send-token} with {@code channel = "email"}).
      *
      * <p>Wire contract, payloads and failures: {@link #sendToken(String, String, String)}.</p>
@@ -120,13 +125,14 @@ public class PublicDocumentResource extends BaseResource {
     }
 
     /**
-     * Send a one-time access token by email and return the typed result.
+     * Send a signer the document's existing signature request again by e-mail and return the typed
+     * result.
      *
      * <p>Wire contract, payloads and failures: {@link #sendToken(String, String, String)}.</p>
      *
      * @param documentId target document ID
      * @param email      email address of a signer of the document who has not signed yet
-     * @return the document summary, channel and recipient the token was sent to
+     * @return the document summary, channel and recipient the request was sent to
      * @throws ValidationException if the document ID is blank or the email is invalid
      */
     public TokenDelivery sendTokenTyped(String documentId, String email) {
@@ -134,9 +140,14 @@ public class PublicDocumentResource extends BaseResource {
     }
 
     /**
-     * Send a one-time access token to a signer of a public document so they can view it. The
-     * document must be pending signature, and {@code recipient} must belong to a signer of the
-     * document who has not signed yet. Only the {@code email} channel is supported.
+     * Send a signer this document's signature request again, by e-mail, with its existing link and,
+     * when the signer's verification method uses one, its existing verification code: nothing is
+     * renewed. A 200 means the request was accepted, not that the e-mail was delivered. The document
+     * must be pending signature and within its deadline, and {@code recipient} must be the e-mail of
+     * a signer who has not signed yet and whose turn has come. A signer gets it through this route at
+     * most once every two minutes, whoever asks; a sooner call returns 429 with {@code Retry-After}
+     * ({@link com.assinafy.sdk.exceptions.ApiException#getRetryAfter()}). Only the {@code email}
+     * channel is supported.
      *
      * <p><strong>HTTP:</strong> <code>PUT /v1/public/documents/{documentId}/send-token</code>.
      * <strong>Authentication:</strong> Public (no SDK credential).</p>
@@ -165,12 +176,23 @@ public class PublicDocumentResource extends BaseResource {
      *   }
      * }</pre>
      * <p>The SDK returns the <code>data</code> object as a map.</p>
-     * <p>Documented HTTP statuses: 200 Token sent; 400 The document is not pending signature or the
-     * request failed validation; 404 The document or a matching unsigned signer was not found; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 429 raises <code>RateLimitException</code>, and I/O failures raise
-     * <code>NetworkException</code>. Invalid local arguments raise <code>ValidationException</code>
-     * before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Token sent.</li>
+     * <li>400: The document is not pending signature, or its deadline has passed;
+     * <code>channel</code> or <code>recipient</code> is missing or not text; <code>channel</code>
+     * is not <code>email</code>; or the signer already signed, their step has not started
+     * (sequential signing), or they are not notified by e-mail.</li>
+     * <li>404: The document doesn't exist, or <code>recipient</code> is not one of its
+     * signers.</li>
+     * <li>429: The signer was sent their invitation through this route less than two minutes ago;
+     * <code>Retry-After</code> gives the seconds left.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId target document ID
      * @param recipient  email address of a signer of the document who has not signed yet

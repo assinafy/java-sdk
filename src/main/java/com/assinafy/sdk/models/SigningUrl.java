@@ -5,7 +5,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * A direct signing URL generated for a single signer, as returned inside
- * {@code assignment.signing_urls}.
+ * {@code assignment.signing_urls} and in an envelope's {@code signing_urls}. The {@code url} is
+ * {@code null} when {@code embedded} is {@code true}.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class SigningUrl {

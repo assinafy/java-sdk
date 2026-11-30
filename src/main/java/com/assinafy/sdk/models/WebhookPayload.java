@@ -14,9 +14,10 @@ import java.util.Map;
  * documented common envelope: {@code id}, {@code event}, {@code message}, {@code payload},
  * {@code origin}, {@code created_at}, {@code subject}, {@code object} and {@code account_id}.
  *
- * <p>{@code subject} (the actor that triggered the event) and {@code object} (the entity the
- * event is about) are polymorphic — each carries a {@code type} discriminator — and are
- * therefore exposed as {@code Map<String, Object>}.
+ * <p>{@code subject} (the actor that triggered the event; the document itself for
+ * {@code document_expiring}, {@code document_expired} and {@code signature_reminder_sent}) and
+ * {@code object} (the entity the event is about) are polymorphic — each carries a {@code type}
+ * discriminator — and are therefore exposed as {@code Map<String, Object>}.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class WebhookPayload {
@@ -47,7 +48,10 @@ public class WebhookPayload {
     @JsonProperty("created_at")
     private Long createdAt;
 
-    /** The actor that triggered the event (carries a {@code type} discriminator). */
+    /**
+     * Who performed the action (carries a {@code type} discriminator); the document itself for
+     * {@code document_expiring}, {@code document_expired} and {@code signature_reminder_sent}.
+     */
     @JsonProperty("subject")
     private Map<String, Object> subject;
 
@@ -184,9 +188,11 @@ public class WebhookPayload {
     public void setCreatedAt(Long createdAt) { this.createdAt = createdAt; }
 
     /**
-     * Returns the subject.
+     * Returns who performed the action: a user, signer or account, the endpoint itself for
+     * {@code webhook_test}, and the document itself for {@code document_expiring},
+     * {@code document_expired} and {@code signature_reminder_sent}.
      *
-     * @return the subject
+     * @return the subject, with a {@code type} entry naming its kind
      */
     public Map<String, Object> getSubject() { return subject; }
 

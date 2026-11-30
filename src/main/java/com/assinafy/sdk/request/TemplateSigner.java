@@ -9,9 +9,11 @@ import java.util.List;
  * Signer selection for assignment or template-document requests.
  *
  * <p>{@code verification_method} accepts {@code Email}, {@code Whatsapp},
- * {@code DigitalCertificate} or {@code IdDocumentFaceMatchBasic}. A nonempty
+ * {@code DigitalCertificate}, {@code IdDocumentFaceMatchBasic} or {@code Bypass} (signing without a
+ * verification code; needs the workspace's {@code VerificationBypass} signing feature). A nonempty
  * {@code notification_methods} array contains one channel matching Email/WhatsApp verification;
- * DigitalCertificate and IdDocumentFaceMatchBasic permit either. Null lets the API infer delivery
+ * DigitalCertificate, IdDocumentFaceMatchBasic and Bypass permit either, and a Bypass signer may
+ * also name {@code Bypass} (no invitation). Null lets the API infer delivery
  * defaults; an empty array requests no notification. Signing steps are all-or-none and
  * contiguous from 1. Supply either an existing signer {@code id}, or an {@code email} so the API
  * can reuse or create the contact; {@code name} and an E.164 WhatsApp number are optional creation

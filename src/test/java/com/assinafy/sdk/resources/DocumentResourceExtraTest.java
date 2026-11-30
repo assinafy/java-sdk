@@ -46,6 +46,7 @@ class DocumentResourceExtraTest {
     void renameRequiresName() {
         assertThatThrownBy(() -> documents.rename("d1", ""))
                 .isInstanceOf(ValidationException.class);
+        assertThat(http.capturedCount()).isZero();
     }
 
     @Test
@@ -397,6 +398,7 @@ class DocumentResourceExtraTest {
                                 .notificationMethods(List.of("Email", "Whatsapp")).build())).build()))
                 .isInstanceOf(ValidationException.class)
                 .hasMessageContaining("only one notification method");
+        assertThat(http.capturedCount()).isZero();
     }
 
     @Test
@@ -423,13 +425,13 @@ class DocumentResourceExtraTest {
         documents.createFromTemplate("tmpl", CreateDocumentFromTemplateRequest.builder()
                 .signers(List.of(TemplateSigner.builder().roleId("r1")
                         .name("Maria Silva").email("maria@example.invalid")
-                        .whatsappPhoneNumber("+5548999999999").build()))
+                        .whatsappPhoneNumber("+15555550123").build()))
                 .build());
 
         assertThat(http.lastCaptured().getJsonBody())
                 .contains("\"name\":\"Maria Silva\"")
                 .contains("\"email\":\"maria@example.invalid\"")
-                .contains("\"whatsapp_phone_number\":\"+5548999999999\"")
+                .contains("\"whatsapp_phone_number\":\"+15555550123\"")
                 .doesNotContain("\"id\"");
     }
 
@@ -465,5 +467,50 @@ class DocumentResourceExtraTest {
                         TemplateSigner.builder().roleId("r1").build())).build()))
                 .isInstanceOf(ValidationException.class);
         assertThat(http.capturedCount()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"../x", "..", "thumbnail", "certificated/extra", ""})
+    void downloadRejectsUnknownArtifactsBeforeSending(String artifact) {
+        assertThatThrownBy(() -> documents.download("d1", artifact))
+                .isInstanceOf(ValidationException.class)
+                .hasMessage("Invalid document artifact");
+        assertThat(http.capturedCount()).isZero();
+    }
+
+    @Test
+    void listRejectsUnknownMethodFilterBeforeSending() {
+        assertThatThrownBy(() -> documents.list(com.assinafy.sdk.request.ListParams.builder().method("email").build()))
+                .isInstanceOf(ValidationException.class);
+        assertThat(http.capturedCount()).isZero();
+
+        http.enqueue(200, "{\"status\":200,\"data\":[]}");
+        documents.list(com.assinafy.sdk.request.ListParams.builder().method("collect").build());
+        assertThat(http.lastCaptured().getQueryParams()).containsEntry("method", "collect");
+    }
+
+    @Test
+    void templateCreationValidatesEditorFieldsBeforeSending() {
+        List<Object> invalid = List.of("f1=Acme", 7, true,
+                Map.of("value", "Acme"),
+                Map.of("field_id", 7, "value", "Acme"),
+                Map.of("field_id", "f1"),
+                Map.of("field_id", "f1", "value", ""),
+                Map.of("field_id", "f1", "value", 12));
+        for (Object field : invalid) {
+            assertThatThrownBy(() -> documents.createFromTemplate("tmpl", CreateDocumentFromTemplateRequest.builder()
+                    .signers(List.of(TemplateSigner.builder().roleId("r1").id("s1").build()))
+                    .editorFields(List.<Object>of(field)).build()))
+                    .isInstanceOf(ValidationException.class)
+                    .hasMessageContaining("editor field");
+        }
+        assertThat(http.capturedCount()).isZero();
+
+        http.enqueue(200, "{\"status\":200,\"data\":{\"id\":\"d1\"}}");
+        documents.createFromTemplate("tmpl", CreateDocumentFromTemplateRequest.builder()
+                .signers(List.of(TemplateSigner.builder().roleId("r1").id("s1").build()))
+                .editorFields(List.<Object>of(Map.of("field_id", "f1", "value", "Acme"))).build());
+        assertThat(http.lastCaptured().getJsonBody())
+                .contains("\"editor_fields\":[{", "\"field_id\":\"f1\"", "\"value\":\"Acme\"");
     }
 }

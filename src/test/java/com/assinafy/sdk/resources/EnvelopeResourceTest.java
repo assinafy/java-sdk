@@ -137,7 +137,6 @@ class EnvelopeResourceTest {
                 .isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> resource.get("..")).isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> resource.list(ListParams.builder().status("other").build())).isInstanceOf(ValidationException.class);
-        assertThatThrownBy(() -> resource.list(ListParams.builder().perPage(51).build())).isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> resource.update("env", Map.of())).isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> resource.update("env", Map.of("unknown", true))).isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> resource.update("env", Map.of("message", 1))).isInstanceOf(ValidationException.class);
@@ -185,6 +184,30 @@ class EnvelopeResourceTest {
     }
 
     @Test
+    void acceptsEmbeddedBypassSignerAndCollectPagesWithoutFields() throws Exception {
+        var http = new MockApiHttpClient().enqueue(200, RESPONSE).enqueue(200, RESPONSE);
+        var resource = new EnvelopeResource(http, "account");
+        var bypass = request();
+        bypass.getSigners().getFirst().setVerificationMethod("Bypass");
+        bypass.getSigners().getFirst().setEmbedded(true);
+        resource.create(bypass);
+        assertThat(new ObjectMapper().readTree(http.lastCaptured().getJsonBody()).at("/signers/0"))
+                .isEqualTo(new ObjectMapper().readTree(
+                        "{\"id\":\"signer\",\"verification_method\":\"Bypass\",\"notification_methods\":[],\"embedded\":true}"));
+
+        var collect = request();
+        collect.getDocuments().getFirst().setMethod("collect");
+        collect.getDocuments().getFirst().setEntries(List.of(
+                Map.of("page_id", "empty-page", "fields", List.of()),
+                Map.of("page_id", "page", "fields", List.of(Map.of("signer_id", "signer", "field_id", "field",
+                        "display_settings", Map.of("left", 0, "top", 0, "width", 100, "height", 20, "fontSize", 12))))));
+        resource.create(collect);
+        assertThat(new ObjectMapper().readTree(http.lastCaptured().getJsonBody()).at("/documents/0/entries/0"))
+                .isEqualTo(new ObjectMapper().readTree("{\"page_id\":\"empty-page\",\"fields\":[]}"));
+        assertThat(http.capturedCount()).isEqualTo(2);
+    }
+
+    @Test
     void propagatesRemoteAndNetworkFailuresWithoutReplay() {
         var http = new MockApiHttpClient().enqueue(409, "{\"status\":409,\"code\":\"EnvelopeOpen\"}")
                 .enqueueFailure(new IOException("lost connection"));
@@ -192,5 +215,26 @@ class EnvelopeResourceTest {
         assertThatThrownBy(() -> resource.delete("env")).isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> resource.create(request())).isInstanceOf(NetworkException.class);
         assertThat(http.capturedCount()).isEqualTo(2);
+    }
+
+    @Test
+    void explicitAccountWinsOverDefaultAndLargePagesAreLeftToTheApi() {
+        var http = new MockApiHttpClient().enqueue(200, "{\"status\":200,\"data\":[]}")
+                .enqueue(200, "{\"status\":200,\"data\":[]}").enqueue(200, "zip-bytes")
+                .enqueue(200, "{\"status\":200,\"data\":[]}").enqueue(200, RESPONSE).enqueue(200, RESPONSE);
+        var resource = new EnvelopeResource(http, "default");
+        resource.list(ListParams.builder().perPage(51).build(), "x/y");
+        assertThat(http.lastCaptured().getQueryParams()).containsEntry("per-page", 51);
+        resource.activities("env", null, "x/y");
+        resource.download("env", "original", "x/y");
+        resource.cancel("env", "x/y");
+        resource.addDocument("env", EnvelopeDocumentRequest.builder().id("document").signerIds(List.of("signer")).build(), "x/y");
+        resource.removeDocument("env", "document", "x/y");
+        assertThat(http.getCaptured()).extracting(MockApiHttpClient.CapturedRequest::getMethod)
+                .containsExactly("GET", "GET", "GET_BINARY", "PUT", "POST", "DELETE");
+        assertThat(http.getCaptured()).extracting(MockApiHttpClient.CapturedRequest::getPath).containsExactly(
+                "/accounts/x%2Fy/envelopes", "/accounts/x%2Fy/envelopes/env/activities",
+                "/accounts/x%2Fy/envelopes/env/download/original", "/accounts/x%2Fy/envelopes/env/cancel",
+                "/accounts/x%2Fy/envelopes/env/documents", "/accounts/x%2Fy/envelopes/env/documents/document");
     }
 }

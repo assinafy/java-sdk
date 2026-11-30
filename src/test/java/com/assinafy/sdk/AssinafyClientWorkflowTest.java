@@ -33,7 +33,7 @@ class AssinafyClientWorkflowTest {
                         .fileData("%PDF-1.4".getBytes())
                         .fileName("c.pdf")
                         .signers(List.of(SignerEntry.builder()
-                                .name("Maria").whatsappPhoneNumber("+5548999990000").build()))
+                                .name("Maria").whatsappPhoneNumber("+15555550123").build()))
                         .message("Please sign")
                         .waitForReady(true)
                         .build());
@@ -70,7 +70,7 @@ class AssinafyClientWorkflowTest {
                         .fileData("%PDF-1.4".getBytes())
                         .fileName("c.pdf")
                         .signers(List.of(SignerEntry.builder().name("Maria")
-                                .whatsappPhoneNumber("+5548999990000").build()))
+                                .whatsappPhoneNumber("+15555550123").build()))
                         .waitForReady(false)
                         .build());
 
@@ -85,6 +85,7 @@ class AssinafyClientWorkflowTest {
                 UploadAndRequestSignaturesRequest.builder()
                         .fileData("%PDF-1.4".getBytes()).fileName("c.pdf").signers(List.of()).build()))
                 .isInstanceOf(com.assinafy.sdk.exceptions.ValidationException.class);
+        assertThat(http.capturedCount()).isZero();
     }
 
     @Test
@@ -127,7 +128,7 @@ class AssinafyClientWorkflowTest {
                         .fileData("%PDF-1.4".getBytes())
                         .fileName("c.pdf")
                         .signers(List.of(SignerEntry.builder().name("Invalid")
-                                .whatsappPhoneNumber("5548999990000").build()))
+                                .whatsappPhoneNumber("15555550123").build()))
                         .build()))
                 .isInstanceOf(com.assinafy.sdk.exceptions.ValidationException.class)
                 .hasMessageContaining("E.164");
@@ -163,7 +164,7 @@ class AssinafyClientWorkflowTest {
                         .fileData("%PDF-1.4".getBytes())
                         .fileName("c.pdf")
                         .signers(List.of(SignerEntry.builder()
-                                .name("Maria").whatsappPhoneNumber("+5548999990000").build()))
+                                .name("Maria").whatsappPhoneNumber("+15555550123").build()))
                         .waitForReady(false)
                         .build()))
                 .isInstanceOf(com.assinafy.sdk.exceptions.ApiException.class);
@@ -190,7 +191,7 @@ class AssinafyClientWorkflowTest {
                         .fileData("%PDF-1.4".getBytes())
                         .fileName("c.pdf")
                         .signers(List.of(SignerEntry.builder().name("Maria")
-                                .whatsappPhoneNumber("+5548999990000").build()))
+                                .whatsappPhoneNumber("+15555550123").build()))
                         .waitForReady(false)
                         .build());
 
@@ -215,7 +216,7 @@ class AssinafyClientWorkflowTest {
                         .fileData("%PDF-1.4".getBytes())
                         .fileName("c.pdf")
                         .signers(List.of(SignerEntry.builder().name("Maria")
-                                .whatsappPhoneNumber("+5548999990000").build()))
+                                .whatsappPhoneNumber("+15555550123").build()))
                         .waitForReady(false)
                         .build()))
                 .isInstanceOf(ApiException.class)
@@ -458,9 +459,9 @@ class AssinafyClientWorkflowTest {
                         .fileName("c.pdf")
                         .signers(List.of(
                                 SignerEntry.builder().name("One")
-                                        .whatsappPhoneNumber("+5548999990001").build(),
+                                        .whatsappPhoneNumber("+15555550124").build(),
                                 SignerEntry.builder().name("Two")
-                                        .whatsappPhoneNumber("+5548999990002").build()))
+                                        .whatsappPhoneNumber("+15555550125").build()))
                         .waitForReady(false)
                         .build()))
                 .isInstanceOf(com.assinafy.sdk.exceptions.ApiException.class);
@@ -488,7 +489,7 @@ class AssinafyClientWorkflowTest {
                         .fileData("%PDF-1.4".getBytes())
                         .fileName("c.pdf")
                         .signers(List.of(SignerEntry.builder().name("Maria")
-                                .whatsappPhoneNumber("+5548999990000").build()))
+                                .whatsappPhoneNumber("+15555550123").build()))
                         .waitForReady(false)
                         .build()))
                 .isInstanceOf(ApiException.class);

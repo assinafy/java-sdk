@@ -5,8 +5,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * An item to be completed within an assignment, as returned inside {@code assignment.items}.
- * The nested {@code page}, {@code signer} and {@code field} structures are left untyped
- * ({@code Object}) because their shape varies by item type.
+ * The nested {@code page} (a document page, or {@code null}), {@code signer} and {@code field}
+ * structures are exposed untyped ({@code Object}).
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class AssignmentItem {

@@ -5,7 +5,6 @@ import com.assinafy.sdk.AssinafyClientOptions;
 import com.assinafy.sdk.exceptions.ApiException;
 import com.assinafy.sdk.exceptions.NetworkException;
 import com.assinafy.sdk.exceptions.RateLimitException;
-import com.assinafy.sdk.models.ApiKey;
 import com.assinafy.sdk.models.Assignment;
 import com.assinafy.sdk.models.Document;
 import com.assinafy.sdk.models.DocumentStatusInfo;
@@ -59,7 +58,7 @@ import org.junit.jupiter.api.BeforeEach;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * End-to-end smoke test against the Assinafy sandbox API.
+ * End-to-end smoke test against the Assinafy test environment (see {@link AssinafyClientOptions#SANDBOX_BASE_URL}).
  *
  * <p>This test is opt-in: it only runs when the environment variables
  * {@code ASSINAFY_API_KEY} and {@code ASSINAFY_ACCOUNT_ID} are set.
@@ -87,7 +86,7 @@ class LiveApiSmokeIT {
 
     @BeforeEach
     void paceSandboxRequests() throws InterruptedException {
-        // Leave room for each test's multi-request lifecycle within the sandbox rate window.
+        // Leave room for each test's multi-request lifecycle within the API rate window.
         Thread.sleep(3_000);
     }
 
@@ -287,7 +286,7 @@ class LiveApiSmokeIT {
                     CreateSignerRequest.builder()
                             .fullName(fullName)
                             .email(email)
-                            .whatsappPhoneNumber("+5548999990000")
+                            .whatsappPhoneNumber("+15555550123")
                             .governmentId("400.676.228-36")
                             .build()
             );
@@ -315,21 +314,12 @@ class LiveApiSmokeIT {
             Signer created = client.signers().create(
                     CreateSignerRequest.builder()
                             .fullName(fullName)
-                            .whatsappPhoneNumber("+5548999990000")
+                            .whatsappPhoneNumber("+15555550123")
                             .build()
             );
             signerId.set(created.getId());
             assertThat(created.getId()).isNotBlank();
         }
-    }
-
-    @Test
-    @Order(14)
-    void getsMaskedApiKey() {
-        ApiKey key = client.apiKeys().get();
-        // A key exists for the configured credentials; only the tail is visible.
-        assertThat(key).isNotNull();
-        assertThat(key.getApiKey()).isNotBlank();
     }
 
     @Test
@@ -422,7 +412,6 @@ class LiveApiSmokeIT {
         probeDocumentedRoute(() -> read(() -> client.workspaces().stats(accountId)));
         probeDocumentedRoute(() -> read(() -> client.users().stats()));
         probeDocumentedRoute(() -> read(() -> client.users().getNotificationPreferences()));
-        probeDocumentedRoute(() -> read(() -> client.users().listMfaMethods()));
     }
 
     @Test
@@ -525,19 +514,8 @@ class LiveApiSmokeIT {
 
     @Test
     @Order(22)
-    void requestsPasswordResetForConfiguredSandboxIdentity() {
-        String email = System.getenv("ASSINAFY_TEST_USER_EMAIL");
-        Assumptions.assumeTrue(email != null && !email.isBlank(),
-                "Set ASSINAFY_TEST_USER_EMAIL to a registered sandbox user identity");
-        assertThatCode(() -> client.authentication().requestPasswordReset(email))
-                .doesNotThrowAnyException();
-    }
-
-    @Test
-    @Order(22)
-    void passwordResetRejectsUnknownIdentity() {
-        assertThatThrownBy(() -> client.authentication().requestPasswordReset(
-                "java-sdk-unknown-" + UUID.randomUUID() + "@example.invalid"))
+    void unknownDocumentCarriesRateLimitHeaders() {
+        assertThatThrownBy(() -> client.documents().details("000000000000000000000000"))
                 .isInstanceOf(ApiException.class)
                 .satisfies(failure -> {
                     ApiException error = (ApiException) failure;

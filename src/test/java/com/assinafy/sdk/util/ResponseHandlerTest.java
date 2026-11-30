@@ -39,6 +39,34 @@ class ResponseHandlerTest {
     }
 
     @Test
+    void errorEnvelopeExposesCodeAndFieldErrors() {
+        HttpRawResponse response = new HttpRawResponse(400, "{\"status\":400,\"message\":\"Full Name cannot be blank.\","
+                + "\"data\":null,\"code\":\"Invalid\",\"errors\":[{\"field\":\"full_name\",\"code\":\"Required\","
+                + "\"message\":\"Full Name cannot be blank.\"},{\"field\":null,\"code\":\"Invalid\",\"message\":\"x\"},"
+                + "\"ignored\"]}", Map.of());
+
+        assertThatThrownBy(() -> ResponseHandler.handle(response, Signer.class))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo("Invalid");
+                    assertThat(e.getFieldErrors()).containsExactly(
+                            new ApiException.FieldError("full_name", "Required", "Full Name cannot be blank."),
+                            new ApiException.FieldError(null, "Invalid", "x"));
+                });
+    }
+
+    @Test
+    void errorWithoutCodeOrFieldsHasNeither() {
+        HttpRawResponse response = new HttpRawResponse(500, "{\"status\":500,\"message\":\"Oops\",\"code\":\" \"}",
+                Map.of());
+
+        assertThatThrownBy(() -> ResponseHandler.handle(response, Signer.class))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.getCode()).isNull();
+                    assertThat(e.getFieldErrors()).isEmpty();
+                });
+    }
+
+    @Test
     void handlePassesThroughDirectObjectWhenNoEnvelope() {
         HttpRawResponse response = new HttpRawResponse(200, "{\"id\":\"abc\"}", Map.of());
         Signer signer = ResponseHandler.handle(response, Signer.class);
@@ -93,5 +121,15 @@ class ResponseHandlerTest {
         AssinafyException result = ResponseHandler.toSdkException(rte, "failed");
         assertThat(result).isInstanceOf(AssinafyException.class);
         assertThat(result.getMessage()).contains("failed").contains("boom");
+    }
+
+    @Test
+    void blankEnvelopeMessageFallsBackToTheFirstFieldError() {
+        HttpRawResponse response = new HttpRawResponse(400, "{\"status\":400,\"message\":\"\",\"errors\":["
+                + "{\"field\":\"email\",\"code\":\"Invalid\",\"message\":\"Email is not valid.\"}]}", Map.of());
+
+        assertThatThrownBy(() -> ResponseHandler.handle(response, Signer.class))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("Email is not valid.");
     }
 }

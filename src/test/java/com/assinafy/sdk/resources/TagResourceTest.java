@@ -52,6 +52,7 @@ class TagResourceTest {
     void createRequiresName() {
         assertThatThrownBy(() -> resource.create(CreateTagRequest.builder().build()))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test

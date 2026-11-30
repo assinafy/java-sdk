@@ -31,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
@@ -147,18 +148,19 @@ public class OAuthResource extends BaseResource {
      * Create OAuth operations.
      *
      * @param http transport carrying the client's configured credential, used by {@link #userInfo()}
-     * @param publicHttp credential-free transport for the token and revocation endpoints; it should
-     *                   not re-send requests on its own, because a re-sent refresh replays a
-     *                   retired refresh token
+     * @param publicHttp credential-free transport for the token and revocation endpoints; required.
+     *                   It should not re-send requests on its own, because a re-sent refresh replays
+     *                   a retired refresh token
      * @param baseUrl the configured API base URL, used to derive the metadata origin and the
      *                RFC 8707 {@code resource} indicator
      * @param timeoutMs transport timeout applied to the metadata requests
      * @param logger diagnostic logger; {@code null} selects the no-op logger
+     * @throws NullPointerException if {@code publicHttp} is {@code null}
      */
     public OAuthResource(ApiHttpClient http, ApiHttpClient publicHttp, String baseUrl,
                          long timeoutMs, Logger logger) {
         super(http, null, logger);
-        this.publicHttp = publicHttp != null ? publicHttp : http;
+        this.publicHttp = Objects.requireNonNull(publicHttp, "publicHttp");
         this.baseUrl = baseUrl;
         this.timeoutMs = timeoutMs > 0 ? timeoutMs : 30_000L;
     }
@@ -458,6 +460,8 @@ public class OAuthResource extends BaseResource {
      * @throws OAuthException {@code invalid_grant} for a spent, expired, replayed or mismatched
      *         code; {@code invalid_client} for bad application credentials; {@code invalid_target}
      *         for a {@code resource} mismatch
+     * @throws com.assinafy.sdk.exceptions.RateLimitException {@code 429} when the per-IP limit of the
+     *         token endpoint is exceeded; wait the {@code Retry-After} seconds
      */
     public OAuthTokens exchangeCode(OAuthClient client, String code, String codeVerifier, String redirectUri) {
         requireId(code, "Authorization code");
@@ -526,6 +530,8 @@ public class OAuthResource extends BaseResource {
      * @throws OAuthException {@code invalid_grant} when the refresh token was already used, expired,
      *         or the user reconnected with different permissions — ask the user to reconnect;
      *         {@code invalid_client} for bad application credentials
+     * @throws com.assinafy.sdk.exceptions.RateLimitException {@code 429} when the per-IP limit of the
+     *         token endpoint is exceeded; wait the {@code Retry-After} seconds
      */
     public OAuthTokens refreshToken(OAuthClient client, String refreshToken) {
         requireId(refreshToken, "Refresh token");

@@ -2,25 +2,25 @@
 
 *Português · [Read in English](README.en.md)*
 
-Cliente Java thread-safe para as 147 operações da [API Assinafy](https://api.assinafy.com.br/v1/docs),
-incluindo documentos, assinaturas, templates, contratos, webhooks, OAuth 2.1 e os fluxos públicos do
-signatário. O [contrato completo](docs/API_REFERENCE.md) documenta cada rota, payload, resposta e status.
+Cliente Java thread-safe para as 143 operações de integração da [API Assinafy](https://api.assinafy.com.br/v1/docs),
+incluindo documentos, assinaturas, envelopes, templates, contratos, webhooks, OAuth 2.1 e os fluxos públicos
+do signatário. Login, senhas, 2FA e chaves de API ficam no app Assinafy; o SDK usa chave de API ou OAuth. O [contrato completo](docs/API_REFERENCE.md) documenta cada rota, payload, resposta e status.
 
 ## Requisitos e instalação
 
 - JDK 25 LTS (`>=25,<26`) e TLS 1.2 ou superior.
-- Maven Wrapper 3.10.1 para compilar o projeto.
+- Maven 3.10.2 via Maven Wrapper para compilar o projeto.
 - OkHttp e Jackson como dependências de runtime.
 
 ```xml
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.5.0</version>
+  <version>2.6.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.5.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.6.0")`.
 
 ## Fluxo completo de assinatura
 
@@ -82,6 +82,9 @@ confirmada. Para campos posicionados, crie uma atribuição `collect` diretament
 Prazos aceitam data ou data/hora ISO 8601 pelo menos uma hora à frente. Uma data termina às 23:59
 UTC; data/hora sem offset usa UTC; offset explícito é preservado.
 
+Workspaces gratuitos aceitam até três signatários (`403`, `getCode()` = `FreePlanSignerLimit`) e têm
+limite diário de e-mails a signatários (`429` `FreePlanEmailLimit`); espere `getRetryAfter()` antes de repetir.
+
 Uploads aceitam PDF, DOC, DOCX e ODT; a API converte Word/OpenDocument para PDF.
 O helper espera até 30 segundos pelos metadados. Para processos mais longos, use `waitForReady(false)`
 e acompanhe por webhook ou `documents().waitUntilReady(id, maxWaitMs, pollIntervalMs)`.
@@ -94,6 +97,7 @@ e acompanhe por webhook ou `documents().waitUntilReady(id, maxWaitMs, pollInterv
 | `Whatsapp` | Número E.164, por exemplo `+15555550123` | zero ou `Whatsapp` |
 | `DigitalCertificate` | Recurso habilitado, CPF/CNPJ e atribuição `virtual` | zero, `Email` ou `Whatsapp` |
 | `IdDocumentFaceMatchBasic` | Recurso habilitado, CPF e consentimento biométrico explícito | zero, `Email` ou `Whatsapp` |
+| `Bypass` | Recurso `VerificationBypass`; assina sem código de verificação | zero, `Email`, `Whatsapp` ou `Bypass` (sem convite) |
 
 Cada signatário aceita no máximo um canal. `step` define ordem contígua a partir de 1; signatários
 no mesmo passo assinam em paralelo. A estimativa aceita uma lista de notificações vazia.
@@ -115,25 +119,26 @@ mantém assinatura, status e artefatos próprios. Estime com `envelopes().estima
 A mesma chave também é aceita em `documents().createFromTemplate(..., accountId, idempotencyKey)`.
 
 Para iframe, registre a origem com `embed().addOrigin(...)`, selecione `embedded(true)` no signatário
-Email/Whatsapp e crie uma sessão com `embed().createSession(documentId, assignmentId, signerId)`.
+Email, Whatsapp ou Bypass e crie uma sessão com `embed().createSession(documentId, assignmentId, signerId)`.
 Entregue a URL somente ao frontend autorizado; ela expira e só pode ser trocada uma vez pela página
 Assinafy. Não registre a URL ou o código de acesso. Biometria e certificados usam o fluxo hospedado.
-As [operações completas](docs/API_REFERENCE.md#api-operations) incluem reenvio, cancelamento,
+`documents().cancel(documentId)` cancela um documento pendente e o mantém com arquivos e histórico.
+As [operações completas](docs/API_REFERENCE.md#api-operations) incluem reenvio,
 download ZIP, preferências push, política de notificações e saldo do workspace.
 
 ## Envios agendados e acompanhamento
 
-O staging adiciona dez operações em `https://api.angry-pisco.stage.assinafy.com.br/v1` (157 no total;
-a produção tem 147). `scheduledSends().createAssignment(documentId, request, sendAt)` e
+`scheduledSends().createAssignment(documentId, request, sendAt)` e
 `createEnvelope(request, sendAt)` recebem um `java.time.Instant` entre uma hora e 90 dias no futuro.
 A expiração deve ficar pelo menos duas horas depois. O mesmo recurso lista, cancela e envia agora;
 OAuth exige `documents:write`, inclusive para listar. Confira o resultado de uma falha incerta antes de repetir.
+No plano gratuito, um envio sem cota diária de e-mails fica `pending` com `getNextAttemptAt()`.
 
 Use `documents().listWatchers(...)` / `setWatchers(...)` para até dez contatos com email (sem OAuth).
 `assignments().notificationHistory(...)` retorna horários de entrega/abertura; abertura não comprova leitura.
 `SignerReference.builder().signAs("Witness")` define a capacidade de assinatura no certificado;
 consulte com `assignments().signerCapacities(...)`. Lembretes de envelope têm
-`envelopes().estimateResendCost(...)`. Payloads completos na [referência](docs/API_REFERENCE.md#staging-operations).
+`envelopes().estimateResendCost(...)`. Payloads completos na [referência](docs/API_REFERENCE.md#scheduling-watchers-and-delivery-tracking).
 
 ## OAuth 2.1 para aplicativos de marketplace
 
@@ -168,13 +173,14 @@ entre elas, e pausa o endpoint após dez eventos consecutivos sem entrega.
 ## Superfícies e erros
 
 O cliente expõe `documents()`, `signers()`, `assignments()`, `contracts()`, `templates()`, `fields()`,
-`envelopes()`, `embed()`, `tags()`, `webhooks()`, `workspaces()`, `users()`, `apiKeys()`, `authentication()`, `oauth()`, `scheduledSends()` e
+`envelopes()`, `embed()`, `tags()`, `webhooks()`, `workspaces()`, `users()`, `oauth()`, `scheduledSends()` e
 `publicDocuments()`. Operações de conta usam o `accountId` padrão e oferecem overload explícito.
 
 Sucessos retornam o `data` do envelope; OAuth retorna JSON plano e downloads retornam `byte[]`.
 Entradas inválidas lançam `ValidationException` antes da rede. Respostas remotas usam
 `AuthenticationException`, `RateLimitException`, `ApiException`, `OAuthException` ou
-`NetworkException`. Consulte a [referência por operação](docs/API_REFERENCE.md) para todos os campos
+`NetworkException`. `ApiException.getCode()` traz o código da recusa (`DocumentClosed`,
+`FreePlanSignerLimit`, `PlanRestricted`...) e `getFieldErrors()` os erros por campo. Consulte a [referência por operação](docs/API_REFERENCE.md) para todos os campos
 de requisição/resposta e códigos documentados.
 
 ## Desenvolvimento
@@ -184,5 +190,5 @@ export JAVA_HOME=/usr/local/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home
 ./mvnw clean verify
 ```
 
-Testes live são opt-in: `./mvnw -Plive-api verify` com as variáveis `ASSINAFY_*` de sandbox.
+Testes live são opt-in: `./mvnw -Plive-api verify` com as variáveis `ASSINAFY_*`.
 Licença: [MIT](LICENSE).

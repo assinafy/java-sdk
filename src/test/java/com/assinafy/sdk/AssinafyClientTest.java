@@ -19,11 +19,10 @@ import static org.assertj.core.api.Assertions.*;
 class AssinafyClientTest {
 
     @Test
-    void acceptsNoCredentialsForPublicAndAuthenticationEndpoints() {
+    void acceptsNoCredentialsForPublicEndpoints() {
         AssinafyClient client = new AssinafyClient(AssinafyClientOptions.builder().build());
 
         assertThat(client.publicDocuments()).isNotNull();
-        assertThat(client.authentication()).isNotNull();
     }
 
     @Test
@@ -42,7 +41,6 @@ class AssinafyClientTest {
         assertThat(client.users()).isNotNull();
         assertThat(client.fields()).isNotNull();
         assertThat(client.tags()).isNotNull();
-        assertThat(client.apiKeys()).isNotNull();
         assertThat(client.oauth()).isNotNull();
     }
 
@@ -76,7 +74,6 @@ class AssinafyClientTest {
         AssinafyClient client = new AssinafyClient(mock, AssinafyClientOptions.builder().build());
 
         assertThat(client.publicDocuments()).isNotNull();
-        assertThat(client.authentication()).isNotNull();
     }
 
     @Test
@@ -184,5 +181,34 @@ class AssinafyClientTest {
     void codeVerifiersAreUniquePerConnectionAttempt() {
         assertThat(OAuthResource.createCodeVerifier())
                 .isNotEqualTo(OAuthResource.createCodeVerifier());
+    }
+
+    @Test
+    void uploadFlowNeverTreatsAnUndeliverableEmailAsADuplicateSigner() {
+        MockApiHttpClient http = new MockApiHttpClient()
+                .enqueue(200, "{\"status\":200,\"data\":{\"id\":\"doc1\",\"status\":\"uploaded\"}}")
+                .enqueue(200, "{\"status\":200,\"data\":[]}")
+                .enqueue(400, "{\"status\":400,\"code\":\"InvalidEmail\",\"message\":\"already exists\"}")
+                .enqueue(200, "{\"status\":200,\"data\":{\"id\":\"doc1\",\"status\":\"metadata_ready\"}}")
+                .enqueue(200, "{\"status\":200,\"data\":[]}");
+        AssinafyClient client = new AssinafyClient(http, AssinafyClientOptions.builder()
+                .apiKey("k").accountId("acc").build());
+
+        assertThatThrownBy(() -> client.uploadAndRequestSignatures(
+                com.assinafy.sdk.request.UploadAndRequestSignaturesRequest.builder()
+                        .fileData("%PDF-1.4".getBytes())
+                        .fileName("c.pdf")
+                        .signers(java.util.List.of(
+                                com.assinafy.sdk.request.UploadAndRequestSignaturesRequest.SignerEntry.builder()
+                                        .name("Maria").email("maria@example.invalid").build()))
+                        .waitForReady(false)
+                        .build()))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getCode()).isEqualTo("InvalidEmail"));
+
+        assertThat(http.getCaptured())
+                .filteredOn(r -> r.getPath().equals("/accounts/acc/signers"))
+                .extracting(MockApiHttpClient.CapturedRequest::getMethod)
+                .containsExactly("GET", "POST");
     }
 }

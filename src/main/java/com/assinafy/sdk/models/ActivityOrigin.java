@@ -4,8 +4,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
- * Origin metadata (IP address and user agent) captured for a document activity or
- * webhook event. {@code null} when the originating request context is not recorded.
+ * Origin metadata (IP address and user agent) captured for a document activity.
+ * {@code null} when the originating request context is not recorded.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ActivityOrigin {

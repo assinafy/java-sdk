@@ -59,12 +59,12 @@ public class TemplateResource extends BaseResource {
      * List templates for an explicit or default account ({@code GET /accounts/{id}/templates}).
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/accounts/{accountId}/templates</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>search</code> (query, optional): Search term.</li>
      * <li><code>page</code> (query, optional): Page number.</li>
-     * <li><code>per-page</code> (query, optional): Records per page (max 100).</li>
+     * <li><code>per-page</code> (query, optional): 20 by default, at most 50; a larger value returns 50.</li>
      * </ul>
      * <p>Request body: none.</p>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
@@ -128,11 +128,12 @@ public class TemplateResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 A page of templates (default_document_tags omitted in the list);
-     * 401 Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
-     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses: 200 A page of templates (default_document_tags omitted in the
+     * list); 401 Missing or invalid credentials; 500 Unexpected server error. Non-2xx HTTP or
+     * numeric envelope statuses raise <code>ApiException</code>; 401/403 raise
+     * <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
+     * failures raise <code>NetworkException</code>. Invalid local arguments raise
+     * <code>ValidationException</code> before a request.</p>
      *
      * @param params paging and filter options; {@code null} sends no query parameters
      * @param accountId explicit account ID, or {@code null} for the default
@@ -162,7 +163,7 @@ public class TemplateResource extends BaseResource {
     /**
      * Fetch one template ({@code GET /accounts/{accountId}/templates/{templateId}}).
      *
-     * <p><b>Deployment note.</b> This route is live on production and sandbox but is absent from
+     * <p><b>Deployment note.</b> This route is live but is absent from
      * the published OpenAPI document, so it carries no compatibility promise. Use
      * {@link #list(com.assinafy.sdk.request.ListParams, String)} when you need a contract the
      * reference guarantees.

@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 
-/** An origin allowed to embed the workspace&#x27;s signing pages. */
+/** An origin allowed to embed the workspace's signing pages. */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class EmbedOrigin {
 
@@ -27,7 +27,7 @@ public class EmbedOrigin {
     @JsonProperty("origin")
     private String origin;
 
-    /** Exact `scheme://host[:port]`.
+    /** Exact <code>scheme://host[:port]</code>.
      * @return the origin value, or null when absent
      */
     public String getOrigin() { return origin; }

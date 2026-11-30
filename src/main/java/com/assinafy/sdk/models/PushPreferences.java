@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 
-/** Document alerts sent as push notifications to the user&#x27;s phones, keyed by notification type. `true` means the push is sent. Separate from the e-mail preferences. New keys may be added. */
+/** Document alerts sent as push notifications to the user's phones, keyed by notification type. <code>true</code> means the push is sent. Separate from the e-mail preferences. New keys may be added. */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class PushPreferences {
 
@@ -92,7 +92,7 @@ public class PushPreferences {
     @JsonProperty("SignerIdentityReviewRequired")
     private Boolean signerIdentityReviewRequired;
 
-    /** A signer&#x27;s identity awaits the sender&#x27;s review. The e-mail for this is always sent.
+    /** A signer's identity awaits the sender's review. The e-mail for this is always sent.
      * @return the SignerIdentityReviewRequired value, or null when absent
      */
     public Boolean getSignerIdentityReviewRequired() { return signerIdentityReviewRequired; }

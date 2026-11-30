@@ -1,6 +1,5 @@
 package com.assinafy.sdk.request;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -12,7 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * <pre>{
  *   "full_name": "John Dove",
  *   "email": "signer@example.invalid",
- *   "whatsapp_phone_number": "+5548999990000",
+ *   "whatsapp_phone_number": "+15555550123",
  *   "government_id": "390.533.447-05"
  * }</pre>
  *
@@ -35,7 +34,6 @@ public class CreateSignerRequest {
      * accepted; the API normalizes the value on save.
      */
     @JsonProperty("government_id")
-    @JsonAlias("cpf")
     private String governmentId;
 
     /**
@@ -90,7 +88,9 @@ public class CreateSignerRequest {
     /**
      * Sets the WhatsApp phone number.
      *
-     * @param whatsappPhoneNumber the WhatsApp phone number in E.164 form
+     * @param whatsappPhoneNumber the WhatsApp phone number in E.164 form with the leading
+     *                            {@code +}, such as {@code +15555550123}; the SDK rejects a number
+     *                            without it, although the API reads one as Brazilian
      */
     public void setWhatsappPhoneNumber(String whatsappPhoneNumber) { this.whatsappPhoneNumber = whatsappPhoneNumber; }
 
@@ -156,15 +156,17 @@ public class CreateSignerRequest {
         /**
          * Sets the WhatsApp phone number for the object being built.
          *
-         * @param phone the WhatsApp phone number in E.164 form
+         * @param phone the WhatsApp phone number in E.164 form with the leading {@code +}, such as
+         *              {@code +15555550123}; the SDK rejects a number without it, although the API
+         *              reads one as Brazilian
          * @return this builder
          */
         public Builder whatsappPhoneNumber(String phone) { req.setWhatsappPhoneNumber(phone); return this; }
 
         /**
-         * Sets the phone for the object being built.
+         * Sets the WhatsApp phone number; same as {@link #whatsappPhoneNumber(String)}.
          *
-         * @param phone the phone
+         * @param phone the WhatsApp phone number in E.164 form with the leading {@code +}
          * @return this builder
          */
         public Builder phone(String phone) { req.setWhatsappPhoneNumber(phone); return this; }

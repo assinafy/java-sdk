@@ -52,8 +52,7 @@ class OkHttpApiClientTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/login", "/authentication/social-login", "/authentication/reset-password",
-            "/authentication/request-password-reset", "/authentication/mfa/verify", "/public/documents/doc",
+    @ValueSource(strings = {"/public/documents/doc",
             "/public/documents/doc/send-token", "/documents/hash/verify", "/oauth/token", "/oauth/revoke",
             "/signers/self?signer-access-code=code", "/sign?signer-access-code=code",
             "/signers/identity-verification?signer-access-code=code",
@@ -409,5 +408,36 @@ class OkHttpApiClientTest {
                 .hasMessageContaining("credentials");
         assertThatThrownBy(() -> new OkHttpApiClient(baseUrl, "k", null, 0))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/accounts/a/webhooks/endpoints/e/secret/rotate",
+            "/verify?signer-access-code=code", "/sign/certified-copy?signer-access-code=code",
+            "/signers/downloads/token/resend", "/oauth/token", "/oauth/revoke",
+            "/signers/identity-verification?signer-access-code=code", "/signers/certificate/complete?signer-access-code=code",
+            "/public/documents/d/send-token", "/documents/d/assignments/a/signers/s/resend",
+            "/accounts/a/envelopes/e/signers/s/resend"})
+    void neverReplaysOutcomeChangingRequestsAfter503(String path) throws Exception {
+        server.enqueue(response(503).addHeader("Retry-After", "0").body("{}").build());
+        server.enqueue(response(200).body("{}").build());
+        assertThat(withApiKey().post(path, "{}").getStatusCode()).isEqualTo(503);
+        assertThat(server.getRequestCount()).isEqualTo(1);
+    }
+
+    @Test
+    void routeRulesMatchWholePathsOnly() throws Exception {
+        server.enqueue(response(503).addHeader("Retry-After", "0").body("{}").build());
+        server.enqueue(response(200).body("{}").build());
+        assertThat(withApiKey().post("/accounts/a/documents/d/verify", "{}").getStatusCode()).isEqualTo(200);
+        assertThat(server.getRequestCount()).isEqualTo(2);
+        assertThat(server.takeRequest().getHeaders().get("X-Api-Key")).isEqualTo("secret-key");
+    }
+
+    @Test
+    void replaysAnOrdinaryRequestAfter503WithZeroRetryAfter() throws Exception {
+        server.enqueue(response(503).addHeader("Retry-After", "0").body("{}").build());
+        server.enqueue(response(200).body("{}").build());
+        assertThat(withApiKey().post("/accounts/a/signers", "{}").getStatusCode()).isEqualTo(200);
+        assertThat(server.getRequestCount()).isEqualTo(2);
     }
 }

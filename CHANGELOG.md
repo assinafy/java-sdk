@@ -7,14 +7,89 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-11-30
+
+### Added
+
+- `documents().cancel(documentId)` cancels a document out for signature or held for an identity
+  review and keeps it, its files and its history.
+- `ApiException.getCode()` and `getFieldErrors()` expose the error envelope's refusal code and its
+  per-field `FieldError` entries. A blank envelope message falls back to the first field error.
+- The `Bypass` verification method, gated by the workspace's `VerificationBypass` signing feature.
+  A Bypass signer accepts no channel, `Email`, `Whatsapp` or `Bypass`; embedded signers accept
+  `Bypass`, `Email` or `Whatsapp` verification.
+- `ScheduledSend.getNextAttemptAt()` for sends postponed by the free plan's daily signer e-mail limit.
+
+### Changed
+
+- Scheduled sends, signer capacities, notification history, watchers and envelope reminder
+  estimates are generally available.
+- Javadoc lists every documented HTTP status with its refusal codes, including
+  `FreePlanSignerLimit`, `FreePlanEmailLimit`, `DocumentClosed`, `EnvelopeOpen`,
+  `TermsNotAccepted` and `InvalidEmail`.
+- Envelope and scheduled-send listings forward a `per-page` above 50; the API returns at most 50.
+- The default transport never replays webhook secret rotation, signer verification-code
+  submission, certified-copy delivery, signed-download and reminder resends, signer token resends,
+  identity-verification starts, certificate signature completion, or OAuth token and revocation
+  requests.
+- The `String`-returning `rotateEndpointSecret` overloads send `keep_previous: false` explicitly.
+- Jackson 2.21.9 on the 2.21 LTS line, Maven 3.10.2 and setup-java 6.3.0. Dependabot keeps Jackson
+  on its LTS line.
+- Duplicate-signer detection matches only a `409` or a `400` whose message says the contact already
+  exists, and never an `InvalidEmail` refusal.
+- `BaseResource.requireId` and `requireText` are static.
+
+### Fixed
+
+- Signer-code document downloads default to and accept only `original`; other artifacts are
+  refused before the request.
+- Envelope collect documents accept pages without fields.
+- Contract set requests with a `relation_type` refuse terms that relation cannot change.
+- Document downloads validate the artifact name, document listing validates `method`, and
+  template creation validates each `editor_fields` entry.
+- `confirmSignerData` validates a supplied e-mail address before the request.
+- `OAuthResource` requires its credential-free transport and rejects a null one.
+
+### Removed
+
+- User-session operations: `authentication()` (login, social login, password change and reset,
+  two-factor login), `apiKeys()`, and the two-factor methods of `users()` (`listMfaMethods`,
+  `startTotpEnrollment`, `confirmTotpEnrollment`, `regenerateRecoveryCodes`, `removeMfaMethod`),
+  with the `AuthSession`, `AuthAccount`, `MfaMethod`, `MfaStatus`, `TotpEnrollment` and `ApiKey`
+  models.
+- `SignerResource.downloadDocument(signerId, documentId, artifactName)` without an access code; the
+  API redirects such requests to an expired-link page.
+- `isReadOnly` and `isVisible` on `CreateFieldRequest` and `UpdateFieldRequest`; the API ignores
+  them. `FieldDefinition` still returns both.
+- The `cpf` JSON alias on `CreateSignerRequest` and `UpdateSignerRequest`; request JSON uses
+  `government_id`. The deprecated `cpf(...)` builder methods remain.
+
+### Deprecated
+
+- `Document.getActivities()` and `Template.getAccountId()`: the API does not return these fields.
+
+### Migration
+
+- Authenticate with `AssinafyClientOptions.apiKey(...)` or an OAuth access token from `oauth()`.
+  Sign-in, passwords, two-factor methods and API keys are managed in the Assinafy web app.
+- Call `downloadDocument(signerId, documentId, "original", signerAccessCode)`, or
+  `documents().download(documentId, artifactName)` with workspace credentials for other artifacts.
+- Remove `isReadOnly(...)` and `isVisible(...)` from field request builders.
+- Signer request JSON must use `government_id`; Java callers use `governmentId(...)` (the deprecated
+  `cpf(...)` builder methods still set it).
+- A signer-code download without an artifact name now returns `original` instead of requesting
+  `certificated`, which the API refused.
+- Recompile subclasses of `BaseResource`, and pass a non-null credential-free transport when
+  constructing `OAuthResource` directly.
+
 ## [2.5.0] - 2026-11-24
 
 ### Added
 
 - PDF, DOC, DOCX and ODT uploads use their matching multipart media types.
-- Staging scheduled assignments and envelopes, including listing, cancellation and immediate sending.
+- Scheduled assignments and envelopes, including listing, cancellation and immediate sending.
 - Document watchers, signer capacities through `sign_as`, notification delivery/open timestamps,
-  and envelope reminder cost estimates on staging.
+  and envelope reminder cost estimates.
 
 ### Fixed
 
@@ -237,14 +312,13 @@ Every cost estimate now requires at least one signer. The published contract mar
 required only for `virtual`, but the API prices per signer in both modes and answers a signer-less
 estimate with `400 "Pelo menos um signatários precisa ser informado."` The payload builder dropped
 the `signers` key entirely when the list was empty, so a `collect` estimate could never be priced.
-`estimateCost` now raises `ValidationException` locally instead of failing upstream. 317 unit
-tests pass.
+`estimateCost` now raises `ValidationException` locally instead of failing upstream.
 
 ## [1.8.0] - 2026-09-20
 
 OAuth 2.1 with mandatory PKCE, so an application can act inside a customer's workspace with that
 customer's permission instead of their API key. ICP-Brasil A1/A3 certificate signing is now
-reachable from the SDK rather than only described in the README. 315 unit tests pass.
+reachable from the SDK rather than only described in the README.
 
 ### Added
 
@@ -324,7 +398,7 @@ reachable from the SDK rather than only described in the README. 315 unit tests 
 Supersedes the unreleased 1.5.2 source; every change below is relative to the published 1.5.1
 artifact. One Java type now models each API resource, signer/assignment placement rules are
 single-sourced, request fields the API never accepted are gone, and the release pipeline publishes
-signed build provenance. 299 unit tests pass and the opt-in `LiveApiSmokeIT` runs 25 flows.
+signed build provenance.
 
 ### Removed
 
@@ -406,8 +480,7 @@ signed build provenance. 299 unit tests pass and the opt-in `LiveApiSmokeIT` run
 ## [1.5.0] - 2026-07-18
 
 Fixes three non-functional signer/public endpoints, fills the remaining documented endpoint gaps,
-and adds request/response payload documentation. 195 unit tests pass; the opt-in `LiveApiSmokeIT`
-runs 18 flows.
+and adds request/response payload documentation.
 
 ### Fixed
 
@@ -482,10 +555,7 @@ Live behavior is authoritative in these places; the SDK follows it:
 
 ## [1.4.1] - 2026-06-05
 
-A non-breaking release focused on correctness, robustness, and test coverage.
-175 unit tests pass, now including wire-level `OkHttpApiClient` tests backed by
-MockWebServer; the opt-in `LiveApiSmokeIT` runs 16 flows and also exercises
-binary downloads.
+A non-breaking release focused on correctness and robustness.
 
 ### Fixed
 
@@ -496,7 +566,7 @@ binary downloads.
   throws `ApiException` (with the server message) on any non-2xx, so
   `documents().download/thumbnail/downloadPage` and
   `signers().downloadSignature/downloadDocument` fail loudly instead of producing a
-  corrupt file. Verified against the live sandbox.
+  corrupt file.
 - **`ResponseHandler.handleVoid`** now also honors an in-body error envelope
   (`{status,…}`) on an HTTP 200, consistent with the typed/list/map handlers.
 - **`WebhookVerifier.verify(String, String)`** returns `false` (fail-closed) on a
@@ -534,9 +604,6 @@ binary downloads.
   not by itself indicate forgery.
 - `FieldResource.create` validates the documented-required `type`/`name` client-side
   (consistent with `TagResource`/`WebhookResource`/`SignerResource`).
-- Internal DRY/KISS cleanups with no behavioural change: a shared
-  `withAccessCode`/`execute`/`toMap` helper in `BaseResource`, single-source base-URL
-  normalisation, and the `certificated` literal sourced from the existing enums.
 
 ### Documentation
 
@@ -547,14 +614,13 @@ binary downloads.
   `estimateCostFromTemplate`, `estimateResendCost`).
 - Added Javadoc to the public `DocumentResource` methods; deprecated the
   never-populated `DocumentDetails.download_url`/`download_final_url` (use
-  `getArtifacts()`); documented that signer `cpf`/`metadata` are sent for sibling-SDK
-  parity but not persisted/returned by the current API.
+  `getArtifacts()`); documented that signer `cpf`/`metadata` are sent but not
+  persisted/returned by the current API.
 
 ## [1.4.0] - 2026-05-27
 
 Adds the missing Tag and document-tag surfaces and API-key management, fixes
-several response-parsing bugs, and tightens model conformance. 111 unit tests
-pass and the opt-in `LiveApiSmokeIT` exercises 16 read/write flows.
+several response-parsing bugs, and tightens model conformance.
 
 This release contains source-breaking changes (corrected public types). See
 **Changed** below for migration notes.
@@ -582,7 +648,7 @@ This release contains source-breaking changes (corrected public types). See
 - New models: `Tag`, `ApiKey`, `SigningUrl`, `AssignmentSigner`, `AssignmentItem`,
   `ActivityOrigin`, `TemplatePage`, `TemplateFieldPlacement`,
   `ResendNotificationResponse`.
-- Richer model fields verified against live responses: `DocumentDetails`
+- Richer model fields: `DocumentDetails`
   (`template_id`, `tags`, `declined_by`, typed `pages`), `DocumentListItem`
   (`artifacts`, `signing_url`, `pages`, `tags`, `decline_reason`, `declined_by`),
   `Template`/`TemplateListItem` (`document_name`, `message`, `pages`, `roles`,
@@ -655,8 +721,7 @@ This release contains source-breaking changes (corrected public types). See
 
 Fixes a pagination bug, removes a broken endpoint, and adds the missing
 Field Definition, Public Document, signer-self-service, and assignment
-decline / WhatsApp-notification endpoints. 82 unit tests pass and a new
-`LiveApiSmokeIT` exercises 12 read/write flows.
+decline / WhatsApp-notification endpoints.
 
 ### Added
 
@@ -707,7 +772,7 @@ decline / WhatsApp-notification endpoints. 82 unit tests pass and a new
 
 ## [1.2.0] - 2026-05-06
 
-Initial Java port of the SDK. API parity with the TypeScript and PHP SDKs.
+Initial Java release of the SDK.
 
 ### Added
 
@@ -719,5 +784,5 @@ Initial Java port of the SDK. API parity with the TypeScript and PHP SDKs.
 - Typed exceptions: `AssinafyException`, `ApiException`, `ValidationException`,
   `NetworkException`.
 - `cpf` field on signer create/update payloads with automatic non-digit
-  stripping (mirrors PHP SDK `sanitizeDocument`).
+  stripping.
 - `PaginatedResult<T>` with parsed `X-Pagination-*` header meta.

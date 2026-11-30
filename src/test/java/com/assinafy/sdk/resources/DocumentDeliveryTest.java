@@ -60,6 +60,7 @@ class DocumentDeliveryTest {
         assertThat(http.lastCaptured().getPath()).isEqualTo("/documents/d%2Fa/watchers");
         resource.setWatchers("d/a", List.of("s", "s"));
         assertThat(http.lastCaptured().getMethod()).isEqualTo("PUT");
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/documents/d%2Fa/watchers");
         assertThat(http.lastCaptured().getJsonBody()).isEqualTo("{\"watcher_ids\":[\"s\"]}");
         assertThat(resource.setWatchers("doc", List.of())).isEmpty();
         assertThat(http.lastCaptured().getJsonBody()).isEqualTo("{\"watcher_ids\":[]}");

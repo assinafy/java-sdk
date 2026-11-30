@@ -67,7 +67,7 @@ public class DocumentEnvelope {
     @JsonProperty("documents")
     private List<Document> documents;
 
-    /** The envelope&#x27;s documents, in the order it lists them.
+    /** The envelope's documents, in the order it lists them.
      * @return the documents value, or null when absent
      */
     public List<Document> getDocuments() { return documents; }
@@ -80,7 +80,7 @@ public class DocumentEnvelope {
     @JsonProperty("counts")
     private Map<String, Integer> counts;
 
-    /** How many of its documents are in each status (status code =&gt; count); only the statuses present. An envelope has no status of its own. `null` once it lists no document: every one deleted or taken out.
+    /** How many of its documents are in each status (status code =&gt; count); only the statuses present. An envelope has no status of its own. <code>null</code> once it lists no document: every one deleted or taken out.
      * @return the counts value, or null when absent
      */
     public Map<String, Integer> getCounts() { return counts; }
@@ -93,7 +93,7 @@ public class DocumentEnvelope {
     @JsonProperty("signing_urls")
     private List<SigningUrl> signingUrls;
 
-    /** One entry per signer, as on an assignment (`SigningUrl`): the link of the document their invitation is sent from while it waits for them, else of their first document that still does (the e-mail page asks that document for the invitation again; any of their links opens the whole envelope).
+    /** One entry per signer, as on an assignment (<code>SigningUrl</code>): the link of the document their invitation is sent from while it waits for them, else of their first document that still does (the e-mail page asks that document for the invitation again; any of their links opens the whole envelope).
      * @return the signing_urls value, or null when absent
      */
     public List<SigningUrl> getSigningUrls() { return signingUrls; }

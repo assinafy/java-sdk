@@ -34,6 +34,7 @@ class PublicDocumentResourceTest {
     void getBasicInfoRequiresId() {
         assertThatThrownBy(() -> resource.getBasicInfo(""))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     private static final String SEND_TOKEN_RESPONSE = """
@@ -88,7 +89,7 @@ class PublicDocumentResourceTest {
                 .isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> resource.sendToken("", "signer@example.invalid"))
                 .isInstanceOf(ValidationException.class);
-        assertThatThrownBy(() -> resource.sendToken("doc1", "+5548999990000", "whatsapp"))
+        assertThatThrownBy(() -> resource.sendToken("doc1", "+15555550123", "whatsapp"))
                 .isInstanceOf(ValidationException.class)
                 .hasMessage("Channel must be email");
         assertThatThrownBy(() -> resource.sendToken("doc1", "signer@example.invalid", null))

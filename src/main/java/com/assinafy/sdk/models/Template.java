@@ -164,17 +164,19 @@ public class Template {
     public void setStatus(String status) { this.status = status; }
 
     /**
-     * Returns the account ID.
+     * @deprecated Not returned by the API; always {@code null}.
      *
      * @return the account ID
      */
+    @Deprecated
     public String getAccountId() { return accountId; }
 
     /**
-     * Sets the account ID.
+     * @deprecated Not returned by the API; always {@code null}.
      *
      * @param accountId the account ID
      */
+    @Deprecated
     public void setAccountId(String accountId) { this.accountId = accountId; }
 
     /**

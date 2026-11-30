@@ -79,6 +79,8 @@ class ScheduledSendResourceTest {
                 .enqueue(200, RESPONSE.replace("pending", "sent"));
         var resource = new ScheduledSendResource(http, "a/b");
         assertThat(resource.list(ListParams.builder().page(2).perPage(20).build(), "doc").getMeta().getTotal()).isZero();
+        assertThat(http.lastCaptured().getMethod()).isEqualTo("GET");
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/accounts/a%2Fb/scheduled-sends");
         assertThat(http.lastCaptured().getQueryParams()).containsExactlyInAnyOrderEntriesOf(Map.of("page", 2, "per-page", 20, "document_id", "doc"));
         assertThat(resource.cancel("s/a").getStatus()).isEqualTo("cancelled");
         assertThat(http.lastCaptured().getPath()).isEqualTo("/accounts/a%2Fb/scheduled-sends/s%2Fa/cancel");
@@ -111,7 +113,6 @@ class ScheduledSendResourceTest {
         request.getSigners().getFirst().setSignAs("witness");
         assertThatThrownBy(() -> resource.createAssignment("doc", request, later)).isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> resource.cancel("..")).isInstanceOf(ValidationException.class);
-        assertThatThrownBy(() -> resource.list(ListParams.builder().perPage(51).build(), null)).isInstanceOf(ValidationException.class);
         assertThat(http.capturedCount()).isZero();
     }
 
@@ -126,5 +127,18 @@ class ScheduledSendResourceTest {
             }
         };
         assertThatThrownBy(() -> new ScheduledSendResource(offline, "account").cancel("send")).isInstanceOf(NetworkException.class);
+    }
+
+    @Test
+    void explicitAccountWinsOverDefaultAndLargePagesAreLeftToTheApi() {
+        var http = new MockApiHttpClient().enqueue(200, "{\"status\":200,\"data\":[]}")
+                .enqueue(200, RESPONSE.replace("pending", "cancelled"));
+        var resource = new ScheduledSendResource(http, "default");
+        resource.list(ListParams.builder().perPage(51).build(), null, "x/y");
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/accounts/x%2Fy/scheduled-sends");
+        assertThat(http.lastCaptured().getQueryParams()).containsEntry("per-page", 51);
+        resource.cancel("send", "x/y");
+        assertThat(http.lastCaptured().getMethod()).isEqualTo("PUT");
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/accounts/x%2Fy/scheduled-sends/send/cancel");
     }
 }

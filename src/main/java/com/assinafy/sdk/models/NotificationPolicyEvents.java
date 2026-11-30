@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 
-/** Every e-mail and push alert, keyed by notification type. `false` means the workspace never sends it. New keys may be added. */
+/** Every e-mail and push alert, keyed by notification type. <code>false</code> means the workspace never sends it. New keys may be added. */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class NotificationPolicyEvents {
 

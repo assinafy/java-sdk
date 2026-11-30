@@ -47,10 +47,13 @@ public class WorkspaceResource extends BaseResource {
     }
 
     /**
-     * Create a workspace account ({@code POST /accounts}).
+     * Create a workspace account ({@code POST /accounts}). Additional workspaces require ownership
+     * of a workspace with an active paid subscription or an active user contract; otherwise the API
+     * answers 403 with {@link com.assinafy.sdk.exceptions.ApiException#getCode()}
+     * {@code FreeWorkspaceLimit}.
      *
      * <p><strong>HTTP:</strong> <code>POST /v1/accounts</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Request body: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
      * <pre>{
@@ -78,10 +81,18 @@ public class WorkspaceResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The created account; 400 One or more fields failed validation.;
-     * 401 Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The created account.</li>
+     * <li>400: One or more fields failed validation.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>403: Returns code <code>FreeWorkspaceLimit</code> when the owner has reached the free
+     * workspace limit.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param request required account name and optional notification-sender type
@@ -100,7 +111,7 @@ public class WorkspaceResource extends BaseResource {
      * List the workspaces the authenticated user can access ({@code GET /accounts}).
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/accounts</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Request body: none.</p>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
@@ -125,11 +136,16 @@ public class WorkspaceResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The user&#x27;s accounts; 401 Missing or invalid credentials.;
-     * 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The user's accounts.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @return paginated accessible accounts
      */
@@ -141,7 +157,7 @@ public class WorkspaceResource extends BaseResource {
      * Fetch a workspace's profile ({@code GET /accounts/{accountId}}).
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/accounts/{accountId}</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * </ul>
@@ -167,10 +183,16 @@ public class WorkspaceResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The account; 404 The requested resource does not exist.; 401
-     * Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The account.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>404: The requested resource does not exist.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param accountId account ID
@@ -202,7 +224,7 @@ public class WorkspaceResource extends BaseResource {
      * Update a workspace's profile ({@code PUT /accounts/{accountId}}).
      *
      * <p><strong>HTTP:</strong> <code>PUT /v1/accounts/{accountId}</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * </ul>
@@ -233,10 +255,16 @@ public class WorkspaceResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The updated account; 400 One or more fields failed validation.;
-     * 401 Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The updated account.</li>
+     * <li>400: One or more fields failed validation.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param accountId account ID
@@ -272,7 +300,7 @@ public class WorkspaceResource extends BaseResource {
      * bodyless DELETE, which the server treats as {@code force = false}.
      *
      * <p><strong>HTTP:</strong> <code>DELETE /v1/accounts/{accountId}</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * </ul>
@@ -292,14 +320,21 @@ public class WorkspaceResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Account deleted; 400 Deletion blocked by active restrictions.
-     * Each `restrictions` entry describes one blocker; resolve them individually, or retry with `force:
-     * true` to cancel blocking subscriptions/documents automatically.; 404 The requested resource does
-     * not exist.; 401 Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or
-     * numeric envelope statuses raise <code>ApiException</code>; 401/403 raise
-     * <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O failures
-     * raise <code>NetworkException</code>. Invalid local arguments raise
-     * <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Account deleted.</li>
+     * <li>400: Deletion blocked by active restrictions. Each <code>restrictions</code> entry
+     * describes one blocker; resolve them individually, or retry with <code>force: true</code> to
+     * cancel blocking subscriptions/documents automatically.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>403: An OAuth application token, a deactivated membership or a role refuses it.</li>
+     * <li>404: The requested resource does not exist.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param accountId account ID
      * @param force whether to cancel a blocking paid subscription and force deletion
@@ -318,7 +353,7 @@ public class WorkspaceResource extends BaseResource {
      * primary/secondary colours and the logo URL.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/accounts/{accountId}/theme</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * </ul>
@@ -337,11 +372,16 @@ public class WorkspaceResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The theme; 401 Missing or invalid credentials.; 500 Unexpected
-     * server error. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
-     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
-     * failures raise <code>NetworkException</code>. Invalid local arguments raise
-     * <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The theme.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param accountId account ID
      * @return the account theme
@@ -373,7 +413,7 @@ public class WorkspaceResource extends BaseResource {
      * signature_requests_completed, documents_certified}}.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/accounts/{accountId}/stats</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>granularity</code> (query, optional): <code>monthly</code> (default) or <code>daily</code>.</li>
@@ -406,10 +446,16 @@ public class WorkspaceResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 KPI series; 400 One or more fields failed validation.; 401
-     * Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: KPI series.</li>
+     * <li>400: Invalid month.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param accountId account whose statistics to return
@@ -430,7 +476,7 @@ public class WorkspaceResource extends BaseResource {
      * {@link com.assinafy.sdk.exceptions.ApiException} (404) when no logo has been uploaded.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/accounts/{accountId}/logo</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * </ul>
@@ -438,10 +484,16 @@ public class WorkspaceResource extends BaseResource {
      * <p>Success 200: <code>image/*</code>, raw artifact bytes.</p>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The logo image; 404 The requested resource does not exist.; 401
-     * Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The logo image.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>404: The requested resource does not exist.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param accountId account ID
@@ -457,7 +509,7 @@ public class WorkspaceResource extends BaseResource {
      * {@code file}). The image content type is auto-detected (PNG/JPEG/GIF) from the bytes.
      *
      * <p><strong>HTTP:</strong> <code>POST /v1/accounts/{accountId}/logo</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * </ul>
@@ -474,10 +526,16 @@ public class WorkspaceResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Logo updated; 400 One or more fields failed validation.; 401
-     * Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Logo updated.</li>
+     * <li>400: One or more fields failed validation.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param accountId account ID
@@ -499,7 +557,7 @@ public class WorkspaceResource extends BaseResource {
      * Remove the workspace logo ({@code DELETE /accounts/{accountId}/logo}).
      *
      * <p><strong>HTTP:</strong> <code>DELETE /v1/accounts/{accountId}/logo</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * </ul>
@@ -512,11 +570,16 @@ public class WorkspaceResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Logo deleted; 401 Missing or invalid credentials.; 500 Unexpected
-     * server error. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
-     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
-     * failures raise <code>NetworkException</code>. Invalid local arguments raise
-     * <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Logo deleted.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param accountId account ID
      */
@@ -542,17 +605,29 @@ public class WorkspaceResource extends BaseResource {
             throw new ValidationException("Notification sender type must be User or Account");
         }
     }
+
     /**
      * Get account usage.
      * <p><strong>HTTP:</strong> {@code GET /v1/accounts/{accountId}/usage}.
-     * The workspace&#x27;s plan and what is left of it, for a plan and credit meter. Nothing about prices or payments: those stay in **Get current subscription**. Not available to third-party OAuth applications (`403`), whatever their scopes: this is billing data. Assinafy&#x27;s own apps can read it with the `account:read` scope.</p>
+     * The workspace's plan and what is left of it, for a plan and credit meter. Nothing about prices or payments: those stay in the subscription operations. Not available to third-party OAuth applications (<code>403</code>), whatever their scopes: this is billing data. Assinafy's own apps can read it with the <code>account:read</code> scope.</p>
      * <p>Authentication: configured API key or bearer token.</p>
      * <p>Request: none.</p>
-     * <p>Success (application/json):</p><pre>{&quot;status&quot;: 200, &quot;message&quot;: &quot;&quot;, &quot;data&quot;: {&quot;plan&quot;: &quot;value&quot;, &quot;documents_renewal_date&quot;: &quot;value&quot;, &quot;balances&quot;: {&quot;documents&quot;: {&quot;balance&quot;: 1, &quot;limit&quot;: 1, &quot;spent&quot;: 1}, &quot;credits&quot;: {&quot;balance&quot;: 1, &quot;limit&quot;: 1, &quot;spent&quot;: 1}}}}</pre>
-     * <p>Statuses: 200 The usage; 403 Authenticated but not allowed to perform this action.; 404 The requested resource does not exist.; 401 Missing or invalid credentials.; 500 Unexpected server error.. Non-2xx HTTP/envelope responses raise ApiException; 401/403 use AuthenticationException, 429 uses RateLimitException, and I/O failures use NetworkException.</p>
+     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": {"plan": "value", "documents_renewal_date": "value", "balances": {"documents": {"balance": 1, "limit": 1, "spent": 1}, "credits": {"balance": 1, "limit": 1, "spent": 1}}}}</pre>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The usage.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>403: Authenticated but not allowed to perform this action.</li>
+     * <li>404: The requested resource does not exist.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      * @param accountId workspace ID
-     * @return the unwrapped response; binary operations return raw bytes
-     * @throws com.assinafy.sdk.exceptions.ValidationException if local arguments are invalid
+     * @return the plan and the remaining document and credit balances
+     * @throws ValidationException if the account ID is blank
      */
     public AccountUsage getUsage(String accountId) {
         String path = "/accounts/" + pathSegment(accountId, "Account ID") + "/usage";
@@ -562,14 +637,23 @@ public class WorkspaceResource extends BaseResource {
     /**
      * Get the workspace notification policy.
      * <p><strong>HTTP:</strong> {@code GET /v1/accounts/{accountId}/notification-policy}.
-     * Which document alerts this workspace sends, set by its owners. Every member can read it; `editable` says whether the requesting user can change it. Not available to third-party OAuth applications (`403`), whatever their scopes. Assinafy&#x27;s own apps can reach it.</p>
+     * Which document alerts this workspace sends, set by its owners. Every member can read it; <code>editable</code> says whether the requesting user can change it. Not available to third-party OAuth applications (<code>403</code>), whatever their scopes. Assinafy's own apps can reach it.</p>
      * <p>Authentication: configured API key or bearer token.</p>
      * <p>Request: none.</p>
-     * <p>Success (application/json):</p><pre>{&quot;status&quot;: 200, &quot;message&quot;: &quot;&quot;, &quot;data&quot;: {&quot;editable&quot;: true, &quot;owners_receive_all&quot;: true, &quot;events&quot;: {&quot;DocumentCompleted&quot;: true, &quot;SignerDeclined&quot;: true, &quot;DocumentCancelled&quot;: true, &quot;DocumentAboutToExpire&quot;: true, &quot;DocumentExpired&quot;: true, &quot;DocumentExpirationReset&quot;: true, &quot;DocumentProcessingFailed&quot;: true, &quot;TemplateProcessingFailed&quot;: true, &quot;SignerWhatsappFailed&quot;: true, &quot;ContractRenewalNotice&quot;: true, &quot;ContractExpiring&quot;: true, &quot;ContractExpired&quot;: true, &quot;ContractRenewed&quot;: true, &quot;SignerViewed&quot;: true, &quot;SignerSigned&quot;: true, &quot;SignerIdentityReviewRequired&quot;: true}}}</pre>
-     * <p>Statuses: 200 The policy; 401 Missing or invalid credentials.; 500 Unexpected server error.. Non-2xx HTTP/envelope responses raise ApiException; 401/403 use AuthenticationException, 429 uses RateLimitException, and I/O failures use NetworkException.</p>
+     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": {"editable": true, "owners_receive_all": true, "events": {"DocumentCompleted": true, "SignerDeclined": true, "DocumentCancelled": true, "DocumentAboutToExpire": true, "DocumentExpired": true, "DocumentExpirationReset": true, "DocumentProcessingFailed": true, "TemplateProcessingFailed": true, "SignerWhatsappFailed": true, "ContractRenewalNotice": true, "ContractExpiring": true, "ContractExpired": true, "ContractRenewed": true, "SignerViewed": true, "SignerSigned": true, "SignerIdentityReviewRequired": true}}}</pre>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The policy.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      * @param accountId workspace ID
-     * @return the unwrapped response; binary operations return raw bytes
-     * @throws com.assinafy.sdk.exceptions.ValidationException if local arguments are invalid
+     * @return the workspace policy and whether the requesting user can change it
+     * @throws ValidationException if the account ID is blank
      */
     public NotificationPolicy getNotificationPolicy(String accountId) {
         String path = "/accounts/" + pathSegment(accountId, "Account ID") + "/notification-policy";
@@ -579,15 +663,26 @@ public class WorkspaceResource extends BaseResource {
     /**
      * Update the workspace notification policy.
      * <p><strong>HTTP:</strong> {@code PUT /v1/accounts/{accountId}/notification-policy}.
-     * Owners only (`403` for other members). Merges the supplied fields: send only `events` keys you want to change, and/or `owners_receive_all`. An event set to `false` reaches nobody in this workspace, on any channel, whatever each member&#x27;s own preferences; the identity review e-mail is the exception and is always sent, because the signer cannot continue without it. An unknown field or code, a non-boolean value or an empty body is rejected with `400` and nothing is written. Returns the full policy.</p>
+     * Owners only (<code>403</code> for other members). Merges the supplied fields: send only <code>events</code> keys you want to change, and/or <code>owners_receive_all</code>. An event set to <code>false</code> reaches nobody in this workspace, on any channel, whatever each member's own preferences; the identity review e-mail is the exception and is always sent, because the signer cannot continue without it. An unknown field or code, a non-boolean value or an empty body is rejected with <code>400</code> and nothing is written. Returns the full policy.</p>
      * <p>Authentication: configured API key or bearer token.</p>
-     * <p>Request: {&quot;events&quot;: {&quot;DocumentCompleted&quot;: true, &quot;SignerDeclined&quot;: true, &quot;DocumentCancelled&quot;: true, &quot;DocumentAboutToExpire&quot;: true, &quot;DocumentExpired&quot;: true, &quot;DocumentExpirationReset&quot;: true, &quot;DocumentProcessingFailed&quot;: true, &quot;TemplateProcessingFailed&quot;: true, &quot;SignerWhatsappFailed&quot;: true, &quot;ContractRenewalNotice&quot;: true, &quot;ContractExpiring&quot;: true, &quot;ContractExpired&quot;: true, &quot;ContractRenewed&quot;: true, &quot;SignerViewed&quot;: true, &quot;SignerSigned&quot;: true, &quot;SignerIdentityReviewRequired&quot;: true}, &quot;owners_receive_all&quot;: true}.</p>
-     * <p>Success (application/json):</p><pre>{&quot;status&quot;: 200, &quot;message&quot;: &quot;&quot;, &quot;data&quot;: {&quot;editable&quot;: true, &quot;owners_receive_all&quot;: true, &quot;events&quot;: {&quot;DocumentCompleted&quot;: true, &quot;SignerDeclined&quot;: true, &quot;DocumentCancelled&quot;: true, &quot;DocumentAboutToExpire&quot;: true, &quot;DocumentExpired&quot;: true, &quot;DocumentExpirationReset&quot;: true, &quot;DocumentProcessingFailed&quot;: true, &quot;TemplateProcessingFailed&quot;: true, &quot;SignerWhatsappFailed&quot;: true, &quot;ContractRenewalNotice&quot;: true, &quot;ContractExpiring&quot;: true, &quot;ContractExpired&quot;: true, &quot;ContractRenewed&quot;: true, &quot;SignerViewed&quot;: true, &quot;SignerSigned&quot;: true, &quot;SignerIdentityReviewRequired&quot;: true}}}</pre>
-     * <p>Statuses: 200 The updated policy; 400 One or more fields failed validation.; 401 Missing or invalid credentials.; 500 Unexpected server error.. Non-2xx HTTP/envelope responses raise ApiException; 401/403 use AuthenticationException, 429 uses RateLimitException, and I/O failures use NetworkException.</p>
+     * <p>Request: {"events": {"DocumentCompleted": true, "SignerDeclined": true, "DocumentCancelled": true, "DocumentAboutToExpire": true, "DocumentExpired": true, "DocumentExpirationReset": true, "DocumentProcessingFailed": true, "TemplateProcessingFailed": true, "SignerWhatsappFailed": true, "ContractRenewalNotice": true, "ContractExpiring": true, "ContractExpired": true, "ContractRenewed": true, "SignerViewed": true, "SignerSigned": true, "SignerIdentityReviewRequired": true}, "owners_receive_all": true}.</p>
+     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": {"editable": true, "owners_receive_all": true, "events": {"DocumentCompleted": true, "SignerDeclined": true, "DocumentCancelled": true, "DocumentAboutToExpire": true, "DocumentExpired": true, "DocumentExpirationReset": true, "DocumentProcessingFailed": true, "TemplateProcessingFailed": true, "SignerWhatsappFailed": true, "ContractRenewalNotice": true, "ContractExpiring": true, "ContractExpired": true, "ContractRenewed": true, "SignerViewed": true, "SignerSigned": true, "SignerIdentityReviewRequired": true}}}</pre>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The updated policy.</li>
+     * <li>400: One or more fields failed validation.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      * @param accountId workspace ID
      * @param changes events map and/or owners_receive_all; only supplied values change
-     * @return the unwrapped response; binary operations return raw bytes
-     * @throws com.assinafy.sdk.exceptions.ValidationException if local arguments are invalid
+     * @return the complete updated policy
+     * @throws ValidationException if the account ID is blank, the map is empty, or it carries an unknown field,
+     *         an unknown event code or a nonboolean value
      */
     public NotificationPolicy updateNotificationPolicy(String accountId, Map<String, Object> changes) {
         String path = "/accounts/" + pathSegment(accountId, "Account ID") + "/notification-policy";

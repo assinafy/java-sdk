@@ -7,25 +7,32 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.math.BigDecimal;
 
 /**
- * Signer-placement rules shared by assignment creation and document-from-template creation. Both
- * routes accept the same delivery-method vocabulary and the same signing-order semantics, so the
- * checks live here once instead of in each resource.
+ * Signer rules shared by assignments, envelopes, scheduled sends and template documents: the
+ * delivery-method vocabulary, embedded signing, credit ceilings, idempotency keys, collect
+ * entries and signer capacities. Signing order applies to assignments only.
  */
 final class SigningRules {
 
-    /** Documented {@code verification_method} values. */
+    /**
+     * Accepted {@code verification_method} values. {@code Bypass} (signing without a verification
+     * code) is gated by the workspace's {@code VerificationBypass} signing feature.
+     */
     static final Set<String> VERIFICATION_METHODS = Set.of(
-            "Email", "Whatsapp", "DigitalCertificate", "IdDocumentFaceMatchBasic");
+            "Email", "Whatsapp", "DigitalCertificate", "IdDocumentFaceMatchBasic", "Bypass");
 
-    /** Documented {@code notification_methods} values. */
+    /**
+     * Documented {@code notification_methods} values. A {@code Bypass} signer may also name
+     * {@code Bypass} itself, the value the API echoes for a signer sent no invitation.
+     */
     static final Set<String> NOTIFICATION_METHODS = Set.of("Email", "Whatsapp");
+
+    private static final String BYPASS = "Bypass";
 
     /** Documented {@code method} values, taken from the public enum so the two cannot drift. */
     static final Set<String> ASSIGNMENT_METHODS = Arrays.stream(AssignmentMethod.values())
@@ -54,8 +61,8 @@ final class SigningRules {
 
     static void validateEmbedded(Boolean embedded, String verificationMethod) {
         if (Boolean.TRUE.equals(embedded) && verificationMethod != null
-                && !"Email".equals(verificationMethod) && !"Whatsapp".equals(verificationMethod)) {
-            throw new ValidationException("Embedded signers require Email or Whatsapp verification");
+                && !Set.of("Email", "Whatsapp", "Bypass").contains(verificationMethod)) {
+            throw new ValidationException("Embedded signers require Email, Whatsapp or Bypass verification");
         }
     }
 
@@ -71,8 +78,8 @@ final class SigningRules {
         int count = 0;
         for (Object entry : entries) {
             if (!(entry instanceof Map<?, ?> page) || !(page.get("page_id") instanceof String pageId)
-                    || pageId.isBlank() || !(page.get("fields") instanceof List<?> fields) || fields.isEmpty()) {
-                throw new ValidationException("Each entry requires page_id and nonempty fields");
+                    || pageId.isBlank() || !(page.get("fields") instanceof List<?> fields)) {
+                throw new ValidationException("Each entry requires page_id and a fields list");
             }
             for (Object item : fields) {
                 if (!(item instanceof Map<?, ?> field) || !(field.get("signer_id") instanceof String signerId)
@@ -126,11 +133,14 @@ final class SigningRules {
     static void validateDeliveryMethods(String verificationMethod, List<String> notificationMethods) {
         if (verificationMethod != null && !VERIFICATION_METHODS.contains(verificationMethod)) {
             throw new ValidationException(
-                    "Verification method must be Email, Whatsapp, DigitalCertificate, or IdDocumentFaceMatchBasic");
+                    "Verification method must be Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic or Bypass");
         }
-        if (notificationMethods != null && notificationMethods.stream().anyMatch(
-                method -> method == null || !NOTIFICATION_METHODS.contains(method))) {
-            throw new ValidationException("Notification methods must contain Email or Whatsapp");
+        boolean bypass = BYPASS.equals(verificationMethod);
+        if (notificationMethods != null && notificationMethods.stream().anyMatch(method -> method == null
+                || !NOTIFICATION_METHODS.contains(method) && !(bypass && BYPASS.equals(method)))) {
+            throw new ValidationException(bypass
+                    ? "Notification methods must contain Email, Whatsapp or Bypass"
+                    : "Notification methods must contain Email or Whatsapp");
         }
         if (notificationMethods != null && notificationMethods.size() > 1) {
             throw new ValidationException("A signer may use only one notification method");
@@ -143,14 +153,14 @@ final class SigningRules {
     }
 
     /**
-     * Validate a signing order: either every signer supplies a step or none does, the supplied
-     * steps are contiguous from 1, and a digital-certificate signer is alone in its step.
+     * Validate an assignment's signing order: either every signer supplies a step or none does,
+     * the supplied steps are contiguous from 1, and a digital-certificate signer is alone in its
+     * step.
      *
      * @param placements one entry per signer, in request order
-     * @param subject lowercase noun used in validation messages, such as {@code signer}
      * @throws ValidationException if the signing order is invalid
      */
-    static void validateSigningOrder(List<Placement> placements, String subject) {
+    static void validateSigningOrder(List<Placement> placements) {
         boolean anyStep = false;
         boolean missingStep = false;
         Set<Integer> steps = new HashSet<>();
@@ -163,12 +173,11 @@ final class SigningRules {
             if (step != null) steps.add(step);
         }
         if (anyStep && missingStep) {
-            throw new ValidationException(
-                    "Every " + subject + " must provide a step when signing order is used");
+            throw new ValidationException("Every signer must provide a step when signing order is used");
         }
         for (int step = 1; step <= steps.size(); step++) {
             if (!steps.contains(step)) {
-                throw new ValidationException(capitalize(subject) + " steps must be contiguous starting at 1");
+                throw new ValidationException("Signer steps must be contiguous starting at 1");
             }
         }
         for (Placement placement : placements) {
@@ -197,9 +206,5 @@ final class SigningRules {
         errors.put("method", method);
         throw new ValidationException(
                 "DigitalCertificate signers require method: virtual", errors);
-    }
-
-    private static String capitalize(String value) {
-        return value.substring(0, 1).toUpperCase(Locale.ROOT) + value.substring(1);
     }
 }

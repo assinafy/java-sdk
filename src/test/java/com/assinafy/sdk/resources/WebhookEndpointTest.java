@@ -217,4 +217,29 @@ class WebhookEndpointTest {
 
         assertThat(dispatch.getEndpointId()).isEqualTo("ep1");
     }
+
+    @Test
+    void explicitAccountEndpointOverloadsRouteToRequestedAccount() {
+        String endpoint = "{\"status\":200,\"data\":" + ENDPOINT + "}";
+        String secret = "{\"status\":200,\"data\":{\"secret\":\"whsec_x\"}}";
+        mock.enqueue(200, "{\"status\":200,\"data\":[]}").enqueue(200, endpoint).enqueue(200, endpoint)
+                .enqueue(200, secret).enqueue(200, "{\"status\":200,\"data\":{\"id\":\"h1\"}}")
+                .enqueue(200, secret).enqueue(200, secret);
+
+        webhooks.listEndpoints("other");
+        webhooks.getEndpoint("ep1", "other");
+        webhooks.updateEndpoint("ep1", WebhookEndpointRequest.builder().name("ERP").build(), "other");
+        assertThat(webhooks.getEndpointSecret("ep1", "other")).isEqualTo("whsec_x");
+        assertThat(webhooks.testEndpoint("ep1", "other").getId()).isEqualTo("h1");
+        assertThat(webhooks.rotateEndpointSecret("ep1", true, "other").getSecret()).isEqualTo("whsec_x");
+        assertThat(webhooks.rotateEndpointSecret("ep1", "other")).isEqualTo("whsec_x");
+
+        String base = "/accounts/other/webhooks/endpoints";
+        assertThat(mock.getCaptured()).extracting(r -> r.getMethod() + " " + r.getPath())
+                .containsExactly("GET " + base, "GET " + base + "/ep1", "PUT " + base + "/ep1",
+                        "GET " + base + "/ep1/secret", "POST " + base + "/ep1/test",
+                        "POST " + base + "/ep1/secret/rotate", "POST " + base + "/ep1/secret/rotate");
+        assertThat(mock.capturedAt(5).getJsonBody()).isEqualTo("{\"keep_previous\":true}");
+        assertThat(mock.capturedAt(6).getJsonBody()).isEqualTo("{\"keep_previous\":false}");
+    }
 }

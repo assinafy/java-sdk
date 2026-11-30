@@ -65,6 +65,7 @@ class FieldResourceTest {
     void getRequiresFieldId() {
         assertThatThrownBy(() -> resource.get(""))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
@@ -196,5 +197,20 @@ class FieldResourceTest {
                         tuple("DELETE", "/accounts/other/fields/f1"),
                         tuple("POST", "/accounts/other/fields/f1/validate"),
                         tuple("POST", "/accounts/other/fields/validate-multiple"));
+    }
+
+    @Test
+    void signerValidationOverloadsRouteToRequestedAccount() {
+        mock.enqueue(200, "{\"status\":200,\"data\":{\"success\":true}}")
+                .enqueue(200, "{\"status\":200,\"data\":[]}");
+
+        resource.validate("f1", "value", "code", "other");
+        resource.validateMultiple(List.of(Map.of("field_id", "f1", "value", "v")), "code", "other");
+
+        assertThat(mock.getCaptured())
+                .extracting(CapturedRequest::getMethod, CapturedRequest::getPath)
+                .containsExactly(
+                        tuple("POST", "/accounts/other/fields/f1/validate?signer-access-code=code"),
+                        tuple("POST", "/accounts/other/fields/validate-multiple?signer-access-code=code"));
     }
 }

@@ -9,6 +9,7 @@ import com.assinafy.sdk.http.ApiHttpClient;
 import com.assinafy.sdk.http.HttpRawResponse;
 import com.assinafy.sdk.http.ThrowingSupplier;
 import com.assinafy.sdk.models.PaginatedResult;
+import com.assinafy.sdk.models.enums.DocumentArtifactName;
 import com.assinafy.sdk.util.ResponseHandler;
 
 import java.net.URLEncoder;
@@ -20,6 +21,7 @@ import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -99,7 +101,7 @@ public abstract class BaseResource {
      * @return the validated value
      * @throws ValidationException if the value is null or blank
      */
-    protected String requireId(String value, String name) {
+    protected static String requireId(String value, String name) {
         if (value == null || value.isBlank()) {
             throw new ValidationException(name + " is required");
         }
@@ -115,7 +117,7 @@ public abstract class BaseResource {
      * @return validated text
      * @throws ValidationException if the text is blank or too long
      */
-    protected String requireText(String value, String name, int maximum) {
+    protected static String requireText(String value, String name, int maximum) {
         requireId(value, name);
         if (value.codePointCount(0, value.length()) > maximum) {
             throw new ValidationException(name + " must be at most " + maximum + " characters");
@@ -182,6 +184,33 @@ public abstract class BaseResource {
                     throw new ValidationException("Expiration must be an ISO-8601 date or date-time");
                 }
             }
+        }
+    }
+
+    /**
+     * Require one of the {@link DocumentArtifactName} wire values.
+     *
+     * @param value artifact name to validate
+     * @return the validated artifact name
+     * @throws ValidationException if the name is null or not a documented artifact
+     */
+    static String requireArtifactName(String value) {
+        if (value == null || Arrays.stream(DocumentArtifactName.values()).noneMatch(v -> v.getValue().equals(value))) {
+            throw new ValidationException("Invalid document artifact");
+        }
+        return value;
+    }
+
+    /**
+     * Require an activity-list {@code sort} of {@code id} or {@code -id} when one is present.
+     *
+     * @param query activity-list query parameters
+     * @throws ValidationException if the sort is any other value
+     */
+    static void requireActivitySort(Map<String, Object> query) {
+        Object sort = query.get("sort");
+        if (sort != null && !"id".equals(sort) && !"-id".equals(sort)) {
+            throw new ValidationException("Activity sort must be id or -id");
         }
     }
 

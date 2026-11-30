@@ -24,12 +24,6 @@ public class CreateFieldRequest {
     @JsonProperty("is_active")
     private Boolean isActive;
 
-    @JsonProperty("is_read_only")
-    private Boolean isReadOnly;
-
-    @JsonProperty("is_visible")
-    private Boolean isVisible;
-
     /**
      * Creates an empty field-definition creation request.
      */
@@ -113,34 +107,6 @@ public class CreateFieldRequest {
     public void setIsActive(Boolean isActive) { this.isActive = isActive; }
 
     /**
-     * Returns the read-only flag.
-     *
-     * @return the read-only flag
-     */
-    public Boolean getIsReadOnly() { return isReadOnly; }
-
-    /**
-     * Sets the read-only flag.
-     *
-     * @param isReadOnly the read-only flag
-     */
-    public void setIsReadOnly(Boolean isReadOnly) { this.isReadOnly = isReadOnly; }
-
-    /**
-     * Returns the visibility flag.
-     *
-     * @return the visibility flag
-     */
-    public Boolean getIsVisible() { return isVisible; }
-
-    /**
-     * Sets the visibility flag.
-     *
-     * @param isVisible the visibility flag
-     */
-    public void setIsVisible(Boolean isVisible) { this.isVisible = isVisible; }
-
-    /**
      * Builder for {@link CreateFieldRequest}.
      */
     public static final class Builder {
@@ -188,22 +154,6 @@ public class CreateFieldRequest {
          * @return this builder
          */
         public Builder isActive(boolean v) { req.setIsActive(v); return this; }
-
-        /**
-         * Sets the read-only flag for the object being built.
-         *
-         * @param v whether the field is read-only
-         * @return this builder
-         */
-        public Builder isReadOnly(boolean v) { req.setIsReadOnly(v); return this; }
-
-        /**
-         * Sets the visibility flag for the object being built.
-         *
-         * @param v whether the field is visible
-         * @return this builder
-         */
-        public Builder isVisible(boolean v) { req.setIsVisible(v); return this; }
 
         /**
          * Builds the configured field-definition creation request.

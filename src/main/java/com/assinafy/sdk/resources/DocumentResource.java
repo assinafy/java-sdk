@@ -24,6 +24,7 @@ import com.assinafy.sdk.request.TemplateSigner;
 import com.assinafy.sdk.util.ResponseHandler;
 
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -87,7 +88,7 @@ public class DocumentResource extends BaseResource {
      * Upload a PDF, DOC, DOCX or ODT and create a document, with optional document metadata and an explicit account.
      *
      * <p><strong>HTTP:</strong> <code>POST /v1/accounts/{accountId}/documents</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * </ul>
@@ -137,11 +138,12 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The created document; 400 One or more fields failed validation.;
-     * 401 Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
-     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses: 200 The created document; 400 One or more fields failed
+     * validation; 401 Missing or invalid credentials; 500 Unexpected server error. Non-2xx HTTP or
+     * numeric envelope statuses raise <code>ApiException</code>; 401/403 raise
+     * <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
+     * failures raise <code>NetworkException</code>. Invalid local arguments raise
+     * <code>ValidationException</code> before a request.</p>
      *
      * @param fileData  the document bytes (non-empty, ≤ 25 MB)
      * @param fileName  the file name (PDF, DOC, DOCX or ODT)
@@ -196,16 +198,17 @@ public class DocumentResource extends BaseResource {
      * List documents in an explicit or default account.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/accounts/{accountId}/documents</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>status</code> (query, optional): Status filter, e.g. <code>pending_signature</code>.</li>
-     * <li><code>method</code> (query, optional): Signature method filter.</li>
+     * <li><code>method</code> (query, optional): Signature method filter, <code>virtual</code> or
+     * <code>collect</code>.</li>
      * <li><code>search</code> (query, optional): Partial match on document.name, signer.full_name, signer.email.</li>
      * <li><code>tags</code> (query, optional): Comma-separated tag IDs; returns documents having ALL listed tags.</li>
      * <li><code>sort</code> (query, optional): Sort by <code>name</code> or <code>updated_at</code>.</li>
      * <li><code>page</code> (query, optional): Page number.</li>
-     * <li><code>per-page</code> (query, optional): Records per page (max 100).</li>
+     * <li><code>per-page</code> (query, optional): 20 by default, at most 50; a larger value returns 50.</li>
      * </ul>
      * <p>Request body: none.</p>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
@@ -251,19 +254,23 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 A page of documents; 401 Missing or invalid credentials.; 500
+     * <p>Documented HTTP statuses: 200 A page of documents; 400 <code>envelope_id</code> refused as
+     * sent: not text, an entry of <code>errors</code>; 401 Missing or invalid credentials; 403
+     * Authenticated but not allowed to perform this action; 404 The workspace does not exist; 500
      * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param params paging and filtering parameters, or {@code null}
      * @param accountId explicit account ID, or {@code null} for the default
      * @return matching documents and pagination metadata
+     * @throws ValidationException if the {@code method} filter is not {@code virtual} or {@code collect}
      */
     public PaginatedResult<Document> list(ListParams params, String accountId) {
         String id = pathSegment(accountId(accountId), "Account ID");
         Map<String, Object> queryParams = params != null ? params.toQueryParams() : Map.of();
+        if (queryParams.get("method") instanceof String method) SigningRules.validateMethod(method);
         return callList("Failed to list documents", () -> http.get("/accounts/" + id + "/documents", queryParams), Document.class);
     }
 
@@ -271,7 +278,7 @@ public class DocumentResource extends BaseResource {
      * Fetch full document details, including the assignment.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/documents/{documentId}</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>documentId</code> (path, required): Document ID.</li>
      * </ul>
@@ -317,10 +324,15 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The document; 404 The requested resource does not exist.; 401
-     * Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses: 200 The document; 400 With a signer access code: the signer's
+     * step has not started yet (sequential signing); 401 Missing or invalid credentials; 403
+     * Authenticated but not allowed to perform this action; 404 The requested resource does not
+     * exist; 410 With a signer access code: the code is closed, because its signer finished (for a
+     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
+     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>); 500
+     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
+     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId document ID
@@ -363,7 +375,7 @@ public class DocumentResource extends BaseResource {
      * return the updated document.
      *
      * <p><strong>HTTP:</strong> <code>PATCH /v1/documents/{documentId}</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>documentId</code> (path, required): Document ID.</li>
      * </ul>
@@ -413,12 +425,12 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The updated document; 400 One or more fields failed validation.;
-     * 404 The requested resource does not exist.; 401 Missing or invalid credentials.; 500 Unexpected
-     * server error. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
-     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
-     * failures raise <code>NetworkException</code>. Invalid local arguments raise
-     * <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses: 200 The updated document; 400 One or more fields failed
+     * validation; 401 Missing or invalid credentials; 404 The requested resource does not exist;
+     * 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
+     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId document ID
      * @param newName nonblank replacement name
@@ -450,13 +462,13 @@ public class DocumentResource extends BaseResource {
      * Search documents in an explicit or default account.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/accounts/{accountId}/documents/search</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>search</code> (query, optional): Search term.</li>
      * <li><code>status</code> (query, optional): string.</li>
      * <li><code>page</code> (query, optional): Page number.</li>
-     * <li><code>per-page</code> (query, optional): Records per page (max 100).</li>
+     * <li><code>per-page</code> (query, optional): 20 by default, at most 50; a larger value returns 50.</li>
      * </ul>
      * <p>Request body: none.</p>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
@@ -502,11 +514,13 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Matching documents; 401 Missing or invalid credentials.; 500
+     * <p>Documented HTTP statuses: 200 Matching documents; 400 <code>envelope_id</code> refused as
+     * sent: not text, an entry of <code>errors</code>; 401 Missing or invalid credentials; 403
+     * Authenticated but not allowed to perform this action; 404 The workspace does not exist; 500
      * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param params search, status, and paging parameters, or {@code null}
      * @param accountId explicit account ID, or {@code null} for the default
@@ -534,7 +548,8 @@ public class DocumentResource extends BaseResource {
 
     /**
      * Poll {@link #details(String)} until the document reaches a ready status
-     * ({@code metadata_ready}/{@code pending_signature}/{@code certificated}). The first attempt
+     * ({@code metadata_ready}, {@code pending_signature}, {@code pending_identity_review},
+     * {@code certificating} or {@code certificated}). The first attempt
      * is immediate. The polling deadline is checked between attempts and therefore cannot preempt
      * an in-flight transport call.
      *
@@ -565,15 +580,11 @@ public class DocumentResource extends BaseResource {
                 if (FAILED_STATUSES.contains(status)) {
                     throw new ValidationException("Document processing failed with status: " + status, Map.of("status", status));
                 }
-            } catch (ValidationException e) {
-                throw e;
             } catch (ApiException e) {
                 if (e.getStatusCode() != 404 && e.getStatusCode() < 500) throw e;
                 logWarn("API error checking document status", Map.of("statusCode", e.getStatusCode()));
             } catch (NetworkException e) {
                 logWarn("Network error checking document status", Map.of());
-            } catch (AssinafyException e) {
-                throw e;
             }
             long remaining = timeoutNanos - (System.nanoTime() - start);
             if (remaining <= 0) break;
@@ -601,7 +612,7 @@ public class DocumentResource extends BaseResource {
      * ZIP bundles, or other documented binary formats.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/documents/{documentId}/download/{artifactName}</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>documentId</code> (path, required): Document ID.</li>
      * <li><code>artifactName</code> (path, required): Artifact type.</li>
@@ -610,22 +621,30 @@ public class DocumentResource extends BaseResource {
      * <p>Success 200: <code>application/pdf</code>, raw artifact bytes.</p>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The artifact binary; 404 The requested resource does not exist.;
-     * 401 Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
-     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses: 200 The artifact binary; 400 With a signer access code: the
+     * signer's step has not started yet (sequential signing); 401 Missing or invalid credentials;
+     * 403 A signer access code asked for an artifact other than <code>original</code>; or, with a
+     * user's token or key, a deactivated membership, a role or an OAuth scope refuses it; 404 The
+     * requested resource does not exist; 410 With a signer access code: the code is closed, because
+     * its signer finished (for a document of an envelope, every document of it they are on) more
+     * than 30 minutes ago. It still shows the signer's status and asks for the certified copy
+     * (<code>GET /v1/sign</code>); 500 Unexpected server error. Non-2xx HTTP or numeric envelope
+     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>,
+     * 429 raises <code>RateLimitException</code>, and I/O failures raise
+     * <code>NetworkException</code>. Invalid local arguments raise <code>ValidationException</code>
+     * before a request.</p>
      *
      * @param documentId document ID
      * @param artifactName one of {@code original}, {@code certificated}, {@code certificate-page},
      *                     {@code pades}, or {@code bundle}; defaults to {@code certificated} when
      *                     {@code null}
      * @return artifact bytes
+     * @throws ValidationException if the artifact name is not a documented value
      * @throws com.assinafy.sdk.exceptions.ApiException if the artifact is unavailable or the document is missing
      */
     public byte[] download(String documentId, String artifactName) {
         String id = pathSegment(documentId, "Document ID");
-        String artifact = pathSegment(artifactName != null ? artifactName : DEFAULT_ARTIFACT, "Artifact name");
+        String artifact = requireArtifactName(artifactName != null ? artifactName : DEFAULT_ARTIFACT);
         return callBinary("Failed to download document",
                 () -> http.getBinary("/documents/" + id + "/download/" + artifact, "*/*"));
     }
@@ -634,7 +653,7 @@ public class DocumentResource extends BaseResource {
      * Download a document thumbnail.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/documents/{documentId}/thumbnail</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>documentId</code> (path, required): Document ID.</li>
      * </ul>
@@ -642,10 +661,19 @@ public class DocumentResource extends BaseResource {
      * <p>Success 200: <code>image/*</code>, raw artifact bytes.</p>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The thumbnail image; 404 The requested resource does not exist.;
-     * 401 Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses: 200 The thumbnail image; 304 Not modified: the
+     * <code>If-None-Match</code> or <code>If-Modified-Since</code> sent matches the page. No body;
+     * 400 With a signer access code: the signer's step has not started yet (sequential signing);
+     * 401 Missing or invalid credentials; 403 Authenticated but not allowed to perform this action;
+     * 404 The requested resource does not exist; 410 With a signer access code: the code is closed,
+     * because its signer finished (for a document of an envelope, every document of it they are on)
+     * more than 30 minutes ago. It still shows the signer's status and asks for the certified copy
+     * (<code>GET /v1/sign</code>); 500 Unexpected server error; 503 With
+     * <code>artifact=certificated</code>: another request was still rendering the page after 30
+     * seconds, or the API was already rendering as many pages as it allows at once. Try again after
+     * the <code>Retry-After</code> seconds. Non-2xx HTTP or numeric envelope statuses raise
+     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId document ID
@@ -660,7 +688,7 @@ public class DocumentResource extends BaseResource {
      * Download one rendered document page.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/documents/{documentId}/pages/{pageId}/download</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>documentId</code> (path, required): Document ID.</li>
      * <li><code>pageId</code> (path, required): The page ID.</li>
@@ -669,10 +697,19 @@ public class DocumentResource extends BaseResource {
      * <p>Success 200: <code>image/*</code>, raw artifact bytes.</p>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The page image; 404 The requested resource does not exist.; 401
-     * Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses: 200 The page image; 304 Not modified: the
+     * <code>If-None-Match</code> or <code>If-Modified-Since</code> sent matches the page. No body;
+     * 400 With a signer access code: the signer's step has not started yet (sequential signing);
+     * 401 Missing or invalid credentials; 403 Authenticated but not allowed to perform this action;
+     * 404 The requested resource does not exist; 410 With a signer access code: the code is closed,
+     * because its signer finished (for a document of an envelope, every document of it they are on)
+     * more than 30 minutes ago. It still shows the signer's status and asks for the certified copy
+     * (<code>GET /v1/sign</code>); 500 Unexpected server error; 503 With
+     * <code>artifact=certificated</code>: another request was still rendering the page after 30
+     * seconds, or the API was already rendering as many pages as it allows at once. Try again after
+     * the <code>Retry-After</code> seconds. Non-2xx HTTP or numeric envelope statuses raise
+     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId document ID
@@ -689,7 +726,7 @@ public class DocumentResource extends BaseResource {
      * List a document's activity log.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/documents/{documentId}/activities</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>documentId</code> (path, required): Document ID.</li>
      * </ul>
@@ -712,11 +749,12 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Document activities; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
+     * <p>Documented HTTP statuses: 200 Document activities; 401 Missing or invalid credentials; 403
+     * Authenticated but not allowed to perform this action; 404 The document is not in the
+     * workspace; 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId document ID
      * @return activity entries, or an empty list when the response contains no data
@@ -734,6 +772,8 @@ public class DocumentResource extends BaseResource {
      * {@code created_at}. Use {@code sort}, {@code page}, and {@code per-page}; pagination metadata
      * comes from the standard response headers.</p>
      *
+     * <p>Wire payloads and HTTP failures follow {@link #activities(String)}.</p>
+     *
      * @param documentId document ID
      * @param params sorting and pagination parameters, or {@code null}
      * @return activity entries and pagination metadata
@@ -742,20 +782,21 @@ public class DocumentResource extends BaseResource {
     public PaginatedResult<DocumentActivity> activities(String documentId, ListParams params) {
         String id = pathSegment(documentId, "Document ID");
         Map<String, Object> query = params != null ? params.toQueryParams() : Map.of();
-        Object sort = query.get("sort");
-        if (sort != null && !"id".equals(sort) && !"-id".equals(sort)) {
-            throw new ValidationException("Activity sort must be id or -id");
-        }
+        requireActivitySort(query);
         return callList("Failed to fetch document activities",
                 () -> http.get("/documents/" + id + "/activities", query),
                 DocumentActivity.class);
     }
 
     /**
-     * Delete a document.
+     * Delete a document. Only a document in a deletable status can be removed (see
+     * {@link #getStatuses()}). A document out for signature or held for an identity review is
+     * cancelled first, exactly as {@link #cancel(String)} cancels it; use that method to cancel and
+     * keep it. A document of an envelope, or one taken out of it, cannot be deleted while any of the
+     * envelope's documents is open: cancel the envelope first.
      *
      * <p><strong>HTTP:</strong> <code>DELETE /v1/documents/{documentId}</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>documentId</code> (path, required): Document ID.</li>
      * </ul>
@@ -771,10 +812,14 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Document deleted; 404 The requested resource does not exist.; 401
-     * Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses: 200 Document deleted; 400 The document is certificated, or still
+     * being uploaded or processed; 401 Missing or invalid credentials; 403 Authenticated but not
+     * allowed to perform this action; 404 The requested resource does not exist; 409 The document
+     * belongs to an envelope that is still open (<code>EnvelopeOpen</code>); 500 Unexpected server
+     * error. {@link com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code
+     * when the API sends one. Non-2xx HTTP or numeric envelope statuses raise
+     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId document ID
@@ -782,6 +827,60 @@ public class DocumentResource extends BaseResource {
     public void delete(String documentId) {
         String id = pathSegment(documentId, "Document ID");
         callVoid("Failed to delete document", () -> http.delete("/documents/" + id));
+    }
+
+    /**
+     * Cancel a document and keep it. A document out for signature ({@code pending_signature}) or held
+     * for an identity review ({@code pending_identity_review}) moves to {@code rejected_by_user}; its
+     * signers and owner are notified, the cancellation is recorded, and the document, its files and
+     * its history remain. A document every signer has signed cannot be cancelled: its certification
+     * is underway or done. A document of an open envelope cannot be cancelled on its own: cancel the
+     * envelope with {@link EnvelopeResource#cancel(String)} or remove the document from it with
+     * {@link EnvelopeResource#removeDocument(String, String)}, which cancels and keeps it.
+     *
+     * <p><strong>HTTP:</strong> <code>PUT /v1/documents/{documentId}/cancel</code>.
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
+     * <p>Wire parameters:</p><ul>
+     * <li><code>documentId</code> (path, required): Document ID.</li>
+     * </ul>
+     * <p>Request body: none.</p>
+     * <p>Success 200: <code>application/json</code>. The {@code data} member is the full
+     * {@link Document}; abbreviated:</p>
+     * <pre>{
+     *   "status": 200,
+     *   "message": "",
+     *   "data": {
+     *     "resource": "document",
+     *     "id": "615601fab04c0a3147bb1246",
+     *     "account_id": "d199996981dbd199996981db",
+     *     "name": "contract.pdf",
+     *     "status": "rejected_by_user",
+     *     "is_closed": true,
+     *     "decline_reason": null,
+     *     "assignment": { "resource": "assignment", "id": "615606ef81d199996981dbce" },
+     *     "created_at": "2026-06-03T03:54:16Z",
+     *     "updated_at": "2026-06-03T04:10:02Z"
+     *   }
+     * }</pre>
+     * <p>Documented HTTP statuses: 200 The cancelled document; 400 The document is not out for
+     * signature or held for an identity review; 401 Missing or invalid credentials; 403
+     * Authenticated but not allowed to perform this action; 404 The requested resource does not
+     * exist; 409 The document belongs to an envelope that is still open
+     * (<code>EnvelopeOpen</code>), or every signer has signed it: it is being certificated or
+     * already is (<code>DocumentClosed</code>); 500 Unexpected server error. {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
+     * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
+     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and
+     * I/O failures raise <code>NetworkException</code>. Invalid local arguments raise
+     * <code>ValidationException</code> before a request.</p>
+     *
+     * @param documentId document ID
+     * @return the cancelled document
+     */
+    public Document cancel(String documentId) {
+        String id = pathSegment(documentId, "Document ID");
+        return call("Failed to cancel document", () -> http.put("/documents/" + id + "/cancel", null),
+                Document.class);
     }
 
     /**
@@ -794,8 +893,8 @@ public class DocumentResource extends BaseResource {
      * @param templateId template ID
      * @param request signer assignments and document settings
      * @return the created document
-     * @throws ValidationException if signer selection, roles, delivery methods, or signing order
-     *         are invalid
+     * @throws ValidationException if signer selection, roles, delivery methods, a nonpositive step,
+     *         or an editor field are invalid
      */
     public Document createFromTemplate(String templateId, CreateDocumentFromTemplateRequest request) {
         return createFromTemplate(templateId, request, null);
@@ -806,16 +905,19 @@ public class DocumentResource extends BaseResource {
      * signer is required, and each signer needs a nonblank role plus either an existing signer ID
      * or an email that the API can reuse or create; name and E.164 WhatsApp number are optional
      * creation fields. Verification methods
-     * are {@code Email}, {@code Whatsapp}, {@code DigitalCertificate}, or
-     * {@code IdDocumentFaceMatchBasic}; notification methods,
-     * when supplied, may be empty, but every element must be {@code Email} or {@code Whatsapp}; at
-     * most one method is permitted per signer. If one signer supplies a step, all must do so and the
-     * positive steps must be contiguous from 1. {@code DigitalCertificate} is supported for a
+     * are {@code Email}, {@code Whatsapp}, {@code DigitalCertificate}, {@code IdDocumentFaceMatchBasic}
+     * or {@code Bypass} (needs the {@code VerificationBypass} signing feature); notification methods,
+     * when supplied, may be empty, but every element must be {@code Email} or {@code Whatsapp} ({@code Bypass} is also accepted
+     * for a Bypass signer); at
+     * most one method is permitted per signer. A supplied step must be positive; the API checks the
+     * order as a whole, because copy-receiver roles take no step. Each {@code editor_fields} entry
+     * needs a string {@code field_id} and a nonempty string {@code value}.
+     * {@code DigitalCertificate} is supported for a
      * virtual template with no placed signer fields; the API returns 400 when the template derives
      * a collect assignment.
      *
      * <p><strong>HTTP:</strong> <code>POST /v1/accounts/{accountId}/templates/{templateId}/documents</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>templateId</code> (path, required): The template ID.</li>
@@ -828,7 +930,7 @@ public class DocumentResource extends BaseResource {
      *       "role_id": "fa8c14f32d732271e071998246e",
      *       "name": "Maria Silva",
      *       "email": "maria@example.invalid",
-     *       "whatsapp_phone_number": "+5548999999999",
+     *       "whatsapp_phone_number": "+15555550123",
      *       "verification_method": "Email",
      *       "notification_methods": [
      *         "notification_methods_example"
@@ -890,9 +992,20 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The created document; 400 One or more fields failed validation.;
-     * 401 Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
+     * <p>Documented HTTP statuses: 200 The created document; 400 The request was rejected because
+     * of its current state or invalid input; 401 Missing or invalid credentials; 403 The free
+     * workspace exceeds three signers (<code>FreePlanSignerLimit</code>), the plan lacks a
+     * verification or notification method sent (<code>PlanRestricted</code>), or an OAuth app's
+     * token lacks <code>documents:write</code> (<code>InsufficientScope</code>); also a deactivated
+     * membership or a role; 404 The requested resource does not exist; 409 The request costs more
+     * than <code>max_total_credits</code> (<code>CreditCeilingExceeded</code>), or another request
+     * with this <code>Idempotency-Key</code> is still running (<code>IdempotencyKeyInUse</code>);
+     * 429 A free workspace's daily signer e-mail limit is used up
+     * (<code>FreePlanEmailLimit</code>), even when the request sends no notification; the
+     * <code>Retry-After</code> header gives the seconds to wait and nothing is created or charged;
+     * 500 Unexpected server error. {@link com.assinafy.sdk.exceptions.ApiException#getCode()}
+     * returns the refusal code when the API sends one. Non-2xx HTTP or numeric envelope statuses
+     * raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
      * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
@@ -900,8 +1013,8 @@ public class DocumentResource extends BaseResource {
      * @param request signer assignments and document settings
      * @param accountId explicit account ID, or {@code null} for the default
      * @return the created document
-     * @throws ValidationException if signer selection, roles, delivery methods, or signing order
-     *         are invalid
+     * @throws ValidationException if signer selection, roles, delivery methods, a nonpositive step,
+     *         or an editor field are invalid
      */
     public Document createFromTemplate(String templateId, CreateDocumentFromTemplateRequest request, String accountId) {
         return createFromTemplate(templateId, request, accountId, null);
@@ -976,7 +1089,7 @@ public class DocumentResource extends BaseResource {
      *
      * <p><strong>HTTP:</strong> <code>POST
      * /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>templateId</code> (path, required): The template ID.</li>
@@ -1023,11 +1136,18 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Cost estimate; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses: 200 Cost estimate; 400 The roles, signers or methods sent cannot
+     * make a document (the same rules as creating it); 401 Missing or invalid credentials; 403 The
+     * free workspace exceeds three signers (<code>FreePlanSignerLimit</code>), the plan lacks a
+     * verification or notification method sent (<code>PlanRestricted</code>), or an OAuth app's
+     * token lacks <code>documents:write</code> (<code>InsufficientScope</code>); also a deactivated
+     * membership or a role; 404 The template is not in the workspace, or the workspace does not
+     * exist; 500 Unexpected server error. {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
+     * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
+     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and
+     * I/O failures raise <code>NetworkException</code>. Invalid local arguments raise
+     * <code>ValidationException</code> before a request.</p>
      *
      * @param templateId template ID
      * @param request template signer estimate inputs
@@ -1095,10 +1215,10 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Verification result; 500 Unexpected server error. Non-2xx HTTP or
-     * numeric envelope statuses raise <code>ApiException</code>; 401/403 raise
-     * <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O failures
-     * raise <code>NetworkException</code>. Invalid local arguments raise
+     * <p>Documented HTTP statuses: 200 Verification result; 500 Unexpected server error. Non-2xx
+     * HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403 raise
+     * <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
+     * failures raise <code>NetworkException</code>. Invalid local arguments raise
      * <code>ValidationException</code> before a request.</p>
      *
      * @param hash document signature hash
@@ -1162,7 +1282,7 @@ public class DocumentResource extends BaseResource {
      * List supported document statuses and whether each is deletable.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/documents/statuses</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Request body: none.</p>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
@@ -1178,11 +1298,11 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Supported statuses; 401 Missing or invalid credentials.; 500
+     * <p>Documented HTTP statuses: 200 Supported statuses; 401 Missing or invalid credentials; 500
      * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @return supported status definitions
      */
@@ -1210,7 +1330,7 @@ public class DocumentResource extends BaseResource {
      * List tags attached to a document in an explicit or default account.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/accounts/{accountId}/documents/{documentId}/tags</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>documentId</code> (path, required): The document ID.</li>
@@ -1234,11 +1354,11 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Attached tags; 401 Missing or invalid credentials.; 500
+     * <p>Documented HTTP statuses: 200 Attached tags; 401 Missing or invalid credentials; 500
      * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId document ID
      * @param accountId explicit account ID, or {@code null} for the default
@@ -1304,7 +1424,7 @@ public class DocumentResource extends BaseResource {
      * Replace document tags in an explicit or default account using workspace tag IDs.
      *
      * <p><strong>HTTP:</strong> <code>PUT /v1/accounts/{accountId}/documents/{documentId}/tags</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>documentId</code> (path, required): The document ID.</li>
@@ -1334,11 +1454,11 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Updated tags; 401 Missing or invalid credentials.; 500 Unexpected
-     * server error. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
-     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
-     * failures raise <code>NetworkException</code>. Invalid local arguments raise
-     * <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses: 200 Updated tags; 401 Missing or invalid credentials; 500
+     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
+     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId document ID
      * @param tagIds replacement workspace tag IDs; {@code null} detaches all tags
@@ -1404,7 +1524,7 @@ public class DocumentResource extends BaseResource {
      * Append document tags in an explicit or default account using workspace tag IDs.
      *
      * <p><strong>HTTP:</strong> <code>POST /v1/accounts/{accountId}/documents/{documentId}/tags</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>documentId</code> (path, required): The document ID.</li>
@@ -1434,11 +1554,11 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Attached tags; 401 Missing or invalid credentials.; 500
+     * <p>Documented HTTP statuses: 200 Attached tags; 401 Missing or invalid credentials; 500
      * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId document ID
      * @param tagIds workspace tag IDs to attach; {@code null} sends an empty list
@@ -1508,7 +1628,7 @@ public class DocumentResource extends BaseResource {
      * Detach a tag from a document in an explicit or default account.
      *
      * <p><strong>HTTP:</strong> <code>DELETE /v1/accounts/{accountId}/documents/{documentId}/tags/{tagId}</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>documentId</code> (path, required): The document ID.</li>
@@ -1526,11 +1646,11 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Tag detached; 401 Missing or invalid credentials.; 500 Unexpected
-     * server error. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
-     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
-     * failures raise <code>NetworkException</code>. Invalid local arguments raise
-     * <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses: 200 Tag detached; 401 Missing or invalid credentials; 500
+     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
+     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId document ID
      * @param tagId attached-tag ID returned by a list or attach operation
@@ -1548,7 +1668,7 @@ public class DocumentResource extends BaseResource {
         if (fileData == null || fileData.length == 0) {
             throw new ValidationException("File data is empty", Map.of("fileName", fileName != null ? fileName : ""));
         }
-        if (fileName == null || fileName.lastIndexOf('.') < 0 || !java.util.Set.of("pdf", "doc", "docx", "odt")
+        if (fileName == null || fileName.lastIndexOf('.') < 0 || !Set.of("pdf", "doc", "docx", "odt")
                 .contains(fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT))) {
             throw new ValidationException("Only PDF, DOC, DOCX and ODT files are supported", Map.of("fileName", fileName != null ? fileName : ""));
         }
@@ -1574,7 +1694,18 @@ public class DocumentResource extends BaseResource {
             if (request.getName() != null) body.put("name", request.getName());
             if (request.getMessage() != null) body.put("message", request.getMessage());
             if (request.getExpiresAt() != null) body.put("expires_at", request.getExpiresAt());
-            if (request.getEditorFields() != null) body.put("editor_fields", request.getEditorFields());
+            if (request.getEditorFields() != null) {
+                for (Object field : request.getEditorFields()) {
+                    boolean scalar = field == null || field instanceof CharSequence || field instanceof Number
+                            || field instanceof Boolean;
+                    if (scalar || field instanceof Map<?, ?> entry && (!(entry.get("field_id") instanceof String)
+                            || !(entry.get("value") instanceof String value) || value.isEmpty())) {
+                        throw new ValidationException(
+                                "Each editor field requires a string field_id and a nonempty string value");
+                    }
+                }
+                body.put("editor_fields", request.getEditorFields());
+            }
             if (request.getTags() != null) body.put("tags", request.getTags());
         }
         return body;
@@ -1627,17 +1758,51 @@ public class DocumentResource extends BaseResource {
         }
     }
     /**
-     * Download document thumbnail.
-     * <p><strong>HTTP:</strong> {@code GET /v1/documents/{documentId}/thumbnail}.
-     * Download the thumbnail image of a document&#x27;s first page.</p>
-     * <p>Authentication: configured API key or bearer token.</p>
-     * <p>Request: none.</p>
-     * <p>Success (image/*):</p><pre>&quot;(binary bytes)&quot;</pre>
-     * <p>Statuses: 200 The thumbnail image; 404 The requested resource does not exist.; 503 With `artifact=certificated`: another request was still rendering the page after 30 seconds, or the API was already rendering as many pages as it allows at once. Try again after the `Retry-After` seconds.; 304 Not modified: the `If-None-Match` or `If-Modified-Since` sent matches the page. No body.; 403 Authenticated but not allowed to perform this action.; 400 With a signer access code: the signer&#x27;s step has not started yet (sequential signing).; 410 With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer&#x27;s status and asks for the certified copy (`GET /v1/sign`).; 401 Missing or invalid credentials.; 500 Unexpected server error.. Non-2xx HTTP/envelope responses raise ApiException; 401/403 use AuthenticationException, 429 uses RateLimitException, and I/O failures use NetworkException.</p>
+     * Download a document thumbnail, optionally rendered from the certificated artifact.
+     *
+     * <p>Download the thumbnail image of a document's first page.</p>
+     * <p>With <code>certificated</code> the SDK sends <code>artifact=certificated</code>; otherwise
+     * this is {@link #thumbnail(String)}.</p>
+     *
+     * <p><strong>HTTP:</strong> <code>GET /v1/documents/{documentId}/thumbnail</code>.
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code> or
+     * <code>signerAccessCode</code>.</p>
+     * <p>Wire parameters:</p><ul>
+     * <li><code>documentId</code> (path, required): Document ID.</li>
+     * <li><code>artifact</code> (query, optional): <code>certificated</code>: the page, or the
+     * thumbnail, as it is in the signed document, with its signatures and stamps. Only for a
+     * certificated document, and only for the workspace's members and apps: <code>404</code> when
+     * the document isn't certificated or the caller uses a signer's access code. The first request
+     * for a page renders it with the pages around it, ten at a time, so it takes longer than the
+     * next ones; a request that finds the document's pages being rendered waits up to 30 seconds,
+     * then answers <code>503</code> with <code>Retry-After</code> if they still aren't ready; it
+     * answers <code>503</code> at once when the API is already rendering as many pages as it
+     * allows. Sent with <code>Cache-Control: no-store</code>. The certificate pages at the end of
+     * the signed file have no page ID and no render, and the visible seal of a document signed with
+     * a digital certificate is only in its <code>pades</code> file. Any other value is
+     * ignored.</li>
+     * </ul>
+     * <p>Request body: none.</p>
+     * <p>Success 200: <code>image/*</code>, raw bytes.</p>
+     * <p>Documented HTTP statuses: 200 The thumbnail image; 304 Not modified: the
+     * <code>If-None-Match</code> or <code>If-Modified-Since</code> sent matches the page. No body;
+     * 400 With a signer access code: the signer's step has not started yet (sequential signing);
+     * 401 Missing or invalid credentials; 403 Authenticated but not allowed to perform this action;
+     * 404 The requested resource does not exist; 410 With a signer access code: the code is closed,
+     * because its signer finished (for a document of an envelope, every document of it they are on)
+     * more than 30 minutes ago. It still shows the signer's status and asks for the certified copy
+     * (<code>GET /v1/sign</code>); 500 Unexpected server error; 503 With
+     * <code>artifact=certificated</code>: another request was still rendering the page after 30
+     * seconds, or the API was already rendering as many pages as it allows at once. Try again after
+     * the <code>Retry-After</code> seconds. Non-2xx HTTP or numeric envelope statuses raise
+     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
+     *
      * @param documentId document ID
      * @param certificated true to render the signed artifact; workspace credentials required
-     * @return the unwrapped response; binary operations return raw bytes
-     * @throws com.assinafy.sdk.exceptions.ValidationException if local arguments are invalid
+     * @return thumbnail bytes
+     * @throws ValidationException if local arguments are invalid
      */
     public byte[] thumbnail(String documentId, boolean certificated) {
         if (!certificated) return thumbnail(documentId);
@@ -1646,18 +1811,54 @@ public class DocumentResource extends BaseResource {
     }
 
     /**
-     * Download document page.
-     * <p><strong>HTTP:</strong> {@code GET /v1/documents/{documentId}/pages/{pageId}/download}.
-     * Download the rendered image of a specific document page.</p>
-     * <p>Authentication: configured API key or bearer token.</p>
-     * <p>Request: none.</p>
-     * <p>Success (image/*):</p><pre>&quot;(binary bytes)&quot;</pre>
-     * <p>Statuses: 200 The page image; 404 The requested resource does not exist.; 503 With `artifact=certificated`: another request was still rendering the page after 30 seconds, or the API was already rendering as many pages as it allows at once. Try again after the `Retry-After` seconds.; 304 Not modified: the `If-None-Match` or `If-Modified-Since` sent matches the page. No body.; 403 Authenticated but not allowed to perform this action.; 400 With a signer access code: the signer&#x27;s step has not started yet (sequential signing).; 410 With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer&#x27;s status and asks for the certified copy (`GET /v1/sign`).; 401 Missing or invalid credentials.; 500 Unexpected server error.. Non-2xx HTTP/envelope responses raise ApiException; 401/403 use AuthenticationException, 429 uses RateLimitException, and I/O failures use NetworkException.</p>
+     * Download one rendered document page, optionally from the certificated artifact.
+     *
+     * <p>Download the rendered image of a specific document page.</p>
+     * <p>With <code>certificated</code> the SDK sends <code>artifact=certificated</code>; otherwise
+     * this is {@link #downloadPage(String, String)}.</p>
+     *
+     * <p><strong>HTTP:</strong> <code>GET
+     * /v1/documents/{documentId}/pages/{pageId}/download</code>. <strong>Authentication:</strong>
+     * Bearer token or <code>X-Api-Key</code> or <code>signerAccessCode</code>.</p>
+     * <p>Wire parameters:</p><ul>
+     * <li><code>documentId</code> (path, required): Document ID.</li>
+     * <li><code>pageId</code> (path, required): The page ID.</li>
+     * <li><code>artifact</code> (query, optional): <code>certificated</code>: the page, or the
+     * thumbnail, as it is in the signed document, with its signatures and stamps. Only for a
+     * certificated document, and only for the workspace's members and apps: <code>404</code> when
+     * the document isn't certificated or the caller uses a signer's access code. The first request
+     * for a page renders it with the pages around it, ten at a time, so it takes longer than the
+     * next ones; a request that finds the document's pages being rendered waits up to 30 seconds,
+     * then answers <code>503</code> with <code>Retry-After</code> if they still aren't ready; it
+     * answers <code>503</code> at once when the API is already rendering as many pages as it
+     * allows. Sent with <code>Cache-Control: no-store</code>. The certificate pages at the end of
+     * the signed file have no page ID and no render, and the visible seal of a document signed with
+     * a digital certificate is only in its <code>pades</code> file. Any other value is
+     * ignored.</li>
+     * </ul>
+     * <p>Request body: none.</p>
+     * <p>Success 200: <code>image/*</code>, raw bytes.</p>
+     * <p>Documented HTTP statuses: 200 The page image; 304 Not modified: the
+     * <code>If-None-Match</code> or <code>If-Modified-Since</code> sent matches the page. No body;
+     * 400 With a signer access code: the signer's step has not started yet (sequential signing);
+     * 401 Missing or invalid credentials; 403 Authenticated but not allowed to perform this action;
+     * 404 The requested resource does not exist; 410 With a signer access code: the code is closed,
+     * because its signer finished (for a document of an envelope, every document of it they are on)
+     * more than 30 minutes ago. It still shows the signer's status and asks for the certified copy
+     * (<code>GET /v1/sign</code>); 500 Unexpected server error; 503 With
+     * <code>artifact=certificated</code>: another request was still rendering the page after 30
+     * seconds, or the API was already rendering as many pages as it allows at once. Try again after
+     * the <code>Retry-After</code> seconds. Non-2xx HTTP or numeric envelope statuses raise
+     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
+     *
      * @param documentId document ID
      * @param pageId document page ID
-     * @param certificated true to render the signed artifact; respect 503 Retry-After while rendering
-     * @return the unwrapped response; binary operations return raw bytes
-     * @throws com.assinafy.sdk.exceptions.ValidationException if local arguments are invalid
+     * @param certificated true to render the signed artifact; respect 503 Retry-After while
+     *     rendering
+     * @return rendered page bytes
+     * @throws ValidationException if local arguments are invalid
      */
     public byte[] downloadPage(String documentId, String pageId, boolean certificated) {
         if (!certificated) return downloadPage(documentId, pageId);
@@ -1666,33 +1867,112 @@ public class DocumentResource extends BaseResource {
         return callBinary("Failed to download signed page", () -> http.getBinary(path));
     }
 
-    /** List a document&#x27;s watchers. Available on staging.
-     * <p><strong>HTTP:</strong> {@code GET /v1/documents/{documentId}/watchers}. The contacts set with <strong>Set a document&#x27;s watchers</strong>, in the order they were set. A deleted contact is left out.</p>
-     * <p>Request:</p><pre>none</pre>
-     * <p>Success:</p><pre>{&quot;status&quot;:200,&quot;data&quot;:[{&quot;id&quot;:&quot;signer-id&quot;,&quot;full_name&quot;:&quot;Example Signer&quot;,&quot;email&quot;:&quot;signer@example.invalid&quot;}]}</pre>
-     * <p>200: The document&#x27;s watchers; 403: Authenticated but not allowed to perform this action.; 404: The document is not in the workspace.; 401: Missing or invalid credentials.; 500: Unexpected server error. HTTP/envelope errors raise ApiException; I/O errors raise NetworkException.</p>
+    /**
+     * List a document's watchers.
+     *
+     * <p>The contacts set with <strong>Set a document's watchers</strong>, in the order they were
+     * set. A deleted contact is left out.</p>
+     *
+     * <p><strong>HTTP:</strong> <code>GET /v1/documents/{documentId}/watchers</code>.
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
+     * <p>Wire parameters:</p><ul>
+     * <li><code>documentId</code> (path, required): Document ID.</li>
+     * </ul>
+     * <p>Request body: none.</p>
+     * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented
+     * fields; optional fields may be absent or null. The SDK returns the <code>data</code>
+     * value.</p>
+     * <pre>{
+     *   "status": 200,
+     *   "message": "",
+     *   "data": [
+     *     {
+     *       "resource": "signer",
+     *       "id": "62d6ee35c7741ca4006b9e11",
+     *       "full_name": "John Signer",
+     *       "email": "john&#64;example.invalid",
+     *       "whatsapp_phone_number": "+15555550123",
+     *       "government_id": "39053344705",
+     *       "has_accepted_terms": false
+     *     }
+     *   ]
+     * }</pre>
+     * <p>Documented HTTP statuses: 200 The document's watchers; 401 Missing or invalid credentials;
+     * 403 Authenticated but not allowed to perform this action; 404 The document is not in the
+     * workspace; 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
+     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
+     *
      * @param documentId document ID
-     * @return unwrapped response data
+     * @return the document's watchers, in the order they were set
      * @throws ValidationException if local arguments are invalid
      */
     public List<Signer> listWatchers(String documentId) {
         String path = "/documents/" + pathSegment(documentId, "Document ID") + "/watchers";
         return callList("Failed to list watchers", () -> http.get(path), Signer.class).getData();
     }
-    /** Set a document&#x27;s watchers. Available on staging.
-     * <p><strong>HTTP:</strong> {@code PUT /v1/documents/{documentId}/watchers}. Replaces the document&#x27;s watchers: up to 10 contacts of the workspace, each with an e-mail address, who follow the document without signing it. Each is e-mailed once the document ends: declined (naming who declined), expired or signed by all. The e-mail names the document and its sender, and nothing else of it: no link, no file. It is queued, so it goes out shortly after. Naming a contact here is what lets them receive it; the workspace&#x27;s notification settings don&#x27;t apply to them. A signer named as a watcher gets this e-mail besides their own. They can be set before the document is sent and changed until it ends; an empty list removes them all.</p>
-     * <p>Request:</p><pre>{&quot;watcher_ids&quot;:[&quot;signer-id&quot;]}</pre>
-     * <p>Success:</p><pre>{&quot;status&quot;:200,&quot;data&quot;:[{&quot;id&quot;:&quot;signer-id&quot;,&quot;full_name&quot;:&quot;Example Signer&quot;,&quot;email&quot;:&quot;signer@example.invalid&quot;}]}</pre>
-     * <p>200: The document&#x27;s watchers; 400: <code>watcher_ids</code> missing or not a list of ids; more than 10; an id that is not a contact of the workspace or a contact without an e-mail address; or the document has ended (expired, signed by all, declined, cancelled or failed).; 403: Authenticated but not allowed to perform this action.; 404: The document is not in the workspace.; 401: Missing or invalid credentials.; 500: Unexpected server error. HTTP/envelope errors raise ApiException; I/O errors raise NetworkException.</p>
+    /**
+     * Set a document's watchers.
+     *
+     * <p>Replaces the document's watchers: up to 10 contacts of the workspace, each with an e-mail
+     * address, who follow the document without signing it. Each is e-mailed once the document ends:
+     * declined (naming who declined), expired or signed by all. The e-mail names the document and
+     * its sender, and nothing else of it: no link, no file. It is queued, so it goes out shortly
+     * after. Naming a contact here is what lets them receive it; the workspace's notification
+     * settings don't apply to them. A signer named as a watcher gets this e-mail besides their own.
+     * They can be set before the document is sent and changed until it ends; an empty list removes
+     * them all.</p>
+     *
+     * <p><strong>HTTP:</strong> <code>PUT /v1/documents/{documentId}/watchers</code>.
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
+     * <p>Wire parameters:</p><ul>
+     * <li><code>documentId</code> (path, required): Document ID.</li>
+     * </ul>
+     * <p>Request body: <code>application/json</code>. Illustrative payload with the documented
+     * fields; optional fields may be absent or null.</p>
+     * <pre>{
+     *   "watcher_ids": [
+     *     "62d6ee35c7741ca4006b9e11"
+     *   ]
+     * }</pre>
+     * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented
+     * fields; optional fields may be absent or null. The SDK returns the <code>data</code>
+     * value.</p>
+     * <pre>{
+     *   "status": 200,
+     *   "message": "",
+     *   "data": [
+     *     {
+     *       "resource": "signer",
+     *       "id": "62d6ee35c7741ca4006b9e11",
+     *       "full_name": "John Signer",
+     *       "email": "john&#64;example.invalid",
+     *       "whatsapp_phone_number": "+15555550123",
+     *       "government_id": "39053344705",
+     *       "has_accepted_terms": false
+     *     }
+     *   ]
+     * }</pre>
+     * <p>Documented HTTP statuses: 200 The document's watchers; 400 <code>watcher_ids</code>
+     * missing or not a list of ids; more than 10; an id that is not a contact of the workspace or a
+     * contact without an e-mail address; or the document has ended (expired, signed by all,
+     * declined, cancelled or failed); 401 Missing or invalid credentials; 403 Authenticated but not
+     * allowed to perform this action; 404 The document is not in the workspace; 500 Unexpected
+     * server error. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>;
+     * 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
+     *
      * @param documentId document ID
      * @param watcherIds up to ten distinct contact IDs; empty clears all watchers
-     * @return unwrapped response data
+     * @return the document's watchers after the replacement
      * @throws ValidationException if local arguments are invalid
      */
     public List<Signer> setWatchers(String documentId, List<String> watcherIds) {
         String path = "/documents/" + pathSegment(documentId, "Document ID") + "/watchers";
         if (watcherIds == null) throw new ValidationException("Watcher IDs are required");
-        java.util.Set<String> unique = new java.util.LinkedHashSet<>();
+        Set<String> unique = new LinkedHashSet<>();
         for (String id : watcherIds) unique.add(requireId(id, "Watcher ID"));
         if (unique.size() > 10) throw new ValidationException("A document takes at most 10 watchers");
         String json = serialise(Map.of("watcher_ids", unique));

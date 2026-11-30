@@ -80,6 +80,7 @@ class WebhookResourceTest {
         WebhookResource resource = new WebhookResource(mock, "acc");
         assertThatThrownBy(() -> resource.retryDispatch(""))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
@@ -115,6 +116,7 @@ class WebhookResourceTest {
                 .email("ops@example.invalid")
                 .build()))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
@@ -140,6 +142,7 @@ class WebhookResourceTest {
                 .url("https://example.com/webhook")
                 .build()))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test

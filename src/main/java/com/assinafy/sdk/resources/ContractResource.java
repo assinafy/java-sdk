@@ -27,6 +27,13 @@ public class ContractResource extends BaseResource {
 
     private static final Set<String> STATUSES = Set.of("draft", "active", "expired", "terminated");
     private static final Set<String> RELATION_TYPES = Set.of("amendment", "renewal", "termination");
+    private static final Set<String> LINK_KEYS = Set.of("parent_document_id", "relation_type", "updated_at");
+    private static final Map<String, Set<String>> RELATION_TERMS = Map.of(
+            "amendment", Set.of("value", "currency", "start_date", "end_date", "auto_renew",
+                    "renewal_term_months", "notice_period_days", "counterparty_name",
+                    "counterparty_taxpayer_id", "metadata"),
+            "renewal", Set.of("end_date", "value"),
+            "termination", Set.of("end_date"));
     private static final Set<String> SORTS = Set.of("end_date", "-end_date", "updated_at", "-updated_at");
     private static final Pattern CURRENCY = Pattern.compile("^[A-Za-z]{3}$");
     private static final Pattern METADATA_KEY = Pattern.compile("^[A-Za-z0-9_.-]{1,40}$");
@@ -91,7 +98,7 @@ public class ContractResource extends BaseResource {
      * <p>The response data is an array of {@link DocumentContract}; pagination is returned in the
      * standard {@code X-Pagination-*} headers. List entries may omit {@code resource};
      * the concrete return type identifies them as root contracts. Results default to descending {@code updated_at}.
-     * OAuth callers need {@code documents:read}. Authentication is Bearer JWT or
+     * OAuth callers need {@code documents:read}. Authentication is Bearer token or
      * {@code X-Api-Key}; there is no request body.</p>
      * <pre>{
      *   "status": 200,
@@ -107,7 +114,16 @@ public class ContractResource extends BaseResource {
      *     "updated_at": "2026-10-23T12:00:00Z"
      *   }]
      * }</pre>
-     * <p>Documented statuses: 200, 400 for invalid filters, 401, and 500.</p>
+     * <p>Documented HTTP statuses: 200 A page of contracts; 400 The request breaks a contract rule:
+     * <code>errors</code> has one entry per problem, with the <code>field</code> as sent, a stable
+     * <code>code</code> and a <code>message</code>, such as <code>Invalid</code>,
+     * <code>InvalidDate</code>, <code>TooSmall</code> or <code>TooBig</code> for a filter; 401
+     * Missing or invalid credentials; 500 Unexpected server error. {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
+     * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
+     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and
+     * I/O failures raise <code>NetworkException</code>. Invalid local arguments raise
+     * <code>ValidationException</code> before a request.</p>
      *
      * @param params paging and filters, or {@code null}; statuses are comma-separated, dates use
      *               {@code YYYY-MM-DD}, {@code ending_within_days} is 0–3650, sort is
@@ -144,7 +160,7 @@ public class ContractResource extends BaseResource {
      * references, ordered amendments, and {@code created_at}/{@code updated_at}. A linked
      * instrument has {@code resource=document_contract_amendment}, its relation, delta, preview or
      * recorded changes, application state, and timestamps. Reads remain available when the plan
-     * no longer includes contract tracking. Authentication is Bearer JWT or {@code X-Api-Key};
+     * no longer includes contract tracking. Authentication is Bearer token or {@code X-Api-Key};
      * there is no request body.</p>
      * <pre>{
      *   "status": 200,
@@ -161,7 +177,17 @@ public class ContractResource extends BaseResource {
      *     "updated_at": "2026-10-23T12:00:00Z"
      *   }
      * }</pre>
-     * <p>Documented statuses: 200, 401, 404 when no terms exist, and 500.</p>
+     * <p>Documented HTTP statuses: 200 The contract terms, or the amendment; 401 Missing or invalid
+     * credentials; 404 The document is not in the workspace (<code>Document not found.</code>), or
+     * carries no contract terms (on a read: neither its own nor those of a contract it amends whose
+     * document still exists). Only the second has a <code>code</code>,
+     * <code>NoContractTerms</code>, so a document without terms can be told from one that is not
+     * there; 500 Unexpected server error. {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
+     * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
+     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and
+     * I/O failures raise <code>NetworkException</code>. Invalid local arguments raise
+     * <code>ValidationException</code> before a request.</p>
      *
      * @param documentId contract or amendment document ID
      * @param accountId explicit account ID, or {@code null} for the default
@@ -194,9 +220,14 @@ public class ContractResource extends BaseResource {
      * {@code parent_document_id}/{@code relation_type}, and an {@code updated_at} concurrency
      * precondition. Only supplied fields are sent; documented nullable fields are cleared by an
      * explicit JSON null. A parent document links this document as an amendment, renewal, or
-     * termination. OAuth callers need {@code documents:write}. The API returns 403 when the plan
-     * lacks contract tracking and 409 when {@code updated_at} is stale. Authentication is Bearer
-     * JWT or {@code X-Api-Key}.</p>
+     * termination; with {@code relation_type}, an amendment may change only {@code value},
+     * {@code currency}, {@code start_date}, {@code end_date}, {@code auto_renew},
+     * {@code renewal_term_months}, {@code notice_period_days}, {@code counterparty_name},
+     * {@code counterparty_taxpayer_id} and {@code metadata}, a renewal only {@code end_date} and
+     * {@code value}, and a termination only {@code end_date}; other terms are refused before the
+     * request is sent. OAuth callers need {@code documents:write}. The API returns 403 when the plan
+     * lacks contract tracking and 409 when {@code updated_at} is stale. Authentication is a bearer
+     * token or {@code X-Api-Key}.</p>
      * <pre>{
      *   "status": "active", "counterparty_name": "Example Ltda.",
      *   "counterparty_taxpayer_id": null, "value": 120000.50, "currency": "BRL",
@@ -210,14 +241,37 @@ public class ContractResource extends BaseResource {
      * {@code {"parent_document_id":"66b2...","relation_type":"amendment","value":130000}}.</p>
      * <p>A 200 envelope returns either the complete {@link DocumentContract} shape shown by
      * {@link #get(String, String)}, or {@link com.assinafy.sdk.models.DocumentContractAmendment}.
-     * Documented statuses: 200, 400, 401, 403, 404, 409, and 500.</p>
+     * Documented HTTP statuses: 200 The contract terms as saved, or the amendment as linked; 400
+     * The request breaks a contract rule: <code>errors</code> has one entry per problem, with the
+     * <code>field</code> as sent, a stable <code>code</code> and a <code>message</code>, such as
+     * <code>InvalidBody</code>, <code>UnknownField</code>, <code>Required</code>,
+     * <code>Invalid</code>, <code>EndBeforeStart</code>, <code>StatusNotSettable</code>,
+     * <code>UnsignableDocument</code>, <code>ParentHasNoTerms</code>,
+     * <code>ParentTerminated</code>, <code>NoTermChanged</code>, <code>AmendmentApplied</code> or
+     * <code>TermNotAllowed</code> (a renewal changes only <code>end_date</code> and
+     * <code>value</code>, a termination only <code>end_date</code>); 401 Missing or invalid
+     * credentials; 403 Contract tracking is not available to the workspace
+     * (<code>PlanRestricted</code>): its current subscription lacks it (a custom contract that
+     * leaves it out, or an administrator's removal), or it is turned off for the whole service. It
+     * comes with every standard plan, the free plan too; 404 The document is not in the workspace,
+     * the <code>parent_document_id</code> names a document outside it, or <code>parent_document_id:
+     * null</code> is sent for a document that is not an amendment; 409 The write sent the
+     * <code>updated_at</code> it read the contract (or the amendment link) with, and the contract
+     * changed since: by another user, an integration or the hourly run. Nothing was written. Read
+     * it again, check the change still applies, and send it with the new <code>updated_at</code>;
+     * 500 Unexpected server error. {@link com.assinafy.sdk.exceptions.ApiException#getCode()}
+     * returns the refusal code when the API sends one. Non-2xx HTTP or numeric envelope statuses
+     * raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
+     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId document whose terms or amendment link will change
      * @param request at least one contract attribute
      * @param accountId explicit account ID, or {@code null} for the default
      * @return the saved root contract or amendment link
      * @throws ValidationException if the request, an ID, date, amount, metadata field, or external
-     *         reference violates a locally checkable API constraint
+     *         reference violates a locally checkable API constraint, or a term is sent that the
+     *         {@code relation_type} cannot change
      */
     public ContractRecord set(String documentId, SetContractRequest request, String accountId) {
         if (request == null) throw new ValidationException("Contract request is required");
@@ -244,7 +298,7 @@ public class ContractResource extends BaseResource {
      *
      * <p>The input may be the root or any linked instrument. The response is always the root
      * {@link DocumentContract}, with every amendment, renewal, and termination in signing order.
-     * Authentication is Bearer JWT or {@code X-Api-Key}; there is no request body.</p>
+     * Authentication is Bearer token or {@code X-Api-Key}; there is no request body.</p>
      * <pre>{
      *   "status": 200,
      *   "data": {
@@ -258,7 +312,17 @@ public class ContractResource extends BaseResource {
      *     }]
      *   }
      * }</pre>
-     * <p>Documented statuses: 200, 401, 404 when no terms exist, and 500.</p>
+     * <p>Documented HTTP statuses: 200 The root contract and its family; 401 Missing or invalid
+     * credentials; 404 The document is not in the workspace (<code>Document not found.</code>), or
+     * carries no contract terms (on a read: neither its own nor those of a contract it amends whose
+     * document still exists). Only the second has a <code>code</code>,
+     * <code>NoContractTerms</code>, so a document without terms can be told from one that is not
+     * there; 500 Unexpected server error. {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
+     * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
+     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and
+     * I/O failures raise <code>NetworkException</code>. Invalid local arguments raise
+     * <code>ValidationException</code> before a request.</p>
      *
      * @param documentId any document in the contract family
      * @param accountId explicit account ID, or {@code null} for the default
@@ -290,7 +354,7 @@ public class ContractResource extends BaseResource {
      * nonnull {@code end_date}; {@code value} replaces or clears the amount and {@code updated_at}
      * is an optional concurrency precondition. A renewal reopens an expired contract, but not a
      * terminated one. The term/date precondition makes a retry safe from renewing twice.
-     * Authentication is Bearer JWT or {@code X-Api-Key}.</p>
+     * Authentication is Bearer token or {@code X-Api-Key}.</p>
      * <pre>{
      *   "end_date": null, "value": 130000, "term": 1,
      *   "updated_at": "2026-10-23T12:00:00Z"
@@ -304,7 +368,28 @@ public class ContractResource extends BaseResource {
      *     "updated_at": "2026-10-23T12:01:00Z"
      *   }
      * }</pre>
-     * <p>Documented statuses: 200, 400, 401, 403, 404, 409, and 500.</p>
+     * <p>Documented HTTP statuses: 200 The renewed contract; 400 The request breaks a contract
+     * rule: <code>errors</code> has one entry per problem, with the <code>field</code> as sent, a
+     * stable <code>code</code> and a <code>message</code>, such as
+     * <code>TermOrEndDateRequired</code>, <code>TermMismatch</code>,
+     * <code>ContractTerminated</code>, <code>EndDateRequired</code>,
+     * <code>EndDateNotAfterCurrent</code> or <code>DateTooLate</code>; 401 Missing or invalid
+     * credentials; 403 Contract tracking is not available to the workspace
+     * (<code>PlanRestricted</code>): its current subscription lacks it (a custom contract that
+     * leaves it out, or an administrator's removal), or it is turned off for the whole service. It
+     * comes with every standard plan, the free plan too; 404 The document is not in the workspace
+     * (<code>Document not found.</code>), or carries no contract terms (on a read: neither its own
+     * nor those of a contract it amends whose document still exists). Only the second has a
+     * <code>code</code>, <code>NoContractTerms</code>, so a document without terms can be told from
+     * one that is not there; 409 The write sent the <code>updated_at</code> it read the contract
+     * (or the amendment link) with, and the contract changed since: by another user, an integration
+     * or the hourly run. Nothing was written. Read it again, check the change still applies, and
+     * send it with the new <code>updated_at</code>; 500 Unexpected server error. {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
+     * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
+     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and
+     * I/O failures raise <code>NetworkException</code>. Invalid local arguments raise
+     * <code>ValidationException</code> before a request.</p>
      *
      * @param documentId root contract document ID
      * @param request current term or later end date, optional value, and concurrency timestamp
@@ -351,7 +436,7 @@ public class ContractResource extends BaseResource {
      * and an {@code updated_at} concurrency precondition. The API changes the status to
      * {@code terminated}, stops lifecycle alerts, and records the reason in the document activity.
      * It returns 403 when the plan lacks tracking and 409 for a stale timestamp. Authentication is
-     * Bearer JWT or {@code X-Api-Key}.</p>
+     * Bearer token or {@code X-Api-Key}.</p>
      * <pre>{
      *   "reason": "Replaced by a new agreement",
      *   "updated_at": "2026-10-23T12:00:00Z"
@@ -364,7 +449,26 @@ public class ContractResource extends BaseResource {
      *     "updated_at": "2026-10-23T12:01:00Z"
      *   }
      * }</pre>
-     * <p>Documented statuses: 200, 400, 401, 403, 404, 409, and 500.</p>
+     * <p>Documented HTTP statuses: 200 The terminated contract; 400 The request breaks a contract
+     * rule: <code>errors</code> has one entry per problem, with the <code>field</code> as sent, a
+     * stable <code>code</code> and a <code>message</code>, such as <code>AlreadyTerminated</code>,
+     * <code>TooLong</code> or <code>InvalidDate</code>; 401 Missing or invalid credentials; 403
+     * Contract tracking is not available to the workspace (<code>PlanRestricted</code>): its
+     * current subscription lacks it (a custom contract that leaves it out, or an administrator's
+     * removal), or it is turned off for the whole service. It comes with every standard plan, the
+     * free plan too; 404 The document is not in the workspace (<code>Document not found.</code>),
+     * or carries no contract terms (on a read: neither its own nor those of a contract it amends
+     * whose document still exists). Only the second has a <code>code</code>,
+     * <code>NoContractTerms</code>, so a document without terms can be told from one that is not
+     * there; 409 The write sent the <code>updated_at</code> it read the contract (or the amendment
+     * link) with, and the contract changed since: by another user, an integration or the hourly
+     * run. Nothing was written. Read it again, check the change still applies, and send it with the
+     * new <code>updated_at</code>; 500 Unexpected server error. {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
+     * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
+     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and
+     * I/O failures raise <code>NetworkException</code>. Invalid local arguments raise
+     * <code>ValidationException</code> before a request.</p>
      *
      * @param documentId root contract document ID
      * @param request optional reason and concurrency timestamp; {@code null} sends an empty body
@@ -438,6 +542,14 @@ public class ContractResource extends BaseResource {
         validateExternalReferences(fields.get("external_references"));
         validateNullableNonblank(fields, "parent_document_id");
         validateEnum(fields, "relation_type", RELATION_TYPES);
+        if (fields.get("relation_type") instanceof String relation) {
+            Set<String> terms = RELATION_TERMS.get(relation);
+            for (String key : fields.keySet()) {
+                if (!LINK_KEYS.contains(key) && !terms.contains(key)) {
+                    throw new ValidationException("relation_type " + relation + " cannot change " + key);
+                }
+            }
+        }
         validateOptionalTimestamp(fields, "updated_at", true);
     }
 
@@ -561,18 +673,62 @@ public class ContractResource extends BaseResource {
         }
     }
     /**
-     * List the contracts related to a document.
-     * <p><strong>HTTP:</strong> {@code GET /v1/accounts/{accountId}/documents/{documentId}/contract/related}.
-     * The family the document belongs to, seen from its root: the contract terms with every amendment, renewal and termination document linked to them (`amendments`). Works from the contract document and from any of its amendments alike.</p>
-     * <p>Authentication: configured API key or bearer token.</p>
-     * <p>Request: none.</p>
-     * <p>Success (application/json):</p><pre>{&quot;status&quot;: 200, &quot;message&quot;: &quot;&quot;, &quot;data&quot;: {&quot;resource&quot;: &quot;value&quot;, &quot;document_id&quot;: &quot;value&quot;, &quot;status&quot;: &quot;draft&quot;, &quot;counterparty_name&quot;: &quot;value&quot;, &quot;counterparty_taxpayer_id&quot;: &quot;value&quot;, &quot;value&quot;: 1, &quot;currency&quot;: &quot;value&quot;, &quot;start_date&quot;: &quot;value&quot;, &quot;end_date&quot;: &quot;value&quot;, &quot;auto_renew&quot;: true, &quot;renewal_term_months&quot;: 1, &quot;notice_period_days&quot;: 1, &quot;term&quot;: 1, &quot;owner_id&quot;: &quot;value&quot;, &quot;metadata&quot;: {}, &quot;external_references&quot;: [{&quot;system&quot;: &quot;value&quot;, &quot;id&quot;: &quot;value&quot;}], &quot;document&quot;: {&quot;resource&quot;: &quot;value&quot;, &quot;id&quot;: &quot;value&quot;, &quot;account_id&quot;: &quot;value&quot;, &quot;template_id&quot;: &quot;value&quot;, &quot;name&quot;: &quot;value&quot;, &quot;status&quot;: &quot;value&quot;, &quot;artifacts&quot;: {}, &quot;is_closed&quot;: true, &quot;signing_url&quot;: &quot;value&quot;, &quot;verification_code&quot;: &quot;value&quot;, &quot;verification_url&quot;: &quot;value&quot;, &quot;decline_reason&quot;: &quot;value&quot;, &quot;declined_by&quot;: {&quot;resource&quot;: &quot;value&quot;, &quot;id&quot;: &quot;value&quot;, &quot;full_name&quot;: &quot;value&quot;, &quot;email&quot;: &quot;signer@example.invalid&quot;, &quot;whatsapp_phone_number&quot;: &quot;value&quot;, &quot;government_id&quot;: &quot;value&quot;, &quot;has_accepted_terms&quot;: true}, &quot;assignment&quot;: {&quot;resource&quot;: &quot;value&quot;, &quot;id&quot;: &quot;value&quot;, &quot;document_id&quot;: &quot;value&quot;, &quot;created_at&quot;: &quot;2026-12-31T12:00:00Z&quot;, &quot;sender_email&quot;: &quot;signer@example.invalid&quot;, &quot;method&quot;: &quot;virtual&quot;, &quot;expires_at&quot;: &quot;2026-12-31T12:00:00Z&quot;, &quot;message&quot;: &quot;value&quot;, &quot;signers&quot;: [{&quot;resource&quot;: &quot;value&quot;, &quot;id&quot;: &quot;value&quot;, &quot;full_name&quot;: &quot;value&quot;, &quot;email&quot;: &quot;signer@example.invalid&quot;, &quot;whatsapp_phone_number&quot;: &quot;value&quot;, &quot;government_id&quot;: &quot;value&quot;, &quot;has_accepted_terms&quot;: true, &quot;verification_method&quot;: &quot;value&quot;, &quot;notification_methods&quot;: [&quot;value&quot;], &quot;step&quot;: 1, &quot;notified&quot;: true, &quot;identity_verification_status&quot;: &quot;Pending&quot;, &quot;completed&quot;: true, &quot;notification_history&quot;: [{&quot;event&quot;: &quot;value&quot;, &quot;status&quot;: &quot;sent&quot;, &quot;error_code&quot;: &quot;MailboxFull&quot;, &quot;error_message&quot;: &quot;value&quot;, &quot;sent_at&quot;: &quot;2026-12-31T12:00:00Z&quot;, &quot;failed_at&quot;: &quot;2026-12-31T12:00:00Z&quot;}]}], &quot;copy_receivers&quot;: [{}], &quot;items&quot;: [{&quot;id&quot;: &quot;value&quot;, &quot;page&quot;: {&quot;id&quot;: &quot;value&quot;, &quot;number&quot;: 1, &quot;height&quot;: 1, &quot;width&quot;: 1, &quot;download_url&quot;: &quot;value&quot;}, &quot;signer&quot;: {}, &quot;field&quot;: {}, &quot;display_settings&quot;: &quot;value&quot;, &quot;value&quot;: &quot;value&quot;, &quot;completed&quot;: true}], &quot;summary&quot;: {&quot;signer_count&quot;: 1, &quot;completed_count&quot;: 1, &quot;signers&quot;: [{}]}, &quot;signing_urls&quot;: [{&quot;signer_id&quot;: &quot;value&quot;, &quot;url&quot;: &quot;value&quot;, &quot;embedded&quot;: true}]}, &quot;pages&quot;: [{&quot;id&quot;: &quot;value&quot;, &quot;number&quot;: 1, &quot;height&quot;: 1, &quot;width&quot;: 1, &quot;download_url&quot;: &quot;value&quot;}], &quot;envelope_id&quot;: &quot;value&quot;, &quot;envelope&quot;: {&quot;id&quot;: &quot;value&quot;, &quot;name&quot;: &quot;value&quot;}, &quot;has_contract&quot;: true, &quot;created_at&quot;: &quot;2026-12-31T12:00:00Z&quot;, &quot;updated_at&quot;: &quot;2026-12-31T12:00:00Z&quot;}, &quot;amendments&quot;: [{&quot;resource&quot;: &quot;value&quot;, &quot;document_id&quot;: &quot;value&quot;, &quot;document_name&quot;: &quot;value&quot;, &quot;parent_document_id&quot;: &quot;value&quot;, &quot;relation_type&quot;: &quot;amendment&quot;, &quot;number&quot;: 1, &quot;status&quot;: &quot;pending&quot;, &quot;document_status&quot;: &quot;value&quot;, &quot;apply_error&quot;: &quot;value&quot;, &quot;currency&quot;: &quot;value&quot;, &quot;terms&quot;: {}, &quot;changes&quot;: {}, &quot;applied_at&quot;: &quot;2026-12-31T12:00:00Z&quot;, &quot;created_at&quot;: &quot;2026-12-31T12:00:00Z&quot;, &quot;updated_at&quot;: &quot;2026-12-31T12:00:00Z&quot;}], &quot;created_at&quot;: &quot;2026-12-31T12:00:00Z&quot;, &quot;updated_at&quot;: &quot;2026-12-31T12:00:00Z&quot;}}</pre>
-     * <p>Statuses: 200 The root contract and its family; 404 The document is not in the workspace (`Document not found.`), or carries no contract terms (on a read: neither its own nor those of a contract it amends whose document still exists). Only the second has a `code`, `NoContractTerms`, so a document without terms can be told from one that is not there.; 401 Missing or invalid credentials.; 500 Unexpected server error.. Non-2xx HTTP/envelope responses raise ApiException; 401/403 use AuthenticationException, 429 uses RateLimitException, and I/O failures use NetworkException.</p>
-     * @param documentId document or amendment ID
-     * @param accountId explicit workspace ID, or null for default
-     * @param includeDocument whether to embed the parent contract document
-     * @return the unwrapped response; binary operations return raw bytes
-     * @throws com.assinafy.sdk.exceptions.ValidationException if local arguments are invalid
+     * Reads a complete contract family, optionally with the document the root terms are tracked on
+     * ({@code GET /v1/accounts/{accountId}/documents/{documentId}/contract/related?expand=document}).
+     *
+     * <p>Without {@code includeDocument} this is {@link #listRelated(String, String)}. With it the
+     * SDK sends {@code expand=document} and the root contract additionally carries {@code document},
+     * the complete {@link com.assinafy.sdk.models.Document} shown abbreviated below. Authentication
+     * is Bearer token or {@code X-Api-Key}; there is no request body.</p>
+     * <pre>{
+     *   "status": 200,
+     *   "message": "",
+     *   "data": {
+     *     "resource": "document_contract", "document_id": "66b2f0e1c3a4d5e6f7a8b9c0",
+     *     "status": "active", "counterparty_name": "Example Ltda.",
+     *     "counterparty_taxpayer_id": null, "value": 120000.50, "currency": "BRL",
+     *     "start_date": "2026-11-01", "end_date": "2027-10-31", "auto_renew": true,
+     *     "renewal_term_months": 12, "notice_period_days": 30, "term": 1,
+     *     "owner_id": null, "metadata": {"crm_stage": "won"},
+     *     "external_references": [{"system": "crm", "id": "98765"}],
+     *     "document": {
+     *       "resource": "document", "id": "66b2f0e1c3a4d5e6f7a8b9c0",
+     *       "account_id": "d199996981dbd199996981db", "name": "document.pdf",
+     *       "status": "certificated", "is_closed": true, "has_contract": true,
+     *       "created_at": "2026-10-23T12:00:00Z", "updated_at": "2026-10-23T12:00:00Z"
+     *     },
+     *     "amendments": [{
+     *       "resource": "document_contract_amendment",
+     *       "document_id": "7c3d1e2f4a5b6c7d8e9f0a1b", "document_name": "Amendment.pdf",
+     *       "parent_document_id": "66b2f0e1c3a4d5e6f7a8b9c0",
+     *       "relation_type": "amendment", "number": null, "status": "pending",
+     *       "document_status": "pending_signature", "apply_error": null,
+     *       "currency": "BRL", "terms": {"value": 130000},
+     *       "changes": {"value": {"from": 120000.50, "to": 130000}},
+     *       "applied_at": null, "created_at": "2026-10-23T12:00:00Z",
+     *       "updated_at": "2026-10-23T12:00:00Z"
+     *     }],
+     *     "created_at": "2026-10-23T12:00:00Z",
+     *     "updated_at": "2026-10-23T12:00:00Z"
+     *   }
+     * }</pre>
+     * <p>Documented HTTP statuses: 200 The root contract and its family; 401 Missing or invalid
+     * credentials; 404 The document is not in the workspace (<code>Document not found.</code>), or
+     * carries no contract terms (on a read: neither its own nor those of a contract it amends whose
+     * document still exists). Only the second has a <code>code</code>,
+     * <code>NoContractTerms</code>, so a document without terms can be told from one that is not
+     * there; 500 Unexpected server error. {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
+     * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
+     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and
+     * I/O failures raise <code>NetworkException</code>. Invalid local arguments raise
+     * <code>ValidationException</code> before a request.</p>
+     *
+     * @param documentId any document in the contract family
+     * @param accountId explicit account ID, or {@code null} for the default
+     * @param includeDocument whether to embed the root contract's document
+     * @return the root terms with every linked instrument
+     * @throws ValidationException if an ID is blank or a dot-traversal segment
      */
     public DocumentContract listRelated(String documentId, String accountId, boolean includeDocument) {
         if (!includeDocument) return listRelated(documentId, accountId);

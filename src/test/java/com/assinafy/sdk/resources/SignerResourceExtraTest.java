@@ -107,18 +107,29 @@ class SignerResourceExtraTest {
     }
 
     @Test
-    void downloadDocumentDefaultsToCertificatedAndAppendsAccessCode() {
-        http.enqueue(200, "PDF")
+    void downloadDocumentRequestsTheOriginalWithTheAccessCode() {
+        http.enqueue(200, "ORIGINAL")
                 .enqueue(200, "ORIGINAL");
         signers.downloadDocument("s1", "d1", null, "code1");
-        byte[] original = signers.downloadDocument("s1", "d1", "original");
-        assertThat(http.capturedAt(0).getMethod()).isEqualTo("GET_BINARY");
-        assertThat(http.capturedAt(0).getPath())
-                .isEqualTo("/signers/s1/documents/d1/download/certificated?signer-access-code=code1");
-        assertThat(http.capturedAt(1).getMethod()).isEqualTo("GET_BINARY");
-        assertThat(http.capturedAt(1).getPath())
-                .isEqualTo("/signers/s1/documents/d1/download/original");
+        byte[] original = signers.downloadDocument("s1", "d1", "original", "code1");
+        for (int i = 0; i < 2; i++) {
+            assertThat(http.capturedAt(i).getMethod()).isEqualTo("GET_BINARY");
+            assertThat(http.capturedAt(i).getPath())
+                    .isEqualTo("/signers/s1/documents/d1/download/original?signer-access-code=code1");
+        }
         assertThat(new String(original)).isEqualTo("ORIGINAL");
+    }
+
+    @Test
+    void downloadDocumentRejectsOtherArtifactsAndAMissingCodeBeforeSending() {
+        for (String artifact : new String[]{"certificated", "certificate-page", "pades", "bundle", ""}) {
+            assertThatThrownBy(() -> signers.downloadDocument("s1", "d1", artifact, "code1"))
+                    .isInstanceOf(com.assinafy.sdk.exceptions.ValidationException.class)
+                    .hasMessage("A signer access code can download only the original artifact");
+        }
+        assertThatThrownBy(() -> signers.downloadDocument("s1", "d1", "original", " "))
+                .isInstanceOf(com.assinafy.sdk.exceptions.ValidationException.class);
+        assertThat(http.capturedCount()).isZero();
     }
 
     @Test
@@ -174,7 +185,7 @@ class SignerResourceExtraTest {
         http.enqueue(200, "{\"status\":200,\"data\":{\"id\":\"s9\",\"full_name\":\"Maria\"}}");
         Signer s = signers.create(CreateSignerRequest.builder()
                 .fullName("Maria")
-                .whatsappPhoneNumber("+5548999990000")
+                .whatsappPhoneNumber("+15555550123")
                 .governmentId("12.ABC.345/01DE-35")
                 .build());
         assertThat(http.capturedCount()).isEqualTo(1);

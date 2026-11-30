@@ -2,25 +2,26 @@
 
 *[Leia em português](README.md) · English*
 
-A thread-safe Java client for all 147 [Assinafy API](https://api.assinafy.com.br/v1/docs) operations,
-including documents, signatures, templates, contracts, webhooks, OAuth 2.1, and signer-facing flows.
+A thread-safe Java client for the 143 integration operations of the [Assinafy API](https://api.assinafy.com.br/v1/docs),
+including documents, signatures, envelopes, templates, contracts, webhooks, OAuth 2.1, and signer-facing flows.
+Sign-in, passwords, two-factor and API keys stay in the Assinafy app; the SDK uses an API key or OAuth.
 The [complete contract](docs/API_REFERENCE.md) documents every route, payload, response, and status.
 
 ## Requirements and installation
 
 - JDK 25 LTS (`>=25,<26`) and TLS 1.2 or later.
-- Maven Wrapper 3.10.1 to build the project.
+- Maven 3.10.2 through the Maven Wrapper to build the project.
 - OkHttp and Jackson as runtime dependencies.
 
 ```xml
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.5.0</version>
+  <version>2.6.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.5.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.6.0")`.
 
 ## Complete signing flow
 
@@ -82,6 +83,9 @@ creation was confirmed. Create a `collect` assignment directly for positioned fi
 Deadlines accept an ISO 8601 date or date-time at least one hour ahead. A date ends at 23:59 UTC; a
 date-time without an offset is UTC; an explicit offset is preserved.
 
+Free workspaces accept up to three signers (`403`, `getCode()` = `FreePlanSignerLimit`) and have a daily
+signer e-mail limit (`429` `FreePlanEmailLimit`); wait `getRetryAfter()` before trying again.
+
 Uploads accept PDF, DOC, DOCX and ODT; Word/OpenDocument files are converted to PDF by the API.
 The helper waits up to 30 seconds for metadata. For longer processing use `waitForReady(false)`
 and track readiness through webhooks or `documents().waitUntilReady(id, maxWaitMs, pollIntervalMs)`.
@@ -94,6 +98,7 @@ and track readiness through webhooks or `documents().waitUntilReady(id, maxWaitM
 | `Whatsapp` | E.164 number, such as `+15555550123` | zero or `Whatsapp` |
 | `DigitalCertificate` | Enabled feature, CPF/CNPJ, and `virtual` assignment | zero, `Email`, or `Whatsapp` |
 | `IdDocumentFaceMatchBasic` | Enabled feature, CPF, and explicit biometric consent | zero, `Email`, or `Whatsapp` |
+| `Bypass` | `VerificationBypass` feature; signs without a verification code | zero, `Email`, `Whatsapp`, or `Bypass` (no invitation) |
 
 Each signer accepts at most one channel. `step` defines a contiguous order starting at 1; signers in
 the same step sign in parallel. Cost estimation accepts an explicitly empty notification list.
@@ -115,25 +120,26 @@ its own signature, status and artifacts. Estimate with `envelopes().estimateCost
 The key is also supported by `documents().createFromTemplate(..., accountId, idempotencyKey)`.
 
 For an iframe, register its origin with `embed().addOrigin(...)`, select `embedded(true)` on an
-Email/Whatsapp signer, then call `embed().createSession(documentId, assignmentId, signerId)`.
+Email, Whatsapp or Bypass signer, then call `embed().createSession(documentId, assignmentId, signerId)`.
 Give the URL only to the authorized frontend; it expires and can be exchanged once by the Assinafy
 page. Never log the URL or access code. Biometrics and certificates use the hosted flow.
-The [full operations](docs/API_REFERENCE.md#api-operations) cover reminders, cancellation, ZIP
+`documents().cancel(documentId)` cancels a pending document and keeps it with its files and history.
+The [full operations](docs/API_REFERENCE.md#api-operations) cover reminders, ZIP
 downloads, push preferences, notification policy and workspace balances.
 
 ## Scheduled sends and delivery tracking
 
-Staging adds ten operations at `https://api.angry-pisco.stage.assinafy.com.br/v1` (157 total;
-production has 147). `scheduledSends().createAssignment(documentId, request, sendAt)` and
+`scheduledSends().createAssignment(documentId, request, sendAt)` and
 `createEnvelope(request, sendAt)` accept a `java.time.Instant` one hour to 90 days ahead. Set any
 expiration at least two hours later. List, cancel, or send now through the same resource;
 OAuth requires `documents:write`, including listing. Reconcile uncertain outcomes before retrying.
+On a free plan, a send without daily e-mail room stays `pending` with `getNextAttemptAt()`.
 
 Use `documents().listWatchers(...)` / `setWatchers(...)` for up to ten email contacts (no OAuth).
 `assignments().notificationHistory(...)` returns delivery/open times; opens are not proof of reading.
 `SignerReference.builder().signAs("Witness")` sets an assignment capacity on the certificate;
 read it with `assignments().signerCapacities(...)`. Envelope reminders have
-`envelopes().estimateResendCost(...)`. Full payloads are in the [reference](docs/API_REFERENCE.md#staging-operations).
+`envelopes().estimateResendCost(...)`. Full payloads are in the [reference](docs/API_REFERENCE.md#scheduling-watchers-and-delivery-tracking).
 
 ## OAuth 2.1 for marketplace applications
 
@@ -169,14 +175,15 @@ an endpoint after ten consecutive undelivered events.
 ## Surfaces and errors
 
 The client exposes `documents()`, `signers()`, `assignments()`, `contracts()`, `templates()`,
-`envelopes()`, `embed()`, `fields()`, `tags()`, `webhooks()`, `workspaces()`, `users()`, `apiKeys()`, `authentication()`,
+`envelopes()`, `embed()`, `fields()`, `tags()`, `webhooks()`, `workspaces()`, `users()`,
 `oauth()`, `scheduledSends()`, and `publicDocuments()`. Account operations use the configured `accountId` and offer an
 explicit-account overload.
 
 Success methods return envelope `data`; OAuth returns flat JSON and downloads return `byte[]`.
 Invalid input raises `ValidationException` before the network. Remote failures use
 `AuthenticationException`, `RateLimitException`, `ApiException`, `OAuthException`, or
-`NetworkException`. See the [operation reference](docs/API_REFERENCE.md) for every documented
+`NetworkException`. `ApiException.getCode()` returns the refusal code (`DocumentClosed`,
+`FreePlanSignerLimit`, `PlanRestricted`...) and `getFieldErrors()` the per-field errors. See the [operation reference](docs/API_REFERENCE.md) for every documented
 request/response field and status code.
 
 ## Development
@@ -186,5 +193,5 @@ export JAVA_HOME=/usr/local/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home
 ./mvnw clean verify
 ```
 
-Live tests are opt-in: `./mvnw -Plive-api verify` with sandbox `ASSINAFY_*` variables.
+Live tests are opt-in: `./mvnw -Plive-api verify` with `ASSINAFY_*` variables.
 License: [MIT](LICENSE).

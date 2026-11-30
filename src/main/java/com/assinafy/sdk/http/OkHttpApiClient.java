@@ -22,15 +22,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 /**
  * Thread-safe OkHttp transport for the Assinafy API.
  *
  * <p>The transport does not follow redirects. It prefers API-key authentication when both an API
- * key and bearer token are supplied. Public, login, OAuth grant, and signer-access-code
- * operations omit both workspace credential headers.
+ * key and bearer token are supplied. Public, OAuth grant, and signer-access-code operations omit
+ * both workspace credential headers.
  */
 public class OkHttpApiClient implements ApiHttpClient {
 
@@ -38,9 +38,21 @@ public class OkHttpApiClient implements ApiHttpClient {
     private static final MediaType PNG = MediaType.parse("image/png");
     private static final MediaType JPEG = MediaType.parse("image/jpeg");
     private static final byte[] JPEG_MAGIC = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
-    private static final Set<String> PUBLIC_PATHS = Set.of(
-            "/login", "/authentication/social-login", "/authentication/request-password-reset",
-            "/authentication/reset-password", "/authentication/mfa/verify", "/oauth/token", "/oauth/revoke");
+    /** Routes that authenticate without the workspace credential, or not at all. */
+    private static final Pattern CREDENTIAL_FREE = Pattern.compile(
+            "/public/.*|/oauth/(?:token|revoke)|/documents/[^/]+/verify|/embed/sessions/[^/]+/exchange"
+                    + "|/signers/downloads/[^/]+(?:/pades|/resend)?"
+                    + "|/signers/[^/]+/documents/[^/]+/download/[^/]+");
+    /** Routes where a second delivery of the same request changes the outcome. */
+    private static final Pattern ONE_SHOT = Pattern.compile(
+            "/oauth/(?:token|revoke)|/embed/sessions/[^/]+/exchange|/verify|/sign/certified-copy"
+                    + "|/signers/downloads/[^/]+/resend|/signers/identity-verification|/signers/certificate/complete"
+                    + "|/public/documents/[^/]+/send-token"
+                    + "|/documents/[^/]+/assignments/[^/]+/signers/[^/]+/resend"
+                    + "|/accounts/[^/]+/envelopes/[^/]+/signers/[^/]+/resend"
+                    + "|/accounts/[^/]+/webhooks/endpoints/[^/]+/secret/rotate"
+                    + "|/documents/[^/]+/scheduled-sends"
+                    + "|/accounts/[^/]+/scheduled-sends(?:/[^/]+/(?:cancel|send))?");
 
     /** Lenient mapper used only to extract an error message from a failed binary download. */
     private static final ObjectMapper ERROR_MAPPER = new ObjectMapper();
@@ -113,11 +125,7 @@ public class OkHttpApiClient implements ApiHttpClient {
                     }
                     String path = request.url().encodedPath().substring(pathPrefixLength);
                     boolean credentialFree = request.url().queryParameterNames().contains("signer-access-code")
-                            || PUBLIC_PATHS.contains(path) || path.startsWith("/public/")
-                            || path.matches("/documents/[^/]+/verify")
-                            || path.matches("/embed/sessions/[^/]+/exchange")
-                            || path.matches("/signers/downloads/[^/]+(?:/pades|/resend)?")
-                            || path.matches("/signers/[^/]+/documents/[^/]+/download/[^/]+");
+                            || CREDENTIAL_FREE.matcher(path).matches();
                     if (!credentialFree && apiKey != null && !apiKey.isBlank()) {
                         builder.header("X-Api-Key", apiKey);
                     } else if (!credentialFree && token != null && !token.isBlank()) {
@@ -125,8 +133,7 @@ public class OkHttpApiClient implements ApiHttpClient {
                     }
                     // retryOnConnectionFailure(false) does not stop OkHttp repeating a request
                     // answered 503 with Retry-After: 0; a one-shot body is never sent twice.
-                    if ((!allowRetries || path.matches("/embed/sessions/[^/]+/exchange")
-                            || path.matches("/(?:documents/[^/]+/scheduled-sends|accounts/[^/]+/scheduled-sends(?:/[^/]+/(?:cancel|send))?)")) && request.body() != null) {
+                    if ((!allowRetries || ONE_SHOT.matcher(path).matches()) && request.body() != null) {
                         builder.method(request.method(), oneShot(request.body()));
                     }
                     return chain.proceed(builder.build());

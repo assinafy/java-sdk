@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.Map;
 
-/** The workspace&#x27;s plan and what is left of it. */
+/** The workspace's plan and what is left of it. */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class AccountUsage {
 
@@ -14,7 +14,7 @@ public class AccountUsage {
     @JsonProperty("plan")
     private String plan;
 
-    /** The plan&#x27;s name. `null` when the subscription has no plan or its plan was retired.
+    /** The plan's name. <code>null</code> when the subscription has no plan or its plan was retired.
      * @return the plan value, or null when absent
      */
     public String getPlan() { return plan; }
@@ -27,7 +27,7 @@ public class AccountUsage {
     @JsonProperty("documents_renewal_date")
     private String documentsRenewalDate;
 
-    /** When the document allowance next renews. On a custom contract, the next boundary of the contract&#x27;s billing day. `null` while the subscription awaits its first payment, or on a contract with no billing day.
+    /** When the document allowance next renews. On a custom contract, the next boundary of the contract's billing day. <code>null</code> while the subscription awaits its first payment, or on a contract with no billing day.
      * @return the documents_renewal_date value, or null when absent
      */
     public String getDocumentsRenewalDate() { return documentsRenewalDate; }

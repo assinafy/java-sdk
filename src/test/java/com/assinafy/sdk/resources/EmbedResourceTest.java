@@ -57,4 +57,22 @@ class EmbedResourceTest {
         assertThatThrownBy(() -> resource.exchangeSession("short", null)).isInstanceOf(ValidationException.class);
         assertThat(http.capturedCount()).isZero();
     }
+
+    @Test
+    void explicitAccountWinsOverDefault() {
+        var http = new MockApiHttpClient().enqueue(200, "{\"status\":200,\"data\":[]}")
+                .enqueue(200, "{\"status\":200,\"data\":{\"id\":\"origin\"}}")
+                .enqueue(200, "{\"status\":200,\"data\":{\"id\":\"origin\"}}")
+                .enqueue(200, "{\"status\":200,\"data\":[]}");
+        var resource = new EmbedResource(http, "default");
+        resource.listOrigins("x/y");
+        resource.addOrigin("https://example.invalid", "x/y");
+        resource.updateOrigin("origin", "https://example.invalid", "x/y");
+        resource.deleteOrigin("origin", "x/y");
+        assertThat(http.getCaptured()).extracting(MockApiHttpClient.CapturedRequest::getMethod)
+                .containsExactly("GET", "POST", "PUT", "DELETE");
+        assertThat(http.getCaptured()).extracting(MockApiHttpClient.CapturedRequest::getPath).containsExactly(
+                "/accounts/x%2Fy/embed-origins", "/accounts/x%2Fy/embed-origins",
+                "/accounts/x%2Fy/embed-origins/origin", "/accounts/x%2Fy/embed-origins/origin");
+    }
 }

@@ -13,10 +13,6 @@ class ApiModelConformanceTest {
 
     @Test
     void deserializesDocumentedResourceAndListFields() {
-        AuthAccount authAccount = decode("""
-                {"id":"a1","name":"Example","roles":["owner"],
-                 "is_delete_allowed":true,"created_at":"2026-08-20T12:00:00Z"}
-                """, AuthAccount.class);
         Workspace workspace = decode("""
                 {"resource":"account","id":"a1","primary_color":"112233",
                  "secondary_color":"445566","notification_sender_type":"Account",
@@ -33,11 +29,6 @@ class ApiModelConformanceTest {
                  "default_document_tags":[{"id":"tag1","name":"Legal"}]}
                 """, Template.class);
 
-        assertThat(authAccount.getId()).isEqualTo("a1");
-        assertThat(authAccount.getName()).isEqualTo("Example");
-        assertThat(authAccount.getRoles()).containsExactly("owner");
-        assertThat(authAccount.getIsDeleteAllowed()).isTrue();
-        assertThat(authAccount.getCreatedAt()).isEqualTo("2026-08-20T12:00:00Z");
         assertThat(workspace.getResource()).isEqualTo("account");
         assertThat(workspace.getPrimaryColor()).isEqualTo("112233");
         assertThat(workspace.getSecondaryColor()).isEqualTo("445566");

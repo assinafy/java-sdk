@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 
-/** Deferred assignment or envelope state. Available on staging; polling requires documents:write. */
+/** Deferred assignment or envelope state. Listing requires the documents:write scope. */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ScheduledSend {
     /** Creates an empty response model. */
@@ -78,7 +78,7 @@ public class ScheduledSend {
     @JsonProperty("send_at")
     private String sendAt;
 
-    /** Send at.
+    /** When it was scheduled to go; unchanged while a send is postponed (see {@link #getNextAttemptAt()}).
      * @return the send_at value, or null when absent
      */
     public String getSendAt() { return sendAt; }
@@ -87,6 +87,20 @@ public class ScheduledSend {
      * @param value the send_at value
      */
     public void setSendAt(String value) { sendAt = value; }
+
+    @JsonProperty("next_attempt_at")
+    private String nextAttemptAt;
+
+    /** When a pending send postponed by the free plan's daily signer email limit is tried again; null for a
+     * send that was never held back. A send held back for 7 days after send_at fails.
+     * @return the next_attempt_at value, or null when never postponed
+     */
+    public String getNextAttemptAt() { return nextAttemptAt; }
+
+    /** Sets next_attempt_at.
+     * @param value the next_attempt_at value
+     */
+    public void setNextAttemptAt(String value) { nextAttemptAt = value; }
 
     @JsonProperty("assignment_id")
     private String assignmentId;
@@ -117,7 +131,7 @@ public class ScheduledSend {
     @JsonProperty("failure_reason")
     private String failureReason;
 
-    /** Why it was not sent, once failed: the refusal the create route answered then (no documents or credits left, a signer removed, the document already sent, the plan without Envelopes), that the workspace is being deleted, or that the member who scheduled it left the workspace. Written in Portuguese.
+    /** Why it was not sent, once failed: the refusal the create route answered then (no documents or credits left, a signer removed, the document already sent, the plan without Envelopes), that the workspace is being deleted, that the member who scheduled it left the workspace, or that the free plan's daily signer email limit held it back for 7 days after send_at. Written in Portuguese.
      * @return the failure_reason value, or null when absent
      */
     public String getFailureReason() { return failureReason; }

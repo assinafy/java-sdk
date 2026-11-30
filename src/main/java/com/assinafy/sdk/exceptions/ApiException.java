@@ -19,8 +19,34 @@ import java.util.OptionalInt;
  * {@code 429 Too Many Requests} also carries {@code Retry-After}. {@link #getRateLimitLimit()},
  * {@link #getRateLimitRemaining()}, {@link #getRateLimitReset()} and {@link #getRetryAfter()}
  * return those values.
+ *
+ * <p>Refusals a client can act on carry a {@code code} ({@link #getCode()}), such as
+ * {@code PlanRestricted}, {@code FreePlanSignerLimit}, {@code InsufficientScope},
+ * {@code DocumentNotReady}, {@code DocumentClosed}, {@code EnvelopeOpen}, {@code TermsNotAccepted}
+ * or {@code SignerDataUnconfirmed}. A {@code 400} about specific fields lists one
+ * {@link FieldError} per field ({@link #getFieldErrors()}):
+ *
+ * <pre>{@code
+ * {
+ *   "status": 400,
+ *   "message": "Full Name cannot be blank.",
+ *   "data": null,
+ *   "errors": [{ "field": "full_name", "code": "Required", "message": "Full Name cannot be blank." }]
+ * }
+ * }</pre>
  */
 public class ApiException extends AssinafyException {
+
+    /**
+     * One field the API refused.
+     *
+     * @param field the field as sent, dotted when nested ({@code address.line1}); {@code null} when
+     *              the request as a whole is refused
+     * @param code {@code Required}, {@code UnknownField} or {@code Invalid}; contract endpoints use
+     *             codes of their own
+     * @param message human-readable message in the platform's language
+     */
+    public record FieldError(String field, String code, String message) {}
 
     private static final long serialVersionUID = 1L;
 
@@ -92,8 +118,9 @@ public class ApiException extends AssinafyException {
     /**
      * Build the most specific {@link ApiException} subtype for the HTTP status:
      * {@link AuthenticationException} for 401/403, {@link RateLimitException} for 429,
-     * otherwise a plain {@code ApiException}. The message is taken from the response
-     * envelope's {@code message}/{@code error} field when present.
+     * otherwise a plain {@code ApiException}. The message is the response
+     * envelope's {@code message}; when that is blank, the first {@code errors} entry's message,
+     * then the {@code error} field.
      *
      * @param statusCode HTTP or response-envelope status code
      * @param responseData decoded response body or envelope
@@ -127,6 +154,11 @@ public class ApiException extends AssinafyException {
             if (msg instanceof String s && !s.isBlank()) {
                 return s;
             }
+            if (map.get("errors") instanceof List<?> errors && !errors.isEmpty()
+                    && errors.get(0) instanceof Map<?, ?> first
+                    && first.get("message") instanceof String s && !s.isBlank()) {
+                return s;
+            }
             Object err = map.get("error");
             if (err instanceof String s && !s.isBlank()) {
                 return s;
@@ -146,6 +178,38 @@ public class ApiException extends AssinafyException {
     /** {@return an immutable shallow snapshot of decoded collection data, or the decoded scalar} */
     public Object getResponseData() {
         return responseData;
+    }
+
+    /**
+     * Return the refusal code of the API's error envelope.
+     *
+     * @return the {@code code} member, such as {@code DocumentClosed}, or {@code null} when the body
+     *         carries only a message
+     */
+    public String getCode() {
+        return responseData instanceof Map<?, ?> map && map.get("code") instanceof String code
+                && !code.isBlank() ? code : null;
+    }
+
+    /**
+     * Return the per-field entries of a field-validation {@code 400}.
+     *
+     * @return an immutable list of the {@code errors} entries; empty when the body has none
+     */
+    public List<FieldError> getFieldErrors() {
+        if (!(responseData instanceof Map<?, ?> map) || !(map.get("errors") instanceof List<?> entries)) {
+            return List.of();
+        }
+        return entries.stream()
+                .filter(Map.class::isInstance)
+                .map(entry -> (Map<?, ?>) entry)
+                .map(entry -> new FieldError(text(entry.get("field")), text(entry.get("code")),
+                        text(entry.get("message"))))
+                .toList();
+    }
+
+    private static String text(Object value) {
+        return value instanceof String s ? s : null;
     }
 
     /** {@return immutable response headers with lowercase names} */

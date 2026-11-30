@@ -9,9 +9,11 @@ import java.util.List;
  * Signer selection for assignment or envelope requests.
  *
  * <p>{@code verification_method} accepts {@code Email}, {@code Whatsapp},
- * {@code DigitalCertificate} or {@code IdDocumentFaceMatchBasic}. A nonempty
+ * {@code DigitalCertificate}, {@code IdDocumentFaceMatchBasic} or {@code Bypass} (signing without a
+ * verification code; needs the workspace's {@code VerificationBypass} signing feature). A nonempty
  * {@code notification_methods} array contains one channel matching Email/WhatsApp verification;
- * DigitalCertificate and IdDocumentFaceMatchBasic permit either. Null lets the API infer delivery
+ * DigitalCertificate, IdDocumentFaceMatchBasic and Bypass permit either, and a Bypass signer may
+ * also name {@code Bypass} (no invitation). Null lets the API infer delivery
  * defaults; an empty array requests no notification. Signing steps are all-or-none and
  * contiguous from 1. A digital-certificate signer requires {@code method: virtual} and is alone
  * in its step. Envelopes do not accept steps or signing capacities.
@@ -131,7 +133,7 @@ public class SignerReference {
          */
         public Builder embedded(Boolean value) { ref.setEmbedded(value); return this; }
 
-        /** Sets the assignment capacity (for example Witness); staging only.
+        /** Sets the assignment capacity (for example Witness).
          * @param value capacity or null for Sign
          * @return this builder
          */
@@ -197,7 +199,7 @@ public class SignerReference {
     @JsonProperty("sign_as")
     private String signAs;
 
-    /** Assignment signing capacity printed on the certificate. Staging only; null means Sign. Envelopes do not accept this field.
+    /** Assignment signing capacity printed on the certificate; null means Sign. Envelopes do not accept this field.
      * @return the sign_as value, or null when absent
      */
     public String getSignAs() { return signAs; }

@@ -14,7 +14,7 @@ public class EmbedSessionExchange {
     @JsonProperty("signer_access_code")
     private String signerAccessCode;
 
-    /** The signer&#x27;s access code, used by the embed page only.
+    /** The signer's access code, used by the embed page only.
      * @return the signer_access_code value, or null when absent
      */
     public String getSignerAccessCode() { return signerAccessCode; }

@@ -469,4 +469,10 @@ class OAuthResourceTest {
         assertThatThrownBy(() -> OAuthResource.codeChallengeFor("nope"))
                 .isInstanceOf(ValidationException.class);
     }
+
+    @Test
+    void requiresACredentialFreeTransport() {
+        assertThatThrownBy(() -> new OAuthResource(new MockApiHttpClient(), null, BASE_URL, 5_000, null))
+                .isInstanceOf(NullPointerException.class);
+    }
 }

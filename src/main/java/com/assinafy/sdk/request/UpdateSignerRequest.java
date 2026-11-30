@@ -1,6 +1,5 @@
 package com.assinafy.sdk.request;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -22,7 +21,6 @@ public class UpdateSignerRequest {
     private String whatsappPhoneNumber;
 
     @JsonProperty("government_id")
-    @JsonAlias("cpf")
     private String governmentId;
 
     /**
@@ -77,7 +75,9 @@ public class UpdateSignerRequest {
     /**
      * Sets the WhatsApp phone number.
      *
-     * @param whatsappPhoneNumber E.164 phone number, empty to clear, or null to leave unchanged
+     * @param whatsappPhoneNumber E.164 phone number with the leading {@code +} (the SDK rejects a
+     *                            number without it, although the API reads one as Brazilian), empty
+     *                            to clear, or null to leave unchanged
      */
     public void setWhatsappPhoneNumber(String whatsappPhoneNumber) { this.whatsappPhoneNumber = whatsappPhoneNumber; }
 
@@ -141,7 +141,9 @@ public class UpdateSignerRequest {
         /**
          * Sets the WhatsApp phone number for the object being built.
          *
-         * @param phone E.164 phone number, empty to clear, or null to leave unchanged
+         * @param phone E.164 phone number with the leading {@code +} (the SDK rejects a number
+         *              without it, although the API reads one as Brazilian), empty to clear, or null
+         *              to leave unchanged
          * @return this builder
          */
         public Builder whatsappPhoneNumber(String phone) { req.setWhatsappPhoneNumber(phone); return this; }

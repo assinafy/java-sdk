@@ -1,6 +1,6 @@
 package com.assinafy.sdk;
 
-/** Authentication, endpoint, timeout, webhook, and logging options for {@link AssinafyClient}. */
+/** Authentication, endpoint, timeout, and logging options for {@link AssinafyClient}. */
 public class AssinafyClientOptions {
 
     /** Production Assinafy API base URL. */

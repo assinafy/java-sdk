@@ -27,7 +27,7 @@ import java.util.Map;
 /** Manages account signers and signer-access-code signing operations. */
 public class SignerResource extends BaseResource {
 
-    private static final String DEFAULT_ARTIFACT = DocumentArtifactName.CERTIFICATED.getValue();
+    private static final String ORIGINAL_ARTIFACT = DocumentArtifactName.ORIGINAL.getValue();
 
     /**
      * Create signer operations bound to a default account and logger.
@@ -75,10 +75,11 @@ public class SignerResource extends BaseResource {
      * Create a signer ({@code POST /accounts/{id}/signers}). This method always issues the POST;
      * use {@link #findOrCreate(CreateSignerRequest, String)} when reuse by email is intended. A
      * supplied CPF/CNPJ is sent as {@code government_id}; the API accepts formatting and normalizes
-     * the value on save.
+     * the value on save. An undeliverable e-mail returns 400 with {@link ApiException#getCode()}
+     * {@code InvalidEmail}.
      *
      * <p><strong>HTTP:</strong> <code>POST /v1/accounts/{accountId}/signers</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * </ul>
@@ -87,7 +88,7 @@ public class SignerResource extends BaseResource {
      * <pre>{
      *   "full_name": "John Dove",
      *   "email": "signer@example.invalid",
-     *   "whatsapp_phone_number": "+5548999990000",
+     *   "whatsapp_phone_number": "+15555550123",
      *   "government_id": "390.533.447-05"
      * }</pre>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
@@ -100,17 +101,23 @@ public class SignerResource extends BaseResource {
      *     "id": "62d6ee35c7741ca4006b9e11",
      *     "full_name": "John Dove",
      *     "email": "signer@example.invalid",
-     *     "whatsapp_phone_number": "+5548999990000",
+     *     "whatsapp_phone_number": "+15555550123",
      *     "government_id": "39053344705",
      *     "has_accepted_terms": false
      *   }
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The created signer; 400 One or more fields failed validation.;
-     * 401 Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The created signer.</li>
+     * <li>400: One or more fields failed validation.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param request signer profile; {@code full_name} is required
@@ -186,7 +193,8 @@ public class SignerResource extends BaseResource {
 
     private static boolean isDuplicateCreate(ApiException error) {
         if (error.getStatusCode() == 409) return true;
-        if (error.getStatusCode() != 400 || error.getMessage() == null) return false;
+        if (error.getStatusCode() != 400 || "InvalidEmail".equals(error.getCode())
+                || error.getMessage() == null) return false;
         String message = error.getMessage().toLowerCase(Locale.ROOT);
         return message.contains("already exists") || message.contains("já existe");
     }
@@ -218,7 +226,7 @@ public class SignerResource extends BaseResource {
      * Fetch a signer ({@code GET /accounts/{id}/signers/{signerId}}).
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/accounts/{accountId}/signers/{signerId}</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>signerId</code> (path, required): The signer ID.</li>
@@ -240,10 +248,16 @@ public class SignerResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The signer; 404 The requested resource does not exist.; 401
-     * Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The signer.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>404: The requested resource does not exist.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param signerId signer ID
@@ -283,12 +297,12 @@ public class SignerResource extends BaseResource {
      * List signers ({@code GET /accounts/{id}/signers}).
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/accounts/{accountId}/signers</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>search</code> (query, optional): Filter by full_name or email.</li>
      * <li><code>page</code> (query, optional): Page number.</li>
-     * <li><code>per-page</code> (query, optional): Records per page (max 100).</li>
+     * <li><code>per-page</code> (query, optional): Records per page (20 by default, at most 50; a larger value returns 50).</li>
      * </ul>
      * <p>Request body: none.</p>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
@@ -309,11 +323,16 @@ public class SignerResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 A page of signers; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: A page of signers.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param params paging and search options; {@code null} sends no query parameters
      * @param accountId explicit account ID, or {@code null} for the default
@@ -339,10 +358,11 @@ public class SignerResource extends BaseResource {
     }
 
     /**
-     * Update a signer ({@code PUT /accounts/{id}/signers/{signerId}}).
+     * Update a signer ({@code PUT /accounts/{id}/signers/{signerId}}). An undeliverable e-mail
+     * returns 400 with {@link ApiException#getCode()} {@code InvalidEmail}.
      *
      * <p><strong>HTTP:</strong> <code>PUT /v1/accounts/{accountId}/signers/{signerId}</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>signerId</code> (path, required): The signer ID.</li>
@@ -352,7 +372,7 @@ public class SignerResource extends BaseResource {
      * <pre>{
      *   "full_name": "John Dove",
      *   "email": "john@example.invalid",
-     *   "whatsapp_phone_number": "+5548999990000",
+     *   "whatsapp_phone_number": "+15555550123",
      *   "government_id": "39053344705"
      * }</pre>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
@@ -371,12 +391,22 @@ public class SignerResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The updated signer; 400 One or more fields failed validation.;
-     * 404 The requested resource does not exist.; 401 Missing or invalid credentials.; 500 Unexpected
-     * server error. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
-     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
-     * failures raise <code>NetworkException</code>. Invalid local arguments raise
-     * <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The updated signer.</li>
+     * <li>400: A field is invalid (with <code>errors</code>, e.g. <code>Full Name cannot be
+     * blank.</code>), or the change would replace an e-mail or WhatsApp number the signer has
+     * verified on an active document.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>403: With a user's token or key, a deactivated membership, a role or an OAuth scope
+     * refuses it.</li>
+     * <li>404: The requested resource does not exist.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param signerId signer ID
      * @param request fields to update; {@code null} sends an empty object
@@ -426,7 +456,7 @@ public class SignerResource extends BaseResource {
      * Delete a signer ({@code DELETE /accounts/{id}/signers/{signerId}}).
      *
      * <p><strong>HTTP:</strong> <code>DELETE /v1/accounts/{accountId}/signers/{signerId}</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>signerId</code> (path, required): The signer ID.</li>
@@ -443,10 +473,16 @@ public class SignerResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Signer deleted; 404 The requested resource does not exist.; 401
-     * Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Signer deleted.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>404: The requested resource does not exist.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param signerId signer ID
@@ -526,11 +562,21 @@ public class SignerResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The signer; 401 Missing or invalid credentials.; 500 Unexpected
-     * server error. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
-     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
-     * failures raise <code>NetworkException</code>. Invalid local arguments raise
-     * <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The signer.</li>
+     * <li>400: The signer's step has not started yet (sequential signing).</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>403: Called with an OAuth application token instead of the access code.</li>
+     * <li>410: With a signer access code: the code is closed, because its signer finished (for a
+     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
+     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param signerAccessCode signer query credential
      * @return the signer profile
@@ -553,9 +599,21 @@ public class SignerResource extends BaseResource {
      * "url":"https://verify.assinafy.com.br/c/session#t=token",
      * "expires_at":"2026-10-20T21:00:00Z","completed_at":null}}</pre>
      * <p>Open the URL unchanged, including its fragment. Never log it or persist it in browser
-     * storage. InReview permits signing, but holds certification until account approval.
-     * HTTP/envelope errors raise {@code ApiException} (401/403: {@code AuthenticationException},
-     * 429: {@code RateLimitException}); I/O failures raise {@code NetworkException}.</p>
+     * storage. InReview permits signing, but holds certification until account approval.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Verification state.</li>
+     * <li>400: The signer's step has not started yet (sequential signing).</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>410: With a signer access code: the code is closed, because its signer finished (for a
+     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
+     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      * @param signerAccessCode signer query credential
      * @return the unwrapped verification state
      * @throws ValidationException if the access code is missing
@@ -577,9 +635,27 @@ public class SignerResource extends BaseResource {
      * "expires_at":"2026-10-20T21:00:00Z"}}</pre>
      * <p>Open the bearer URL unchanged, including its fragment, without logging it or saving it in
      * browser storage. An expired capture session can be replaced; any other existing session
-     * returns 400. Resending never replaces a live session; restarting is not billed again.
-     * HTTP/envelope errors raise {@code ApiException} (401/403: {@code AuthenticationException},
-     * 429: {@code RateLimitException}); I/O failures raise {@code NetworkException}.</p>
+     * returns 400. Resending never replaces a live session; restarting is not billed again.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Session created.</li>
+     * <li>400: Consent missing, this signer already has a verification session that is not Expired
+     * (with the code of a document of an envelope, on any of their documents of it) or can no
+     * longer verify (with the code of a document of an envelope, also once no document of it, not
+     * taken out, awaits their signature), another start of the signer's envelope check is still
+     * running (<code>Identity verification is already being started for this signer. Try again
+     * shortly.</code>), the signer has no full name, or the signer's step has not started yet
+     * (sequential signing).</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>410: With a signer access code: the code is closed, because its signer finished (for a
+     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
+     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      * @param signerAccessCode signer query credential
      * @param consent explicit consent to biometric processing; must be true
      * @return the unwrapped session ID, capture URL and expiry
@@ -610,11 +686,24 @@ public class SignerResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Terms accepted; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Terms accepted.</li>
+     * <li>400: The signer's code or identity check is not done yet
+     * (<code>EmailVerificationRequired</code>, <code>WhatsappVerificationRequired</code>,
+     * <code>IdentityVerificationRequired</code>), a digital-certificate signer has not confirmed
+     * their data (<code>SignerDataUnconfirmed</code>), or the signer's step has not started yet
+     * (sequential signing).</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>410: With a signer access code: the code is closed, because its signer finished (for a
+     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
+     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param signerAccessCode signer query credential
      */
@@ -627,21 +716,42 @@ public class SignerResource extends BaseResource {
     /**
      * Confirm signer data.
      * <p><strong>HTTP:</strong> {@code PUT /v1/documents/{documentId}/signers/confirm-data}.
-     * The signer confirms or updates their data before signing. Uses the signer access code. With the code of a document of an envelope, it acts on the signer&#x27;s request on the document the route names, if that document is in the same envelope, carrying the code&#x27;s e-mail or WhatsApp verification there. The code&#x27;s own document, taken out of its envelope, takes the confirmation too while a document of the envelope still awaits signatures: it signs nothing (that document stays cancelled) and opens the reads a certificate or identity-check signer&#x27;s method gates, so the signer reaches the documents left.</p>
+     * The signer confirms or updates their data before signing. Uses the signer access code. With the code of a document of an envelope, it acts on the signer's request on the document the route names, if that document is in the same envelope, carrying the code's e-mail or WhatsApp verification there. The code's own document, taken out of its envelope, takes the confirmation too while a document of the envelope still awaits signatures: it signs nothing (that document stays cancelled) and opens the reads a certificate or identity-check signer's method gates, so the signer reaches the documents left.</p>
      * <p>Authentication: signer access code only.</p>
-     * <p>Request: {&quot;email&quot;: &quot;signer@example.invalid&quot;, &quot;whatsapp_phone_number&quot;: &quot;value&quot;, &quot;has_accepted_terms&quot;: true}.</p>
-     * <p>Success (application/json):</p><pre>{&quot;status&quot;: 200, &quot;message&quot;: &quot;&quot;, &quot;data&quot;: []}</pre>
-     * <p>Statuses: 410 With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer&#x27;s status and asks for the certified copy (`GET /v1/sign`).; 404 The route names a document the code doesn&#x27;t reach: outside the code&#x27;s envelope, or one the signer is not on.; 200 Data confirmed. `data` is an empty list.; 400 An e-mail or WhatsApp number the signer&#x27;s methods need is missing, invalid or not theirs, or the signer&#x27;s step has not started yet (sequential signing).; 401 Missing or invalid credentials.; 500 Unexpected server error.. Non-2xx HTTP/envelope responses raise ApiException; 401/403 use AuthenticationException, 429 uses RateLimitException, and I/O failures use NetworkException.</p>
+     * <p>Request: {"email": "signer@example.invalid", "whatsapp_phone_number": "value", "has_accepted_terms": true}.</p>
+     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": []}</pre>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Data confirmed. <code>data</code> is an empty list.</li>
+     * <li>400: An e-mail or WhatsApp number the signer's methods need is missing, invalid or not
+     * theirs, or the signer's step has not started yet (sequential signing). A newly supplied
+     * undeliverable e-mail returns code <code>InvalidEmail</code>.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>404: The route names a document the code doesn't reach: outside the code's envelope, or
+     * one the signer is not on.</li>
+     * <li>410: With a signer access code: the code is closed, because its signer finished (for a
+     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
+     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      * @param documentId document ID
      * @param signerAccessCode signer query credential
-     * @param data email and/or whatsapp_phone_number required by the signing method; optional has_accepted_terms
+     * @param data {@code email} and/or {@code whatsapp_phone_number} (E.164 with the leading
+     *             {@code +}) required by the signing method; optional {@code has_accepted_terms}
      * @return null for the current empty confirmation response; a signer when an older deployment returns one
-     * @throws com.assinafy.sdk.exceptions.ValidationException if local arguments are invalid
+     * @throws ValidationException if the document ID or access code is blank, or a supplied e-mail is
+     *         malformed; the API reads a WhatsApp number without {@code +} as Brazilian, so the number is
+     *         passed through
      */
     public Signer confirmSignerData(String documentId, String signerAccessCode, Map<String, Object> data) {
         String docId = pathSegment(documentId, "Document ID");
         requireId(signerAccessCode, "Signer access code");
         Map<String, Object> body = data != null ? new HashMap<>(data) : new HashMap<>();
+        if (body.get("email") instanceof String email && !email.isEmpty()) requireEmail(email);
         String json = serialise(body);
         Object confirmed = call("Failed to confirm signer data",
                 () -> http.put(withAccessCode("/documents/" + docId + "/signers/confirm-data", signerAccessCode), json),
@@ -666,19 +776,32 @@ public class SignerResource extends BaseResource {
      * optional fields may be absent or null.</p>
      * <pre>{
      *   "status": 200,
-     *   "message": ""
+     *   "message": "",
+     *   "data": []
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Code verified; 400 One or more fields failed validation.; 401
-     * Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Code verified. <code>data</code> is an empty list.</li>
+     * <li>400: The code is wrong, or the signer's step has not started yet (sequential
+     * signing).</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>410: With a signer access code: the code is closed, because its signer finished (for a
+     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
+     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
+     * <li>429: Too many wrong codes. Try again once 15 minutes have passed since the first
+     * one.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param signerAccessCode signer query credential
      * @param verificationCode one-time verification code
-     * @return the response data map, normally empty
+     * @return a map holding the API's empty success list: {@code {"data": []}}
      */
     public Map<String, Object> verifyEmail(String signerAccessCode, String verificationCode) {
         requireId(signerAccessCode, "Signer access code");
@@ -711,9 +834,8 @@ public class SignerResource extends BaseResource {
      * { "status": 200, "message": "", "data": { "token": "web-pki-token" } }
      * }</pre>
      *
-     * <p>This route is available on production and sandbox for workspaces with Digital Certificate
-     * enabled. It is absent from the published OpenAPI document. Both environments require an
-     * actual ICP-Brasil certificate and Web PKI.
+     * <p>This route requires a workspace with Digital Certificate enabled, an actual ICP-Brasil
+     * certificate and Web PKI. It is absent from the published OpenAPI document.
      *
      * @param signerAccessCode signer query credential
      * @return the Web PKI operation token the browser must sign
@@ -744,9 +866,8 @@ public class SignerResource extends BaseResource {
      * { "status": 200, "message": "", "data": { "signerName": "Certificate Signer" } }
      * }</pre>
      *
-     * <p>This route is available on production and sandbox for workspaces with Digital Certificate
-     * enabled. It is absent from the published OpenAPI document. Both environments require an
-     * actual ICP-Brasil certificate and Web PKI.
+     * <p>This route requires a workspace with Digital Certificate enabled, an actual ICP-Brasil
+     * certificate and Web PKI. It is absent from the published OpenAPI document.
      *
      * @param signerAccessCode signer query credential
      * @param token the Web PKI token from {@link #startCertificateSignature(String)}, after the
@@ -808,11 +929,26 @@ public class SignerResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Signature stored; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Signature stored. <code>data</code> is an empty list.</li>
+     * <li>400: The image is not a PNG or JPEG file (<code>code</code>
+     * <code>SignatureImageInvalid</code>), or it is blank (<code>SignatureImageBlank</code>); the
+     * signer's code or identity check is not done yet (<code>EmailVerificationRequired</code>,
+     * <code>WhatsappVerificationRequired</code>, <code>IdentityVerificationRequired</code>), a
+     * digital-certificate signer has not confirmed their data (<code>SignerDataUnconfirmed</code>)
+     * or accepted the terms (<code>TermsNotAccepted</code>); or the signer's step has not started
+     * yet (sequential signing).</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>410: With a signer access code: the code is closed, because its signer finished (for a
+     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
+     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param signerAccessCode signer query credential
      * @param type signature type, or {@code null} to omit it
@@ -850,10 +986,24 @@ public class SignerResource extends BaseResource {
      * <p>Success 200: <code>image/*</code>, raw artifact bytes.</p>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The signature image; 404 The requested resource does not exist.;
-     * 401 Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope
-     * statuses raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
-     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The signature image.</li>
+     * <li>400: The signer's step has not started yet (sequential signing), or the signer's code or
+     * identity check is not done yet (<code>EmailVerificationRequired</code>,
+     * <code>WhatsappVerificationRequired</code>, <code>IdentityVerificationRequired</code>), a
+     * digital-certificate signer has not confirmed their data (<code>SignerDataUnconfirmed</code>)
+     * or accepted the terms (<code>TermsNotAccepted</code>).</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>404: The requested resource does not exist.</li>
+     * <li>410: With a signer access code: the code is closed, because its signer finished (for a
+     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
+     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param signerAccessCode signer query credential
@@ -917,12 +1067,18 @@ public class SignerResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The document with the signer&#x27;s items; 404 The requested
-     * resource does not exist.; 401 Missing or invalid credentials.; 500 Unexpected server error.
-     * Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403 raise
-     * <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O failures
-     * raise <code>NetworkException</code>. Invalid local arguments raise
-     * <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The document with the signer's items.</li>
+     * <li>400: The signer's step has not started yet (sequential signing).</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>404: The signer is not the code's, or the document was deleted.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param signerId signer ID
      * @param signerAccessCode signer query credential
@@ -984,15 +1140,17 @@ public class SignerResource extends BaseResource {
      * List the documents assigned to a signer ({@code GET /signers/{signerId}/documents}),
      * authenticated by the signer access code alone; the workspace API key or bearer token is never
      * sent. Use {@link #listDocumentsAsWorkspace(String, ListParams)} for workspace access. The
-     * endpoint documents only {@code page}/{@code per-page} paging (supply via {@link ListParams});
-     * for server-side text search use {@link #searchDocuments(String, String, String)}.
+     * endpoint takes {@code page}/{@code per-page} paging and an {@code envelope_id} filter (supply
+     * through {@link ListParams}; the filter with {@code extra("envelope_id", id)}); for
+     * server-side text search use {@link #searchDocuments(String, String, String)}.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/signers/{signerId}/documents</code>.
      * <strong>Authentication:</strong> <code>signer-access-code</code> query credential.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>signerId</code> (path, required): The signer ID.</li>
+     * <li><code>envelope_id</code> (query, optional): Only the documents of this envelope.</li>
      * <li><code>page</code> (query, optional): Page number.</li>
-     * <li><code>per-page</code> (query, optional): Records per page (max 100).</li>
+     * <li><code>per-page</code> (query, optional): Records per page (20 by default, at most 50; a larger value returns 50).</li>
      * </ul>
      * <p>Request body: none.</p>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
@@ -1038,11 +1196,29 @@ public class SignerResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The signer&#x27;s documents; 401 Missing or invalid credentials.;
-     * 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The signer's documents.</li>
+     * <li>400: With a signer access code, the signer's step has not started yet (sequential
+     * signing), the signer's code or identity check is not done yet
+     * (<code>EmailVerificationRequired</code>, <code>WhatsappVerificationRequired</code>,
+     * <code>IdentityVerificationRequired</code>), or a digital-certificate signer has not yet
+     * confirmed their data (<code>SignerDataUnconfirmed</code>) or accepted the terms
+     * (<code>TermsNotAccepted</code>); or <code>envelope_id</code> is not text, an entry of
+     * <code>errors</code>.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>403: The access code belongs to another signer; or, with a user's token or key, a role, a
+     * membership or an OAuth scope refuses it.</li>
+     * <li>404: The signer is not in the caller's workspace.</li>
+     * <li>410: With a signer access code: the code is closed, because its signer finished (for a
+     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
+     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param signerId signer ID
      * @param signerAccessCode signer query credential
@@ -1114,11 +1290,29 @@ public class SignerResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Matching documents; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Matching documents.</li>
+     * <li>400: With a signer access code, the signer's step has not started yet (sequential
+     * signing), the signer's code or identity check is not done yet
+     * (<code>EmailVerificationRequired</code>, <code>WhatsappVerificationRequired</code>,
+     * <code>IdentityVerificationRequired</code>), or a digital-certificate signer has not yet
+     * confirmed their data (<code>SignerDataUnconfirmed</code>) or accepted the terms
+     * (<code>TermsNotAccepted</code>); or <code>envelope_id</code> is not text, an entry of
+     * <code>errors</code>.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>403: The access code belongs to another signer; or, with a user's token or key, a role, a
+     * membership or an OAuth scope refuses it.</li>
+     * <li>404: The signer is not in the caller's workspace.</li>
+     * <li>410: With a signer access code: the code is closed, because its signer finished (for a
+     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
+     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param signerId signer ID
      * @param signerAccessCode signer query credential
@@ -1147,12 +1341,13 @@ public class SignerResource extends BaseResource {
      * API key or bearer token instead of a signer access code.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/signers/{signerId}/documents</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>; the signer must belong to
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>; the signer must belong to
      * that workspace.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>signerId</code> (path, required): The signer ID.</li>
+     * <li><code>envelope_id</code> (query, optional): Only the documents of this envelope.</li>
      * <li><code>page</code> (query, optional): Page number.</li>
-     * <li><code>per-page</code> (query, optional): Records per page (max 100).</li>
+     * <li><code>per-page</code> (query, optional): Records per page (20 by default, at most 50; a larger value returns 50).</li>
      * </ul>
      * <p>Response and statuses are the same as {@link #listDocuments(String, String, ListParams)}:
      * a <code>data</code> array of documents with <code>X-Pagination-*</code> headers.</p>
@@ -1175,7 +1370,7 @@ public class SignerResource extends BaseResource {
      * workspace API key or bearer token instead of a signer access code.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/signers/{signerId}/documents/search</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>; the signer must belong to
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>; the signer must belong to
      * that workspace.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>signerId</code> (path, required): The signer ID.</li>
@@ -1193,60 +1388,59 @@ public class SignerResource extends BaseResource {
     }
 
     /**
-     * Download a signer document using an access-code query.
+     * Download the original of a document the signer still has to sign. The signer access code opens
+     * only the {@code original} artifact; the certified copy reaches the signer by e-mail or
+     * WhatsApp, and the workspace downloads other artifacts through {@link DocumentResource}. Any
+     * other artifact name is rejected before a request.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/signers/{signerId}/documents/{documentId}/download/{artifactName}</code>.
-     * <strong>Authentication:</strong> Public (no SDK credential).</p>
+     * <strong>Authentication:</strong> <code>signer-access-code</code> query credential.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>signerId</code> (path, required): The signer ID.</li>
      * <li><code>documentId</code> (path, required): Document ID.</li>
-     * <li><code>artifactName</code> (path, required): Artifact type.</li>
+     * <li><code>artifactName</code> (path, required): Always <code>original</code>.</li>
      * </ul>
      * <p>Request body: none.</p>
      * <p>Success 200: <code>application/pdf</code>, raw artifact bytes.</p>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The artifact binary; 404 The requested resource does not exist.;
-     * 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The artifact binary.</li>
+     * <li>302: No access code: redirected to the expired-link page.</li>
+     * <li>400: The signer's step has not started yet (sequential signing).</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>403: An artifact other than <code>original</code>.</li>
+     * <li>404: The signer or the document is not the code's, or the code doesn't reach the
+     * document.</li>
+     * <li>410: The signer finished (for a document of an envelope, every document of it they are
+     * on) more than 30 minutes ago; the code no longer opens the document.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param signerId signer ID
      * @param documentId document ID
-     * @param artifactName artifact name, or {@code null} for {@code certificated}
+     * @param artifactName {@code original}, or {@code null} for the same
      * @param signerAccessCode signer query credential
-     * @return artifact bytes
+     * @return the original document bytes
+     * @throws ValidationException if an ID or the access code is blank, or the artifact is not
+     *         {@code original}
      */
     public byte[] downloadDocument(String signerId, String documentId, String artifactName, String signerAccessCode) {
         String sid = pathSegment(signerId, "Signer ID");
         String docId = pathSegment(documentId, "Document ID");
-        String artifact = pathSegment(artifactName != null ? artifactName : DEFAULT_ARTIFACT, "Artifact name");
+        if (artifactName != null && !ORIGINAL_ARTIFACT.equals(artifactName)) {
+            throw new ValidationException("A signer access code can download only the original artifact");
+        }
         requireId(signerAccessCode, "Signer access code");
         return callBinary("Failed to download signer document",
                 () -> http.getBinary(withAccessCode(
-                        "/signers/" + sid + "/documents/" + docId + "/download/" + artifact,
+                        "/signers/" + sid + "/documents/" + docId + "/download/" + ORIGINAL_ARTIFACT,
                         signerAccessCode)));
-    }
-
-    /**
-     * Download a signer document artifact from the documented public endpoint. No signer access
-     * code is required. Artifact names are {@code original}, {@code certificated},
-     * {@code certificate-page}, {@code pades}, or {@code bundle}.
-     *
-     * <p>Wire contract, payloads and failures: {@link #downloadDocument(String, String, String, String)}.</p>
-     *
-     * @param signerId signer ID
-     * @param documentId document ID
-     * @param artifactName artifact name, or {@code null} for {@code certificated}
-     * @return artifact bytes
-     */
-    public byte[] downloadDocument(String signerId, String documentId, String artifactName) {
-        String sid = pathSegment(signerId, "Signer ID");
-        String docId = pathSegment(documentId, "Document ID");
-        String artifact = pathSegment(artifactName != null ? artifactName : DEFAULT_ARTIFACT, "Artifact name");
-        return callBinary("Failed to download signer document",
-                () -> http.getBinary("/signers/" + sid + "/documents/" + docId + "/download/" + artifact));
     }
 
     /**
@@ -1272,15 +1466,34 @@ public class SignerResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Signing result; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Signing result.</li>
+     * <li>400: A listed document is not a virtual document of this signer, is not pending
+     * signature, waits for an earlier signing step, or, for the code of a document of an envelope,
+     * is not part of that envelope; the signer must first confirm their data
+     * (<code>SignerDataUnconfirmed</code>); the signer's code or identity check is not done yet
+     * (<code>EmailVerificationRequired</code>, <code>WhatsappVerificationRequired</code>,
+     * <code>IdentityVerificationRequired</code>); a digital-certificate signer has not accepted the
+     * terms (<code>TermsNotAccepted</code>); or the signer signs with a digital certificate
+     * (<code>DigitalCertificateRequired</code>).</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>404: A listed document ID does not exist in the workspace. The message names the unknown
+     * IDs.</li>
+     * <li>410: With a signer access code: the code is closed, because its signer finished (for a
+     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
+     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param signerAccessCode signer query credential
-     * @param documentIds document ID list
-     * @return the response data map, normally wrapping an empty array
+     * @param documentIds document IDs, forwarded as supplied (an empty list or blank entries reach the
+     *        API, which validates them); only a null list or null element is rejected locally
+     * @return a map holding the API's empty success list: {@code {"data": []}}
      */
     public Map<String, Object> signMultiple(String signerAccessCode, List<String> documentIds) {
         requireId(signerAccessCode, "Signer access code");
@@ -1314,16 +1527,34 @@ public class SignerResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Decline result; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Decline result.</li>
+     * <li>400: A listed document is not this signer's, is not pending signature, waits for an
+     * earlier signing step, or, for the code of a document of an envelope, is not part of that
+     * envelope; or the signer's code or identity check is not done yet
+     * (<code>EmailVerificationRequired</code>, <code>WhatsappVerificationRequired</code>,
+     * <code>IdentityVerificationRequired</code>), a digital-certificate signer has not confirmed
+     * their data (<code>SignerDataUnconfirmed</code>) or accepted the terms
+     * (<code>TermsNotAccepted</code>). Nothing is declined.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>404: A listed document ID does not exist in the workspace. The message names the unknown
+     * IDs.</li>
+     * <li>410: With a signer access code: the code is closed, because its signer finished (for a
+     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
+     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param signerAccessCode signer query credential
-     * @param documentIds document ID list
+     * @param documentIds document IDs, forwarded as supplied (an empty list or blank entries reach the
+     *        API, which validates them); only a null list or null element is rejected locally
      * @param declineReason non-blank decline reason
-     * @return the response data map, normally wrapping an empty array
+     * @return a map holding the API's empty success list: {@code {"data": []}}
      */
     public Map<String, Object> declineMultiple(String signerAccessCode, List<String> documentIds, String declineReason) {
         requireId(signerAccessCode, "Signer access code");
@@ -1345,17 +1576,28 @@ public class SignerResource extends BaseResource {
             throw new ValidationException("Document IDs must not be null");
         }
     }
+
     /**
      * Workspace brand for the signing page.
      * <p><strong>HTTP:</strong> {@code GET /v1/sign/theme}.
-     * The brand of the workspace that sent the document: its name, its colors (`primary_color` is the button background, `secondary_color` the button text, 6-digit hex without `#`) and the address of its logo, or `null` when it has none. The logo address carries no access code: append `signer-access-code` to it, as to every signer call. Available before verification and after the document is deleted, so every screen of the signing page can carry the brand. Uses the signer access code.</p>
+     * The brand of the workspace that sent the document: its name, its colors (<code>primary_color</code> is the button background, <code>secondary_color</code> the button text, 6-digit hex without <code>#</code>) and the address of its logo, or <code>null</code> when it has none. The logo address carries no access code: append <code>signer-access-code</code> to it, as to every signer call. Available before verification and after the document is deleted, so every screen of the signing page can carry the brand. Uses the signer access code.</p>
      * <p>Authentication: signer access code only.</p>
      * <p>Request: none.</p>
-     * <p>Success (application/json):</p><pre>{&quot;status&quot;: 200, &quot;message&quot;: &quot;&quot;, &quot;data&quot;: {&quot;account_name&quot;: &quot;value&quot;, &quot;primary_color&quot;: &quot;value&quot;, &quot;secondary_color&quot;: &quot;value&quot;, &quot;logo&quot;: &quot;value&quot;}}</pre>
-     * <p>Statuses: 200 The brand; 400 With a signer access code: the signer&#x27;s step has not started yet (sequential signing).; 401 Missing or invalid credentials.; 500 Unexpected server error.. Non-2xx HTTP/envelope responses raise ApiException; 401/403 use AuthenticationException, 429 uses RateLimitException, and I/O failures use NetworkException.</p>
+     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": {"account_name": "value", "primary_color": "value", "secondary_color": "value", "logo": "value"}}</pre>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The brand.</li>
+     * <li>400: The signer's step has not started yet (sequential signing).</li>
+     * <li>401: The access code is missing or unknown.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      * @param signerAccessCode signer invitation access code
-     * @return the unwrapped response; binary operations return raw bytes
-     * @throws com.assinafy.sdk.exceptions.ValidationException if local arguments are invalid
+     * @return the workspace name, button colors and logo address
+     * @throws ValidationException if the access code is blank
      */
     public AccountTheme getTheme(String signerAccessCode) {
         requireId(signerAccessCode, "Signer access code");
@@ -1368,11 +1610,22 @@ public class SignerResource extends BaseResource {
      * The logo image of the workspace that sent the document. Available before verification and after the document is deleted. Uses the signer access code.</p>
      * <p>Authentication: signer access code only.</p>
      * <p>Request: none.</p>
-     * <p>Success (image/*):</p><pre>&quot;(binary bytes)&quot;</pre>
-     * <p>Statuses: 200 The logo image; 400 With a signer access code: the signer&#x27;s step has not started yet (sequential signing).; 401 Missing or invalid credentials.; 404 The workspace has no logo.; 500 Unexpected server error.. Non-2xx HTTP/envelope responses raise ApiException; 401/403 use AuthenticationException, 429 uses RateLimitException, and I/O failures use NetworkException.</p>
+     * <p>Success (image/*):</p><pre>"(binary bytes)"</pre>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The logo image.</li>
+     * <li>400: The signer's step has not started yet (sequential signing).</li>
+     * <li>401: The access code is missing or unknown.</li>
+     * <li>404: The workspace has no logo.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      * @param signerAccessCode signer invitation access code
-     * @return the unwrapped response; binary operations return raw bytes
-     * @throws com.assinafy.sdk.exceptions.ValidationException if local arguments are invalid
+     * @return the logo image bytes
+     * @throws ValidationException if the access code is blank
      */
     public byte[] downloadLogo(String signerAccessCode) {
         requireId(signerAccessCode, "Signer access code");
@@ -1382,15 +1635,36 @@ public class SignerResource extends BaseResource {
     /**
      * Send the certified copy again.
      * <p><strong>HTTP:</strong> {@code POST /v1/sign/certified-copy}.
-     * Sends the signer their certified document again, with a download link valid for 30 minutes. It goes on the channel of the signature request (e-mail when the request used e-mail, otherwise WhatsApp) and only to the e-mail or number the signing messages went to, never to a changed signer record. Works with the signer&#x27;s access code after they signed, including once the code is closed and after the workspace is deleted. E-mail: once every 2 minutes and 10 times in 24 hours. WhatsApp: once per signature request; after that the signer must ask the sender. `certified_copy` on `GET /v1/sign` says whether it is available.</p>
+     * Sends the signer their certified document again, with a download link valid for 30 minutes. It goes on the channel of the signature request (e-mail when the request used e-mail, otherwise WhatsApp) and only to the e-mail or number the signing messages went to, never to a changed signer record. Works with the signer's access code after they signed, including once the code is closed and after the workspace is deleted. E-mail: once every 2 minutes and 10 times in 24 hours. WhatsApp: once per signature request; after that the signer must ask the sender. <code>certified_copy</code> on <code>GET /v1/sign</code> says whether it is available.</p>
      * <p>Authentication: signer access code only.</p>
-     * <p>Request: {&quot;document_id&quot;: &quot;value&quot;}.</p>
-     * <p>Success (application/json):</p><pre>{&quot;status&quot;: 200, &quot;message&quot;: &quot;&quot;, &quot;data&quot;: {&quot;available&quot;: true, &quot;notification_method&quot;: &quot;Email&quot;, &quot;resends_left&quot;: 1, &quot;sent_to&quot;: &quot;value&quot;}}</pre>
-     * <p>Statuses: 200 Sent; 404 `document_id` names a document outside the code&#x27;s envelope, or one the signer is not on.; 409 The signer has not signed, the document is not certified yet, or the request has no e-mail or WhatsApp to send to (ask the sender).; 429 E-mail: asked again within 2 minutes or more than 10 times in 24 hours. WhatsApp: already re-sent once (ask the sender).; 500 The message could not be sent; nothing was used up, so it can be asked again.; 400 The signer&#x27;s step has not started yet (sequential signing), or, with the code of a document of an envelope, `document_id` is no document id.; 401 Missing or invalid credentials.. Non-2xx HTTP/envelope responses raise ApiException; 401/403 use AuthenticationException, 429 uses RateLimitException, and I/O failures use NetworkException.</p>
+     * <p>Request: {"document_id": "value"}.</p>
+     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": {"available": true, "notification_method": "Email", "resends_left": 1, "sent_to": "value"}}</pre>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Sent.</li>
+     * <li>400: The signer's step has not started yet (sequential signing), the signer's code or
+     * identity check is not done yet (<code>EmailVerificationRequired</code>,
+     * <code>WhatsappVerificationRequired</code>, <code>IdentityVerificationRequired</code>), a
+     * digital-certificate signer has not confirmed their data (<code>SignerDataUnconfirmed</code>)
+     * or accepted the terms (<code>TermsNotAccepted</code>), or, with the code of a document of an
+     * envelope, <code>document_id</code> is no document id.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>404: <code>document_id</code> names a document outside the code's envelope, or one the
+     * signer is not on.</li>
+     * <li>409: The signer has not signed, the document is not certified yet, or the request has no
+     * e-mail or WhatsApp to send to (ask the sender).</li>
+     * <li>429: E-mail: asked again within 2 minutes or more than 10 times in 24 hours. WhatsApp:
+     * already re-sent once (ask the sender).</li>
+     * <li>500: The message could not be sent; nothing was used up, so it can be asked again.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      * @param signerAccessCode signer invitation access code, including a closed code
      * @param documentId optional other document of the same envelope
-     * @return the unwrapped response; binary operations return raw bytes
-     * @throws com.assinafy.sdk.exceptions.ValidationException if local arguments are invalid
+     * @return whether a copy can be sent, the channel used, the resends left and the destination
+     * @throws ValidationException if the access code or a supplied document ID is blank
      */
     public CertifiedCopy resendCertifiedCopy(String signerAccessCode, String documentId) {
         requireId(signerAccessCode, "Signer access code");
@@ -1402,15 +1676,25 @@ public class SignerResource extends BaseResource {
     /**
      * Download the certified copy from a sent link.
      * <p><strong>HTTP:</strong> {@code GET /v1/signers/downloads/{token}}.
-     * The link in the completion and re-send messages. Valid 7 days in the completion message and 30 minutes when re-sent. Add `/pades` for the PAdES version on documents that have one. An expired or unknown link is redirected (`302`) to the expired-link page; for a known link the redirect carries `?token=`, with which the page can ask for a new one (`POST /v1/signers/downloads/{token}/resend`).</p>
+     * The link in the completion and re-send messages. Valid 7 days in the completion message and 30 minutes when re-sent. Add <code>/pades</code> for the PAdES version on documents that have one. An expired or unknown link is redirected (<code>302</code>) to the expired-link page; for a known link the redirect carries <code>?token=</code>, with which the page can ask for a new one (<code>POST /v1/signers/downloads/{token}/resend</code>).</p>
      * <p>Authentication: public token only.</p>
      * <p>Request: none.</p>
-     * <p>Success (application/pdf):</p><pre>&quot;(binary bytes)&quot;</pre>
-     * <p>Statuses: 200 The certified PDF; 302 Expired or unknown link: redirected to the expired-link page.; 404 `/pades` on a document that has no PAdES version.; 500 Unexpected server error.. Non-2xx HTTP/envelope responses raise ApiException; 401/403 use AuthenticationException, 429 uses RateLimitException, and I/O failures use NetworkException.</p>
+     * <p>Success (application/pdf):</p><pre>"(binary bytes)"</pre>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: The certified PDF.</li>
+     * <li>302: Expired or unknown link: redirected to the expired-link page.</li>
+     * <li>404: <code>/pades</code> on a document that has no PAdES version.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      * @param token download-link token
      * @param pades true for the original PAdES signature artifact
-     * @return the unwrapped response; binary operations return raw bytes
-     * @throws com.assinafy.sdk.exceptions.ValidationException if local arguments are invalid
+     * @return the certified PDF bytes
+     * @throws ValidationException if the token is blank
      */
     public byte[] downloadCertifiedCopy(String token, boolean pades) {
         String path = "/signers/downloads/" + pathSegment(token, "Download token") + (pades ? "/pades" : "");
@@ -1420,14 +1704,27 @@ public class SignerResource extends BaseResource {
     /**
      * Send the certified copy again from an expired link.
      * <p><strong>HTTP:</strong> {@code POST /v1/signers/downloads/{token}/resend}.
-     * Used by the page an expired download link leads to. Works with the link&#x27;s token even after it expired, and on the same terms as `POST /v1/sign/certified-copy`: the request&#x27;s channel, only the e-mail or number of the signing, the same limits. Copy receivers&#x27; links have no signature request (`409`).</p>
+     * Used by the page an expired download link leads to. Works with the link's token even after it expired, and on the same terms as <code>POST /v1/sign/certified-copy</code>: the request's channel, only the e-mail or number of the signing, the same limits. Copy receivers' links have no signature request (<code>409</code>).</p>
      * <p>Authentication: public token only.</p>
      * <p>Request: none.</p>
-     * <p>Success (application/json):</p><pre>{&quot;status&quot;: 200, &quot;message&quot;: &quot;&quot;, &quot;data&quot;: {&quot;available&quot;: true, &quot;notification_method&quot;: &quot;Email&quot;, &quot;resends_left&quot;: 1, &quot;sent_to&quot;: &quot;value&quot;}}</pre>
-     * <p>Statuses: 200 Sent; 404 Unknown link.; 409 Nothing can be sent from here (copy receiver, Bypass signer, no recorded contact, or the document is not certified): ask the sender.; 429 E-mail: asked again within 2 minutes or more than 10 times in 24 hours. WhatsApp: already re-sent once.; 500 Unexpected server error.. Non-2xx HTTP/envelope responses raise ApiException; 401/403 use AuthenticationException, 429 uses RateLimitException, and I/O failures use NetworkException.</p>
+     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": {"available": true, "notification_method": "Email", "resends_left": 1, "sent_to": "value"}}</pre>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Sent.</li>
+     * <li>404: Unknown link.</li>
+     * <li>409: Nothing can be sent from here (copy receiver, Bypass signer, no recorded contact, or
+     * the document is not certified): ask the sender.</li>
+     * <li>429: E-mail: asked again within 2 minutes or more than 10 times in 24 hours. WhatsApp:
+     * already re-sent once.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      * @param token known download-link token, including an expired token
-     * @return the unwrapped response; binary operations return raw bytes
-     * @throws com.assinafy.sdk.exceptions.ValidationException if local arguments are invalid
+     * @return whether a copy can be sent, the channel used, the resends left and the destination
+     * @throws ValidationException if the token is blank
      */
     public CertifiedCopy resendCertifiedCopyFromToken(String token) {
         String path = "/signers/downloads/" + pathSegment(token, "Download token") + "/resend";
@@ -1437,17 +1734,39 @@ public class SignerResource extends BaseResource {
     /**
      * Search signer's documents.
      * <p><strong>HTTP:</strong> {@code GET /v1/signers/{signerId}/documents/search}.
-     * Search the documents a signer is party to (compact representation). Accepts either the signer access code or the account&#x27;s own credentials (API key or bearer token) — with account credentials, the signer must belong to that account&#x27;s workspace. With the signer access code, `signerId` must be the code&#x27;s own signer (otherwise `403`), only documents whose signing step has been reached are listed (for the code of a document of an envelope, only that envelope&#x27;s documents), and each assignment leaves out `signing_urls`.</p>
-     * <p>Authentication: configured API key or bearer token.</p>
+     * Search the documents a signer is party to (compact representation). Accepts either the signer access code or the account's own credentials (API key or bearer token) — with account credentials, the signer must belong to that account's workspace. With the signer access code, <code>signerId</code> must be the code's own signer (otherwise <code>403</code>), only documents whose signing step has been reached are listed (for the code of a document of an envelope, only that envelope's documents), and each assignment leaves out <code>signing_urls</code>.</p>
+     * <p>Authentication: signer access code only.</p>
      * <p>Request: none.</p>
-     * <p>Success (application/json):</p><pre>{&quot;status&quot;: 200, &quot;message&quot;: &quot;&quot;, &quot;data&quot;: [{&quot;resource&quot;: &quot;value&quot;, &quot;id&quot;: &quot;value&quot;, &quot;account_id&quot;: &quot;value&quot;, &quot;template_id&quot;: &quot;value&quot;, &quot;name&quot;: &quot;value&quot;, &quot;status&quot;: &quot;value&quot;, &quot;artifacts&quot;: {}, &quot;is_closed&quot;: true, &quot;signing_url&quot;: &quot;value&quot;, &quot;verification_code&quot;: &quot;value&quot;, &quot;verification_url&quot;: &quot;value&quot;, &quot;decline_reason&quot;: &quot;value&quot;, &quot;declined_by&quot;: {&quot;resource&quot;: &quot;value&quot;, &quot;id&quot;: &quot;value&quot;, &quot;full_name&quot;: &quot;value&quot;, &quot;email&quot;: &quot;signer@example.invalid&quot;, &quot;whatsapp_phone_number&quot;: &quot;value&quot;, &quot;government_id&quot;: &quot;value&quot;, &quot;has_accepted_terms&quot;: true}, &quot;assignment&quot;: {&quot;resource&quot;: &quot;value&quot;, &quot;id&quot;: &quot;value&quot;, &quot;document_id&quot;: &quot;value&quot;, &quot;created_at&quot;: &quot;2026-12-31T12:00:00Z&quot;, &quot;sender_email&quot;: &quot;signer@example.invalid&quot;, &quot;method&quot;: &quot;virtual&quot;, &quot;expires_at&quot;: &quot;2026-12-31T12:00:00Z&quot;, &quot;message&quot;: &quot;value&quot;, &quot;signers&quot;: [{&quot;resource&quot;: &quot;value&quot;, &quot;id&quot;: &quot;value&quot;, &quot;full_name&quot;: &quot;value&quot;, &quot;email&quot;: &quot;signer@example.invalid&quot;, &quot;whatsapp_phone_number&quot;: &quot;value&quot;, &quot;government_id&quot;: &quot;value&quot;, &quot;has_accepted_terms&quot;: true, &quot;verification_method&quot;: &quot;value&quot;, &quot;notification_methods&quot;: [&quot;value&quot;], &quot;step&quot;: 1, &quot;notified&quot;: true, &quot;identity_verification_status&quot;: &quot;Pending&quot;, &quot;completed&quot;: true, &quot;notification_history&quot;: [{&quot;event&quot;: &quot;value&quot;, &quot;status&quot;: &quot;sent&quot;, &quot;error_code&quot;: &quot;MailboxFull&quot;, &quot;error_message&quot;: &quot;value&quot;, &quot;sent_at&quot;: &quot;2026-12-31T12:00:00Z&quot;, &quot;failed_at&quot;: &quot;2026-12-31T12:00:00Z&quot;}]}], &quot;copy_receivers&quot;: [{}], &quot;items&quot;: [{&quot;id&quot;: &quot;value&quot;, &quot;page&quot;: {&quot;id&quot;: &quot;value&quot;, &quot;number&quot;: 1, &quot;height&quot;: 1, &quot;width&quot;: 1, &quot;download_url&quot;: &quot;value&quot;}, &quot;signer&quot;: {}, &quot;field&quot;: {}, &quot;display_settings&quot;: &quot;value&quot;, &quot;value&quot;: &quot;value&quot;, &quot;completed&quot;: true}], &quot;summary&quot;: {&quot;signer_count&quot;: 1, &quot;completed_count&quot;: 1, &quot;signers&quot;: [{}]}, &quot;signing_urls&quot;: [{&quot;signer_id&quot;: &quot;value&quot;, &quot;url&quot;: &quot;value&quot;, &quot;embedded&quot;: true}]}, &quot;pages&quot;: [{&quot;id&quot;: &quot;value&quot;, &quot;number&quot;: 1, &quot;height&quot;: 1, &quot;width&quot;: 1, &quot;download_url&quot;: &quot;value&quot;}], &quot;envelope_id&quot;: &quot;value&quot;, &quot;envelope&quot;: {&quot;id&quot;: &quot;value&quot;, &quot;name&quot;: &quot;value&quot;}, &quot;has_contract&quot;: true, &quot;created_at&quot;: &quot;2026-12-31T12:00:00Z&quot;, &quot;updated_at&quot;: &quot;2026-12-31T12:00:00Z&quot;}]}</pre>
-     * <p>Statuses: 410 With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer&#x27;s status and asks for the certified copy (`GET /v1/sign`).; 200 Matching documents; 403 The access code belongs to another signer; or, with a user&#x27;s token or key, a role, a membership or an OAuth scope refuses it.; 404 The signer is not in the caller&#x27;s workspace.; 400 With a signer access code, the signer&#x27;s step has not started yet (sequential signing); or `envelope_id` is not text, an entry of `errors`.; 401 Missing or invalid credentials.; 500 Unexpected server error.. Non-2xx HTTP/envelope responses raise ApiException; 401/403 use AuthenticationException, 429 uses RateLimitException, and I/O failures use NetworkException.</p>
+     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": [{"resource": "value", "id": "value", "account_id": "value", "template_id": "value", "name": "value", "status": "value", "artifacts": {}, "is_closed": true, "signing_url": "value", "verification_code": "value", "verification_url": "value", "decline_reason": "value", "declined_by": {"resource": "value", "id": "value", "full_name": "value", "email": "signer@example.invalid", "whatsapp_phone_number": "value", "government_id": "value", "has_accepted_terms": true}, "assignment": {"resource": "value", "id": "value", "document_id": "value", "created_at": "2026-12-31T12:00:00Z", "sender_email": "signer@example.invalid", "method": "virtual", "expires_at": "2026-12-31T12:00:00Z", "message": "value", "signers": [{"resource": "value", "id": "value", "full_name": "value", "email": "signer@example.invalid", "whatsapp_phone_number": "value", "government_id": "value", "has_accepted_terms": true, "verification_method": "value", "notification_methods": ["value"], "step": 1, "notified": true, "identity_verification_status": "Pending", "completed": true, "notification_history": [{"event": "value", "status": "sent", "error_code": "MailboxFull", "error_message": "value", "sent_at": "2026-12-31T12:00:00Z", "failed_at": "2026-12-31T12:00:00Z"}]}], "copy_receivers": [{}], "items": [{"id": "value", "page": {"id": "value", "number": 1, "height": 1, "width": 1, "download_url": "value"}, "signer": {}, "field": {}, "display_settings": "value", "value": "value", "completed": true}], "summary": {"signer_count": 1, "completed_count": 1, "signers": [{}]}, "signing_urls": [{"signer_id": "value", "url": "value", "embedded": true}]}, "pages": [{"id": "value", "number": 1, "height": 1, "width": 1, "download_url": "value"}], "envelope_id": "value", "envelope": {"id": "value", "name": "value"}, "has_contract": true, "created_at": "2026-12-31T12:00:00Z", "updated_at": "2026-12-31T12:00:00Z"}]}</pre>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Matching documents.</li>
+     * <li>400: With a signer access code, the signer's step has not started yet (sequential
+     * signing), the signer's code or identity check is not done yet
+     * (<code>EmailVerificationRequired</code>, <code>WhatsappVerificationRequired</code>,
+     * <code>IdentityVerificationRequired</code>), or a digital-certificate signer has not yet
+     * confirmed their data (<code>SignerDataUnconfirmed</code>) or accepted the terms
+     * (<code>TermsNotAccepted</code>); or <code>envelope_id</code> is not text, an entry of
+     * <code>errors</code>.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>403: The access code belongs to another signer; or, with a user's token or key, a role, a
+     * membership or an OAuth scope refuses it.</li>
+     * <li>404: The signer is not in the caller's workspace.</li>
+     * <li>410: With a signer access code: the code is closed, because its signer finished (for a
+     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
+     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      * @param signerId signer ID
      * @param signerAccessCode signer invitation code
      * @param search optional search text
      * @param envelopeId envelope to filter, or null for all
-     * @return the unwrapped response; binary operations return raw bytes
-     * @throws com.assinafy.sdk.exceptions.ValidationException if local arguments are invalid
+     * @return the matching documents
+     * @throws ValidationException if the signer ID, the access code or a supplied envelope ID is blank
      */
     public PaginatedResult<Document> searchDocuments(String signerId, String signerAccessCode, String search, String envelopeId) {
         String path = "/signers/" + pathSegment(signerId, "Signer ID") + "/documents/search";
@@ -1461,16 +1780,38 @@ public class SignerResource extends BaseResource {
     /**
      * Search signer's documents.
      * <p><strong>HTTP:</strong> {@code GET /v1/signers/{signerId}/documents/search}.
-     * Search the documents a signer is party to (compact representation). Accepts either the signer access code or the account&#x27;s own credentials (API key or bearer token) — with account credentials, the signer must belong to that account&#x27;s workspace. With the signer access code, `signerId` must be the code&#x27;s own signer (otherwise `403`), only documents whose signing step has been reached are listed (for the code of a document of an envelope, only that envelope&#x27;s documents), and each assignment leaves out `signing_urls`.</p>
+     * Search the documents a signer is party to (compact representation). Accepts either the signer access code or the account's own credentials (API key or bearer token) — with account credentials, the signer must belong to that account's workspace. With the signer access code, <code>signerId</code> must be the code's own signer (otherwise <code>403</code>), only documents whose signing step has been reached are listed (for the code of a document of an envelope, only that envelope's documents), and each assignment leaves out <code>signing_urls</code>.</p>
      * <p>Authentication: configured API key or bearer token.</p>
      * <p>Request: none.</p>
-     * <p>Success (application/json):</p><pre>{&quot;status&quot;: 200, &quot;message&quot;: &quot;&quot;, &quot;data&quot;: [{&quot;resource&quot;: &quot;value&quot;, &quot;id&quot;: &quot;value&quot;, &quot;account_id&quot;: &quot;value&quot;, &quot;template_id&quot;: &quot;value&quot;, &quot;name&quot;: &quot;value&quot;, &quot;status&quot;: &quot;value&quot;, &quot;artifacts&quot;: {}, &quot;is_closed&quot;: true, &quot;signing_url&quot;: &quot;value&quot;, &quot;verification_code&quot;: &quot;value&quot;, &quot;verification_url&quot;: &quot;value&quot;, &quot;decline_reason&quot;: &quot;value&quot;, &quot;declined_by&quot;: {&quot;resource&quot;: &quot;value&quot;, &quot;id&quot;: &quot;value&quot;, &quot;full_name&quot;: &quot;value&quot;, &quot;email&quot;: &quot;signer@example.invalid&quot;, &quot;whatsapp_phone_number&quot;: &quot;value&quot;, &quot;government_id&quot;: &quot;value&quot;, &quot;has_accepted_terms&quot;: true}, &quot;assignment&quot;: {&quot;resource&quot;: &quot;value&quot;, &quot;id&quot;: &quot;value&quot;, &quot;document_id&quot;: &quot;value&quot;, &quot;created_at&quot;: &quot;2026-12-31T12:00:00Z&quot;, &quot;sender_email&quot;: &quot;signer@example.invalid&quot;, &quot;method&quot;: &quot;virtual&quot;, &quot;expires_at&quot;: &quot;2026-12-31T12:00:00Z&quot;, &quot;message&quot;: &quot;value&quot;, &quot;signers&quot;: [{&quot;resource&quot;: &quot;value&quot;, &quot;id&quot;: &quot;value&quot;, &quot;full_name&quot;: &quot;value&quot;, &quot;email&quot;: &quot;signer@example.invalid&quot;, &quot;whatsapp_phone_number&quot;: &quot;value&quot;, &quot;government_id&quot;: &quot;value&quot;, &quot;has_accepted_terms&quot;: true, &quot;verification_method&quot;: &quot;value&quot;, &quot;notification_methods&quot;: [&quot;value&quot;], &quot;step&quot;: 1, &quot;notified&quot;: true, &quot;identity_verification_status&quot;: &quot;Pending&quot;, &quot;completed&quot;: true, &quot;notification_history&quot;: [{&quot;event&quot;: &quot;value&quot;, &quot;status&quot;: &quot;sent&quot;, &quot;error_code&quot;: &quot;MailboxFull&quot;, &quot;error_message&quot;: &quot;value&quot;, &quot;sent_at&quot;: &quot;2026-12-31T12:00:00Z&quot;, &quot;failed_at&quot;: &quot;2026-12-31T12:00:00Z&quot;}]}], &quot;copy_receivers&quot;: [{}], &quot;items&quot;: [{&quot;id&quot;: &quot;value&quot;, &quot;page&quot;: {&quot;id&quot;: &quot;value&quot;, &quot;number&quot;: 1, &quot;height&quot;: 1, &quot;width&quot;: 1, &quot;download_url&quot;: &quot;value&quot;}, &quot;signer&quot;: {}, &quot;field&quot;: {}, &quot;display_settings&quot;: &quot;value&quot;, &quot;value&quot;: &quot;value&quot;, &quot;completed&quot;: true}], &quot;summary&quot;: {&quot;signer_count&quot;: 1, &quot;completed_count&quot;: 1, &quot;signers&quot;: [{}]}, &quot;signing_urls&quot;: [{&quot;signer_id&quot;: &quot;value&quot;, &quot;url&quot;: &quot;value&quot;, &quot;embedded&quot;: true}]}, &quot;pages&quot;: [{&quot;id&quot;: &quot;value&quot;, &quot;number&quot;: 1, &quot;height&quot;: 1, &quot;width&quot;: 1, &quot;download_url&quot;: &quot;value&quot;}], &quot;envelope_id&quot;: &quot;value&quot;, &quot;envelope&quot;: {&quot;id&quot;: &quot;value&quot;, &quot;name&quot;: &quot;value&quot;}, &quot;has_contract&quot;: true, &quot;created_at&quot;: &quot;2026-12-31T12:00:00Z&quot;, &quot;updated_at&quot;: &quot;2026-12-31T12:00:00Z&quot;}]}</pre>
-     * <p>Statuses: 410 With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer&#x27;s status and asks for the certified copy (`GET /v1/sign`).; 200 Matching documents; 403 The access code belongs to another signer; or, with a user&#x27;s token or key, a role, a membership or an OAuth scope refuses it.; 404 The signer is not in the caller&#x27;s workspace.; 400 With a signer access code, the signer&#x27;s step has not started yet (sequential signing); or `envelope_id` is not text, an entry of `errors`.; 401 Missing or invalid credentials.; 500 Unexpected server error.. Non-2xx HTTP/envelope responses raise ApiException; 401/403 use AuthenticationException, 429 uses RateLimitException, and I/O failures use NetworkException.</p>
+     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": [{"resource": "value", "id": "value", "account_id": "value", "template_id": "value", "name": "value", "status": "value", "artifacts": {}, "is_closed": true, "signing_url": "value", "verification_code": "value", "verification_url": "value", "decline_reason": "value", "declined_by": {"resource": "value", "id": "value", "full_name": "value", "email": "signer@example.invalid", "whatsapp_phone_number": "value", "government_id": "value", "has_accepted_terms": true}, "assignment": {"resource": "value", "id": "value", "document_id": "value", "created_at": "2026-12-31T12:00:00Z", "sender_email": "signer@example.invalid", "method": "virtual", "expires_at": "2026-12-31T12:00:00Z", "message": "value", "signers": [{"resource": "value", "id": "value", "full_name": "value", "email": "signer@example.invalid", "whatsapp_phone_number": "value", "government_id": "value", "has_accepted_terms": true, "verification_method": "value", "notification_methods": ["value"], "step": 1, "notified": true, "identity_verification_status": "Pending", "completed": true, "notification_history": [{"event": "value", "status": "sent", "error_code": "MailboxFull", "error_message": "value", "sent_at": "2026-12-31T12:00:00Z", "failed_at": "2026-12-31T12:00:00Z"}]}], "copy_receivers": [{}], "items": [{"id": "value", "page": {"id": "value", "number": 1, "height": 1, "width": 1, "download_url": "value"}, "signer": {}, "field": {}, "display_settings": "value", "value": "value", "completed": true}], "summary": {"signer_count": 1, "completed_count": 1, "signers": [{}]}, "signing_urls": [{"signer_id": "value", "url": "value", "embedded": true}]}, "pages": [{"id": "value", "number": 1, "height": 1, "width": 1, "download_url": "value"}], "envelope_id": "value", "envelope": {"id": "value", "name": "value"}, "has_contract": true, "created_at": "2026-12-31T12:00:00Z", "updated_at": "2026-12-31T12:00:00Z"}]}</pre>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Matching documents.</li>
+     * <li>400: With a signer access code, the signer's step has not started yet (sequential
+     * signing), the signer's code or identity check is not done yet
+     * (<code>EmailVerificationRequired</code>, <code>WhatsappVerificationRequired</code>,
+     * <code>IdentityVerificationRequired</code>), or a digital-certificate signer has not yet
+     * confirmed their data (<code>SignerDataUnconfirmed</code>) or accepted the terms
+     * (<code>TermsNotAccepted</code>); or <code>envelope_id</code> is not text, an entry of
+     * <code>errors</code>.</li>
+     * <li>401: Missing or invalid credentials.</li>
+     * <li>403: The access code belongs to another signer; or, with a user's token or key, a role, a
+     * membership or an OAuth scope refuses it.</li>
+     * <li>404: The signer is not in the caller's workspace.</li>
+     * <li>410: With a signer access code: the code is closed, because its signer finished (for a
+     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
+     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
+     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      * @param signerId signer ID
      * @param search optional search text
      * @param envelopeId envelope to filter, or null for all
-     * @return the unwrapped response; binary operations return raw bytes
-     * @throws com.assinafy.sdk.exceptions.ValidationException if local arguments are invalid
+     * @return the matching documents
+     * @throws ValidationException if the signer ID or a supplied envelope ID is blank
      */
     public PaginatedResult<Document> searchDocumentsAsWorkspace(String signerId, String search, String envelopeId) {
         String path = "/signers/" + pathSegment(signerId, "Signer ID") + "/documents/search";

@@ -85,10 +85,10 @@ public class AssignmentResource extends BaseResource {
      * is available.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/assignments</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>page</code> (query, optional): Page number.</li>
-     * <li><code>per-page</code> (query, optional): Records per page (max 100).</li>
+     * <li><code>per-page</code> (query, optional): 20 by default, at most 50; a larger value returns 50.</li>
      * </ul>
      * <p>Request body: none.</p>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
@@ -154,11 +154,13 @@ public class AssignmentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 A page of assignments; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses: 200 A page of assignments; 400 Neither <code>accountId</code>
+     * nor an OAuth token names the workspace; 401 Missing or invalid credentials; 403 Authenticated
+     * but not allowed to perform this action; 404 The workspace does not exist; 500 Unexpected
+     * server error. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>;
+     * 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param params paging and filtering parameters, or {@code null}
      * @param accountId explicit account ID, or {@code null} to use the default/session context
@@ -186,16 +188,17 @@ public class AssignmentResource extends BaseResource {
      * Request signatures for a document ({@code POST /documents/{documentId}/assignments}). The
      * request {@code method} defaults to {@code virtual} when unset; at least one signer is
      * required (each {@link SignerReference} needs a signer {@code id}). Verification methods are
-     * {@code Email}, {@code Whatsapp}, {@code DigitalCertificate}, or
-     * {@code IdDocumentFaceMatchBasic}; notification methods, when
-     * supplied, may be empty, but every element must be {@code Email} or {@code Whatsapp}. If one
+     * {@code Email}, {@code Whatsapp}, {@code DigitalCertificate}, {@code IdDocumentFaceMatchBasic}
+     * or {@code Bypass} (needs the {@code VerificationBypass} signing feature); notification methods, when
+     * supplied, may be empty, but every element must be {@code Email} or {@code Whatsapp} ({@code Bypass} is also accepted
+     * for a Bypass signer). If one
      * signer supplies a step, all must do so and the positive steps must be contiguous from 1. A
      * digital-certificate signer must be alone in its step and requires {@code method: virtual};
      * {@code collect} requires nonempty entries. Returns the created {@link Assignment} (signers,
      * items, summary and per-signer signing URLs).
      *
      * <p><strong>HTTP:</strong> <code>POST /v1/documents/{documentId}/assignments</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>documentId</code> (path, required): Document ID.</li>
      * </ul>
@@ -300,14 +303,24 @@ public class AssignmentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The created assignment; 400 One or more fields failed
-     * validation.; 401 Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or
-     * numeric envelope statuses raise <code>ApiException</code>; 401/403 raise
-     * <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O failures
-     * raise <code>NetworkException</code>. Invalid local arguments raise
+     * <p>Documented HTTP statuses: 200 The created assignment; 400 The request was rejected because
+     * of its current state or invalid input; 401 Missing or invalid credentials; 403 The free
+     * workspace exceeds three signers (<code>FreePlanSignerLimit</code>), the plan lacks a
+     * verification or notification method sent (<code>PlanRestricted</code>), or an OAuth app's
+     * token lacks <code>documents:write</code> (<code>InsufficientScope</code>); also a deactivated
+     * membership or a role; 404 The document is not in the workspace; 409 The request sent
+     * <code>max_total_credits</code> and costs more now (<code>CreditCeilingExceeded</code>):
+     * estimate again and decide. Nothing was created or charged; 429 A free workspace's daily
+     * signer e-mail limit is used up (<code>FreePlanEmailLimit</code>), even when the request sends
+     * no notification; the <code>Retry-After</code> header gives the seconds to wait and nothing is
+     * created or charged; 500 Unexpected server error. {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
+     * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
+     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and
+     * I/O failures raise <code>NetworkException</code>. Invalid local arguments raise
      * <code>ValidationException</code> before a request.</p>
      *
-     * <p>On staging, each signer also accepts optional {@code sign_as}, for example
+     * <p>Each signer also accepts optional {@code sign_as}, for example
      * {@code "Witness"}; omission defaults to {@code "Sign"}. The capacity appears on the
      * certificate page. See {@link SignerReference#getSignAs()} and {@link #signerCapacities(String)}.</p>
      *
@@ -322,8 +335,7 @@ public class AssignmentResource extends BaseResource {
     public Assignment create(String documentId, CreateAssignmentRequest request) {
         String docId = pathSegment(documentId, "Document ID");
         Map<String, Object> body = buildAssignmentPayload(request, false);
-        logInfo("Creating assignment", Map.of("documentId", docId,
-                "signers", request.getSigners() != null ? request.getSigners().size() : 0));
+        logInfo("Creating assignment", Map.of("documentId", docId, "signers", request.getSigners().size()));
         String json = serialise(body);
         Assignment assignment = call("Failed to create assignment",
                 () -> http.post("/documents/" + docId + "/assignments", json), Assignment.class);
@@ -345,7 +357,7 @@ public class AssignmentResource extends BaseResource {
      * {@code document_balance}, {@code has_sufficient_resources}, …).
      *
      * <p><strong>HTTP:</strong> <code>POST /v1/documents/{documentId}/assignments/estimate-cost</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>documentId</code> (path, required): Document ID.</li>
      * </ul>
@@ -385,14 +397,19 @@ public class AssignmentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Cost estimate and balances; 400 One or more fields failed
-     * validation.; 401 Missing or invalid credentials.; 500 Unexpected server error. Non-2xx HTTP or
-     * numeric envelope statuses raise <code>ApiException</code>; 401/403 raise
-     * <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O failures
-     * raise <code>NetworkException</code>. Invalid local arguments raise
-     * <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses: 200 Cost estimate and balances; 400 The request was rejected
+     * because of its current state or invalid input; 401 Missing or invalid credentials; 403 The
+     * free workspace exceeds three signers (<code>FreePlanSignerLimit</code>), the plan lacks a
+     * verification or notification method sent (<code>PlanRestricted</code>), or an OAuth app's
+     * token lacks <code>documents:write</code> (<code>InsufficientScope</code>); also a deactivated
+     * membership or a role; 404 The document is not in the workspace; 500 Unexpected server error.
+     * {@link com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the
+     * API sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>;
+     * 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
-     * <p>On staging, each signer also accepts optional {@code sign_as}, for example
+     * <p>Each signer also accepts optional {@code sign_as}, for example
      * {@code "Witness"}; omission defaults to {@code "Sign"}. The capacity appears on the
      * certificate page. See {@link SignerReference#getSignAs()} and {@link #signerCapacities(String)}.</p>
      *
@@ -432,7 +449,7 @@ public class AssignmentResource extends BaseResource {
      *
      * <p><strong>HTTP:</strong> <code>PUT
      * /v1/documents/{documentId}/assignments/{assignmentId}/reset-expiration</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>documentId</code> (path, required): Document ID.</li>
      * <li><code>assignmentId</code> (path, required): The assignment ID.</li>
@@ -504,11 +521,11 @@ public class AssignmentResource extends BaseResource {
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
      * <p>Documented HTTP statuses: 200 The updated assignment; 400 One or more fields failed
-     * validation.; 404 The requested resource does not exist.; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
+     * validation; 401 Missing or invalid credentials; 404 The requested resource does not exist;
+     * 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId owning document ID
      * @param assignmentId assignment ID
@@ -534,7 +551,7 @@ public class AssignmentResource extends BaseResource {
      *
      * <p><strong>HTTP:</strong> <code>PUT
      * /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/resend</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>documentId</code> (path, required): Document ID.</li>
      * <li><code>assignmentId</code> (path, required): The assignment ID.</li>
@@ -554,11 +571,20 @@ public class AssignmentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Resend result; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses: 200 Resend result; 400 The document is not pending signature or
+     * its deadline (<code>expires_at</code>) has passed, the signer is not part of the assignment,
+     * has already signed, or waits for an earlier signing step; the signer was reminded less than 2
+     * minutes ago, or is being reminded now, or the workspace already reminded them 10 times in the
+     * 24 hours since the first of those reminders (one that may have gone out counts; the signer
+     * asking for their link again doesn't; for a document of an envelope, a reminder through the
+     * envelope or any of its documents counts); or the account lacks credits for the reminder; 401
+     * Missing or invalid credentials; 403 Authenticated but not allowed to perform this action; 404
+     * The assignment or signer was not found on this document; 500 Unexpected server error. {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
+     * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
+     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and
+     * I/O failures raise <code>NetworkException</code>. Invalid local arguments raise
+     * <code>ValidationException</code> before a request.</p>
      *
      * @param documentId owning document ID
      * @param assignmentId assignment ID
@@ -580,7 +606,7 @@ public class AssignmentResource extends BaseResource {
      *
      * <p><strong>HTTP:</strong> <code>POST
      * /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/estimate-resend-cost</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>documentId</code> (path, required): Document ID.</li>
      * <li><code>assignmentId</code> (path, required): The assignment ID.</li>
@@ -607,11 +633,11 @@ public class AssignmentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Cost estimate; 401 Missing or invalid credentials.; 500
+     * <p>Documented HTTP statuses: 200 Cost estimate; 401 Missing or invalid credentials; 500
      * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId owning document ID
      * @param assignmentId assignment ID
@@ -670,17 +696,31 @@ public class AssignmentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Assignment declined; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
-     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <p>Documented HTTP statuses: 200 Assignment declined; 400 <code>decline_reason</code> is
+     * missing or longer than 2000 characters, the assignment or the document is no longer pending,
+     * the signer's code or identity check is not done yet (<code>EmailVerificationRequired</code>,
+     * <code>WhatsappVerificationRequired</code>, <code>IdentityVerificationRequired</code>), a
+     * digital-certificate signer has not confirmed their data (<code>SignerDataUnconfirmed</code>)
+     * or accepted the terms (<code>TermsNotAccepted</code>), or the signer's step has not started
+     * yet (sequential signing); 401 Missing or invalid credentials; 404 The assignment is not the
+     * one of the signer's request: the access code's own or, with the code of a document of an
+     * envelope, the one on the document the route names; or the route names a document outside the
+     * code's envelope, or one the signer is not on; 410 With a signer access code: the code is
+     * closed, because its signer finished (for a document of an envelope, every document of it they
+     * are on) more than 30 minutes ago. It still shows the signer's status and asks for the
+     * certified copy (<code>GET /v1/sign</code>); 500 Unexpected server error. {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
+     * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
+     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and
+     * I/O failures raise <code>NetworkException</code>. Invalid local arguments raise
+     * <code>ValidationException</code> before a request.</p>
      *
      * @param documentId owning document ID
      * @param assignmentId assignment ID
      * @param signerAccessCode signer invitation access code
      * @param declineReason nonblank reason for declining
-     * @return the API response payload
+     * @return the response data as a map; the API's success data is an empty array, so the map is
+     *         exactly {@code {"data": []}}
      * @throws ValidationException if an identifier, access code, or reason is blank
      */
     public Map<String, Object> decline(String documentId, String assignmentId, String signerAccessCode, String declineReason) {
@@ -703,7 +743,7 @@ public class AssignmentResource extends BaseResource {
      *
      * <p><strong>HTTP:</strong> <code>GET
      * /v1/documents/{documentId}/assignments/{assignmentId}/whatsapp-notifications</code>.
-     * <strong>Authentication:</strong> Bearer JWT or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>documentId</code> (path, required): Document ID.</li>
      * <li><code>assignmentId</code> (path, required): The assignment ID.</li>
@@ -724,18 +764,18 @@ public class AssignmentResource extends BaseResource {
      *           "text": "Abrir documento"
      *         }
      *       ],
-     *       "phone_number": "+5511999990001",
+     *       "phone_number": "+15555550123",
      *       "signer_id": "a51edaee68a7"
      *     }
      *   ]
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 WhatsApp notifications; 401 Missing or invalid credentials.; 500
-     * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
+     * <p>Documented HTTP statuses: 200 WhatsApp notifications; 401 Missing or invalid credentials;
+     * 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId owning document ID
      * @param assignmentId assignment ID
@@ -845,12 +885,22 @@ public class AssignmentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 The document with the signer&#x27;s assignment; 400 A
-     * digital-certificate signer has not yet confirmed their data or accepted the terms.; 409 The
-     * document is not ready to be viewed yet.; 401 Missing or invalid credentials.; 500 Unexpected
-     * server error. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
-     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
-     * failures raise <code>NetworkException</code>. Invalid local arguments raise
+     * <p>Documented HTTP statuses: 200 The document with the signer's assignment; 400 A
+     * digital-certificate signer has not yet confirmed their data
+     * (<code>SignerDataUnconfirmed</code>) or accepted the terms (<code>TermsNotAccepted</code>),
+     * the signer's code or identity check is not done yet (<code>EmailVerificationRequired</code>,
+     * <code>WhatsappVerificationRequired</code>, <code>IdentityVerificationRequired</code>), the
+     * signer's step has not started yet (sequential signing), or, with the code of a document of an
+     * envelope, <code>document_id</code> is no document id; 401 Missing or invalid credentials; 404
+     * <code>document_id</code> names a document outside the code's envelope, or one the signer is
+     * not on; or the workspace deleted the document while the code is still open; 409
+     * <code>DocumentNotReady</code>: the document is still being prepared, retry with backoff.
+     * <code>DocumentClosed</code>: it closed (declined, cancelled, expired or failed) and won't
+     * open again, don't retry; the message names its status; 500 Unexpected server error. {@link
+     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
+     * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
+     * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and
+     * I/O failures raise <code>NetworkException</code>. Invalid local arguments raise
      * <code>ValidationException</code> before a request.</p>
      *
      * @param signerAccessCode signer invitation access code
@@ -942,13 +992,34 @@ public class AssignmentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Signing result; 400 Signer data must be confirmed before signing
-     * (virtual assignments), or the signer must sign with a digital certificate through the digital
-     * certificate endpoints.; 409 The document is not ready to be signed yet.; 401 Missing or invalid
-     * credentials.; 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
+     * <p>Documented HTTP statuses: 200 Signing result: the assignment as the signer reads it in
+     * their list of documents, with no <code>signing_urls</code>, only their own
+     * <code>items</code>, and the other parties' contact details and ID number null; 400 Signer
+     * data must be confirmed before signing (virtual assignments;
+     * <code>SignerDataUnconfirmed</code>), the signer's code was not verified
+     * (<code>EmailVerificationRequired</code>, <code>WhatsappVerificationRequired</code>,
+     * <code>IdentityVerificationRequired</code>), a digital-certificate signer has not accepted the
+     * terms (<code>TermsNotAccepted</code>), the signer has no stored <code>signature</code> or
+     * <code>initial</code> image (collect assignments), the signer must sign with a digital
+     * certificate through the digital certificate endpoints
+     * (<code>DigitalCertificateRequired</code>), an entry names a page, field or item that is not
+     * one of this signer's, the entries leave out a field the signer must give (named in the
+     * message), or the signer's step has not started yet (sequential signing). Nothing is signed
+     * when an entry is refused; 401 Missing or invalid credentials; 404 The assignment is not the
+     * one of the signer's request: the access code's own or, with the code of a document of an
+     * envelope, the one on the document the route names; or the route names a document outside the
+     * code's envelope, or one the signer is not on; 409 <code>DocumentNotReady</code>: the document
+     * can't be signed now: still being prepared (retry with backoff), held for an identity review,
+     * or being certificated. <code>DocumentClosed</code>: it closed (declined, cancelled, expired
+     * or failed, or certificated) and won't open again, don't retry; the message names its status;
+     * 410 With a signer access code: the code is closed, because its signer finished (for a
+     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
+     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>); 500
+     * Unexpected server error. {@link com.assinafy.sdk.exceptions.ApiException#getCode()} returns
+     * the refusal code when the API sends one. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>. Invalid
-     * local arguments raise <code>ValidationException</code> before a request.</p>
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId owning document ID
      * @param assignmentId assignment ID
@@ -988,9 +1059,12 @@ public class AssignmentResource extends BaseResource {
      * "images":["document_front","document_back","face"],"ruleset_version":"2026-10-12.2",
      * "evidence_sha256":null,"reviewed_by":null,"reviewed_at":null,
      * "review_note":null,"completed_at":null}}</pre>
-     * <p>404 means the assignment, signer or verification was not found. HTTP/envelope errors
-     * raise {@code ApiException} (401/403: {@code AuthenticationException}, 429:
-     * {@code RateLimitException}); I/O failures raise {@code NetworkException}.</p>
+     * <p>Documented HTTP statuses: 200 Identity review; 401 Missing or invalid credentials; 403
+     * Authenticated but not allowed to perform this action; 404 Assignment, signer or verification
+     * not found; 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
+     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      * @param documentId document ID
      * @param assignmentId assignment ID
      * @param signerId signer ID
@@ -1009,10 +1083,17 @@ public class AssignmentResource extends BaseResource {
      * Uses the configured API key or bearer token; no body. The name must be listed in the
      * review's images. Images are fetched from the provider and available only during InReview;
      * every image returns 404 after a decision. The server sends {@code Cache-Control: no-store}.</p>
-     * <p>Success 200 is binary {@code image/jpeg}, {@code image/png} or {@code application/pdf}.
-     * 404 also means absent evidence. HTTP/envelope errors raise {@code ApiException}
-     * (401/403: {@code AuthenticationException}, 429: {@code RateLimitException});
-     * I/O failures raise {@code NetworkException}.</p>
+     * <p>Success 200 is binary {@code image/jpeg}, {@code image/png} or {@code
+     * application/pdf}.</p>
+     * <p>Documented HTTP statuses: 200 The image bytes (<code>image/jpeg</code>,
+     * <code>image/png</code>) or the document PDF (<code>application/pdf</code>). Sent with
+     * <code>Cache-Control: no-store</code>; 401 Missing or invalid credentials; 403 Authenticated
+     * but not allowed to perform this action; 404 Assignment, signer or verification not found, the
+     * review is not open, or there is no such image; 500 Unexpected server error. Non-2xx HTTP or
+     * numeric envelope statuses raise <code>ApiException</code>; 401/403 raise
+     * <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
+     * failures raise <code>NetworkException</code>. Invalid local arguments raise
+     * <code>ValidationException</code> before a request.</p>
      * @param documentId document ID
      * @param assignmentId assignment ID
      * @param signerId signer ID
@@ -1039,12 +1120,17 @@ public class AssignmentResource extends BaseResource {
      * from signers. Approval releases certification after all signatures and reviews. Rejected
      * cancels the document as {@code rejected_by_user} and sends cancellation notices to signers
      * and copy receivers. The signer receives no separate review-decision message.</p>
-     * <p>Success 200 returns the same complete envelope as
-     * {@link #identityVerification(String, String, String)}, with updated status, reviewer,
-     * reviewed_at, review_note and empty images. 400 means an invalid decision or lifecycle state;
-     * 404 means missing assignment, signer or verification. HTTP/envelope errors raise
-     * {@code ApiException} (401/403: {@code AuthenticationException}, 429:
-     * {@code RateLimitException}); I/O failures raise {@code NetworkException}.</p>
+     * <p>Success 200 returns the same complete envelope as {@link #identityVerification(String,
+     * String, String)}, with updated status, reviewer, reviewed_at, review_note and empty
+     * images.</p>
+     * <p>Documented HTTP statuses: 200 Decided; 400 Invalid decision, the verification is not
+     * <code>InReview</code>, or the document is no longer awaiting signatures (for a document of an
+     * envelope, none of the signer's documents of it is); 401 Missing or invalid credentials; 403
+     * Authenticated but not allowed to perform this action; 404 Assignment, signer or verification
+     * not found; 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
+     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      * @param documentId document ID
      * @param assignmentId assignment ID
      * @param signerId signer ID
@@ -1070,13 +1156,43 @@ public class AssignmentResource extends BaseResource {
                 () -> http.post(path, json), SignerIdentityReview.class);
     }
 
-    /** Get signer capacities. Available on staging.
-     * <p><strong>HTTP:</strong> {@code GET /v1/documents/{documentId}/signer-capacities}. The capacity each signer of the document&#x27;s assignment signs in, as the sender gave it with <code>sign_as</code> on <strong>Create assignment</strong>: <code>Sign</code> for a signer given none. In the order <strong>Get document</strong> lists the assignment&#x27;s signers; an empty list for a document not sent yet. Reachable with the <code>documents:read</code> OAuth scope.</p>
-     * <p>Request:</p><pre>none</pre>
-     * <p>Success:</p><pre>{&quot;status&quot;:200,&quot;data&quot;:[{&quot;signer_id&quot;:&quot;signer-id&quot;,&quot;sign_as&quot;:&quot;Witness&quot;}]}</pre>
-     * <p>200: The signers&#x27; capacities; 403: Authenticated but not allowed to perform this action.; 404: The document is not in the workspace.; 401: Missing or invalid credentials.; 500: Unexpected server error. HTTP/envelope errors raise ApiException; I/O errors raise NetworkException.</p>
+    /**
+     * Get signer capacities.
+     *
+     * <p>The capacity each signer of the document's assignment signs in, as the sender gave it with
+     * <code>sign_as</code> on <strong>Create assignment</strong>: <code>Sign</code> for a signer
+     * given none. In the order <strong>Get document</strong> lists the assignment's signers; an
+     * empty list for a document not sent yet. Reachable with the <code>documents:read</code> OAuth
+     * scope.</p>
+     *
+     * <p><strong>HTTP:</strong> <code>GET /v1/documents/{documentId}/signer-capacities</code>.
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
+     * <p>Wire parameters:</p><ul>
+     * <li><code>documentId</code> (path, required): Document ID.</li>
+     * </ul>
+     * <p>Request body: none.</p>
+     * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented
+     * fields; optional fields may be absent or null. The SDK returns the <code>data</code>
+     * value.</p>
+     * <pre>{
+     *   "status": 200,
+     *   "message": "",
+     *   "data": [
+     *     {
+     *       "signer_id": "615605f50e968054a5b7c9b8",
+     *       "sign_as": "Witness"
+     *     }
+     *   ]
+     * }</pre>
+     * <p>Documented HTTP statuses: 200 The signers' capacities; 401 Missing or invalid credentials;
+     * 403 Authenticated but not allowed to perform this action; 404 The document is not in the
+     * workspace; 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
+     * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
+     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
+     *
      * @param documentId document ID
-     * @return unwrapped response data
+     * @return each signer's capacity, in the assignment's signer order
      * @throws ValidationException if local arguments are invalid
      */
     public List<SignerCapacity> signerCapacities(String documentId) {
@@ -1084,13 +1200,57 @@ public class AssignmentResource extends BaseResource {
         return callList("Failed to fetch signer capacities", () -> http.get(path), SignerCapacity.class).getData();
     }
 
-    /** Get notification history with delivery times. Available on staging.
-     * <p><strong>HTTP:</strong> {@code GET /v1/documents/{documentId}/notification-history}. Each signer of the document&#x27;s assignment, in the order <strong>Get document</strong> lists them, with its <code>notification_history</code> as <strong>Get document</strong> gives it, each entry adding <code>delivered_at</code> and <code>opened_at</code>, <code>null</code> until then: an e-mail&#x27;s first delivery and its first open or click; a WhatsApp message&#x27;s delivery and read as WhatsApp last reported them. <code>opened_at</code> is a hint, not proof: a mail app or a link scanner can open a message before anyone reads it, and blocked images or WhatsApp read receipts turned off hide an open. An empty list for a document not sent yet. Reachable with the <code>documents:read</code> OAuth scope.</p>
-     * <p>Request:</p><pre>none</pre>
-     * <p>Success:</p><pre>{&quot;status&quot;:200,&quot;data&quot;:[{&quot;signer_id&quot;:&quot;signer-id&quot;,&quot;notification_history&quot;:[{&quot;event&quot;:&quot;signature_request&quot;,&quot;status&quot;:&quot;sent&quot;,&quot;error_code&quot;:null,&quot;error_message&quot;:null,&quot;sent_at&quot;:&quot;2026-12-01T12:00:00Z&quot;,&quot;failed_at&quot;:null,&quot;delivered_at&quot;:null,&quot;opened_at&quot;:null}]}]}</pre>
-     * <p>200: The signers&#x27; notification history; 403: Authenticated but not allowed to perform this action.; 404: The document is not in the workspace.; 401: Missing or invalid credentials.; 500: Unexpected server error. HTTP/envelope errors raise ApiException; I/O errors raise NetworkException.</p>
+    /**
+     * Get notification history with delivery times.
+     *
+     * <p>Each signer of the document's assignment, in the order <strong>Get document</strong> lists
+     * them, with its <code>notification_history</code> as <strong>Get document</strong> gives it,
+     * each entry adding <code>delivered_at</code> and <code>opened_at</code>, <code>null</code>
+     * until then: an e-mail's first delivery and its first open or click; a WhatsApp message's
+     * delivery and read as WhatsApp last reported them. <code>opened_at</code> is a hint, not
+     * proof: a mail app or a link scanner can open a message before anyone reads it, and blocked
+     * images or WhatsApp read receipts turned off hide an open. An empty list for a document not
+     * sent yet. Reachable with the <code>documents:read</code> OAuth scope.</p>
+     *
+     * <p><strong>HTTP:</strong> <code>GET /v1/documents/{documentId}/notification-history</code>.
+     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
+     * <p>Wire parameters:</p><ul>
+     * <li><code>documentId</code> (path, required): Document ID.</li>
+     * </ul>
+     * <p>Request body: none.</p>
+     * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented
+     * fields; optional fields may be absent or null. The SDK returns the <code>data</code>
+     * value.</p>
+     * <pre>{
+     *   "status": 200,
+     *   "message": "",
+     *   "data": [
+     *     {
+     *       "signer_id": "615605f50e968054a5b7c9b8",
+     *       "notification_history": [
+     *         {
+     *           "event": "signature_request",
+     *           "status": "failed",
+     *           "error_code": "MailboxFull",
+     *           "error_message": "A caixa de entrada do destinatário está cheia. Peça ao signatário para liberar espaço ou use outro e-mail.",
+     *           "sent_at": "2026-07-07T12:00:00Z",
+     *           "failed_at": "2026-07-07T12:05:00Z",
+     *           "delivered_at": "2026-07-07T12:00:05Z",
+     *           "opened_at": "2026-07-07T12:30:00Z"
+     *         }
+     *       ]
+     *     }
+     *   ]
+     * }</pre>
+     * <p>Documented HTTP statuses: 200 The signers' notification history; 401 Missing or invalid
+     * credentials; 403 Authenticated but not allowed to perform this action; 404 The document is
+     * not in the workspace; 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses
+     * raise <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429
+     * raises <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
+     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
+     *
      * @param documentId document ID
-     * @return unwrapped response data
+     * @return each signer's notification history with delivery and open times
      * @throws ValidationException if local arguments are invalid
      */
     public List<SignerNotificationHistory> notificationHistory(String documentId) {
@@ -1111,21 +1271,20 @@ public class AssignmentResource extends BaseResource {
         String method = request.getMethod();
         SigningRules.validateMethod(method);
         List<SignerReference> signers = request.getSigners();
-        if (!estimate && (signers == null || signers.isEmpty())) {
-            throw new ValidationException("At least one signer is required");
-        }
         // The contract marks signers required only for virtual, but the API prices per signer in
         // both modes and rejects a signer-less estimate with
         // 400 "Pelo menos um signatários precisa ser informado."
-        if (estimate && (signers == null || signers.isEmpty())) {
-            throw new ValidationException("At least one signer is required for a cost estimate");
+        if (signers == null || signers.isEmpty()) {
+            throw new ValidationException(estimate
+                    ? "At least one signer is required for a cost estimate"
+                    : "At least one signer is required");
         }
         if (COLLECT.equals(method)
                 && (request.getEntries() == null || request.getEntries().isEmpty())) {
             throw new ValidationException("At least one entry is required for a collect assignment");
         }
 
-        List<Map<String, Object>> normalisedSigners = (signers != null ? signers : List.<SignerReference>of()).stream()
+        List<Map<String, Object>> normalisedSigners = signers.stream()
                 .map(ref -> normaliseSignerRef(ref, estimate))
                 .toList();
         SigningRules.validateDigitalCertificateMethod(method != null ? method : VIRTUAL,
@@ -1149,10 +1308,10 @@ public class AssignmentResource extends BaseResource {
         return body;
     }
 
-    private static Map<String, Object> normaliseSignerRef(SignerReference ref, boolean allowWithoutId) {
+    private static Map<String, Object> normaliseSignerRef(SignerReference ref, boolean estimate) {
         if (ref == null) throw new ValidationException("Signer reference is required");
         Map<String, Object> map = new HashMap<>();
-        if (!allowWithoutId) {
+        if (!estimate) {
             if (ref.getId() == null || ref.getId().isBlank()) {
                 throw new ValidationException("Invalid signer reference: id is required");
             }
@@ -1165,13 +1324,13 @@ public class AssignmentResource extends BaseResource {
             }
             map.put("sign_as", ref.getSignAs());
         }
-        if (!allowWithoutId) {
+        if (!estimate) {
             SigningRules.validateEmbedded(ref.getEmbedded(), ref.getVerificationMethod());
             if (ref.getEmbedded() != null) map.put("embedded", ref.getEmbedded());
         }
         if (ref.getVerificationMethod() != null) map.put("verification_method", ref.getVerificationMethod());
         if (ref.getNotificationMethods() != null) map.put("notification_methods", ref.getNotificationMethods());
-        if (!allowWithoutId && ref.getStep() != null) {
+        if (!estimate && ref.getStep() != null) {
             if (ref.getStep() < 1) throw new ValidationException("Signer step must be positive");
             map.put("step", ref.getStep());
         }
@@ -1181,7 +1340,7 @@ public class AssignmentResource extends BaseResource {
     private static void validateSignerSteps(List<SignerReference> signers) {
         SigningRules.validateSigningOrder(signers.stream()
                 .map(ref -> new SigningRules.Placement(ref.getStep(), ref.getVerificationMethod()))
-                .toList(), "signer");
+                .toList());
     }
 
     private static void validateSigningItems(List<Map<String, Object>> items) {

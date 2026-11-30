@@ -8,7 +8,6 @@ import com.assinafy.sdk.models.Signer;
 import com.assinafy.sdk.request.CreateSignerRequest;
 import com.assinafy.sdk.request.ListParams;
 import com.assinafy.sdk.request.UpdateSignerRequest;
-import com.assinafy.sdk.util.ResponseHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -34,12 +33,14 @@ class SignerResourceTest {
     void throwsWhenUpdatingWithoutSignerId() {
         assertThatThrownBy(() -> resource.update("", UpdateSignerRequest.builder().fullName("Test").build()))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
     void throwsWhenDeletingWithoutSignerId() {
         assertThatThrownBy(() -> resource.delete(""))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
@@ -50,6 +51,7 @@ class SignerResourceTest {
                 .email("test@example.invalid")
                 .build()))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
@@ -59,6 +61,7 @@ class SignerResourceTest {
                 .email("not-an-email")
                 .build()))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
@@ -180,6 +183,9 @@ class SignerResourceTest {
         Signer result = resource.findByEmail("john@example.invalid");
         assertThat(result).isNotNull();
         assertThat(result.getId()).isEqualTo("1");
+        assertThat(mock.lastCaptured().getMethod()).isEqualTo("GET");
+        assertThat(mock.lastCaptured().getPath()).isEqualTo("/accounts/test-account/signers");
+        assertThat(mock.lastCaptured().getQueryParams()).containsEntry("search", "john@example.invalid");
     }
 
     @Test
@@ -203,12 +209,12 @@ class SignerResourceTest {
         resource.create(CreateSignerRequest.builder()
                 .fullName("John")
                 .email("john@example.invalid")
-                .phone("+5548999990000")
+                .phone("+15555550123")
                 .build());
 
         String body = mock.capturedAt(0).getJsonBody();
         assertThat(body).contains("whatsapp_phone_number");
-        assertThat(body).contains("+5548999990000");
+        assertThat(body).contains("+15555550123");
         assertThat(body).doesNotContain("\"phone\"");
     }
 
@@ -358,8 +364,6 @@ class SignerResourceTest {
         resource.update("123", request);
 
         assertThat(request.getCpf()).isEqualTo("390.533.447-05");
-        assertThat(ResponseHandler.convert(Map.of("cpf", "123"), UpdateSignerRequest.class)
-                .getGovernmentId()).isEqualTo("123");
         assertThat(mock.lastCaptured().getJsonBody())
                 .contains("\"government_id\":\"390.533.447-05\"")
                 .doesNotContain("\"cpf\"");
@@ -372,7 +376,7 @@ class SignerResourceTest {
 
         Signer signer = resource.create(CreateSignerRequest.builder()
                 .fullName("WhatsApp Only")
-                .whatsappPhoneNumber("+5548999990000")
+                .whatsappPhoneNumber("+15555550123")
                 .build());
 
         assertThat(signer.getId()).isEqualTo("123");
@@ -402,6 +406,7 @@ class SignerResourceTest {
                 .email("john@example.invalid")
                 .build()))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
@@ -458,6 +463,7 @@ class SignerResourceTest {
     void declineMultipleRequiresReason() {
         assertThatThrownBy(() -> resource.declineMultiple("code", java.util.List.of("d1"), ""))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
@@ -471,5 +477,61 @@ class SignerResourceTest {
                 java.util.Arrays.asList("d1", null), "no"))
                 .isInstanceOf(ValidationException.class);
         assertThat(mock.capturedCount()).isEqualTo(1);
+    }
+
+    @Test
+    void explicitAccountLookupsRouteToRequestedAccount() {
+        mock.enqueue(200, EMPTY_LIST).enqueue(200, EMPTY_LIST).enqueue(200, SIGNER_123);
+
+        assertThat(resource.findByEmail("john@example.invalid", "other")).isNull();
+        Signer created = resource.findOrCreate(CreateSignerRequest.builder()
+                .fullName("John").email("john@example.invalid").build(), "other");
+
+        assertThat(created.getId()).isEqualTo("123");
+        assertThat(mock.getCaptured()).extracting(r -> r.getMethod() + " " + r.getPath())
+                .containsExactly("GET /accounts/other/signers", "GET /accounts/other/signers",
+                        "POST /accounts/other/signers");
+        assertThat(mock.capturedAt(0).getQueryParams()).containsEntry("search", "john@example.invalid");
+    }
+
+    @Test
+    void findOrCreateNeverTreatsAnUndeliverableEmailAsADuplicate() {
+        mock.enqueue(200, EMPTY_LIST)
+                .enqueue(400, "{\"status\":400,\"code\":\"InvalidEmail\","
+                        + "\"message\":\"Um signat\u00e1rio com este e-mail j\u00e1 existe.\"}");
+
+        assertThatThrownBy(() -> resource.findOrCreate(CreateSignerRequest.builder()
+                .fullName("John").email("john@example.invalid").build()))
+                .isInstanceOfSatisfying(com.assinafy.sdk.exceptions.ApiException.class,
+                        e -> assertThat(e.getCode()).isEqualTo("InvalidEmail"));
+        assertThat(mock.capturedCount()).isEqualTo(2);
+    }
+
+    @Test
+    void confirmSignerDataValidatesEmailBeforeSending() {
+        assertThatThrownBy(() -> resource.confirmSignerData("doc", "code", Map.of("email", "not-an-email")))
+                .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
+    }
+
+    @Test
+    void confirmSignerDataPassesNationalWhatsappNumbersThrough() {
+        mock.enqueue(200, EMPTY_LIST);
+
+        resource.confirmSignerData("doc", "code", Map.of("whatsapp_phone_number", "5555550123"));
+
+        assertThat(mock.lastCaptured().getJsonBody()).contains("\"whatsapp_phone_number\":\"5555550123\"");
+    }
+
+    @Test
+    void confirmSignerDataSendsValidContacts() {
+        mock.enqueue(200, EMPTY_LIST);
+
+        assertThat(resource.confirmSignerData("doc", "code", Map.of("email", "john@example.invalid",
+                "whatsapp_phone_number", "+15555550123"))).isNull();
+
+        assertThat(mock.lastCaptured().getJsonBody())
+                .contains("\"email\":\"john@example.invalid\"")
+                .contains("\"whatsapp_phone_number\":\"+15555550123\"");
     }
 }

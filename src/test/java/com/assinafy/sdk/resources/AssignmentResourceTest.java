@@ -282,6 +282,7 @@ class AssignmentResourceTest {
         AssignmentResource resource = new AssignmentResource(mock, "acc");
         assertThatThrownBy(() -> resource.decline("doc", "asg", "", "no"))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
@@ -321,6 +322,7 @@ class AssignmentResourceTest {
                 .isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> resource.resendNotification("d", "a", ""))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
@@ -360,6 +362,7 @@ class AssignmentResourceTest {
         AssignmentResource resource = new AssignmentResource(mock, "acc");
         assertThatThrownBy(() -> resource.decline("doc", "asg", "code", ""))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
@@ -490,6 +493,44 @@ class AssignmentResourceTest {
     }
 
     @Test
+    void bypassVerificationIsSentWithoutNotification() {
+        MockApiHttpClient mock = new MockApiHttpClient();
+        mock.enqueue(200, "{\"status\":200,\"data\":{\"id\":\"a1\"}}");
+        AssignmentResource resource = new AssignmentResource(mock, "acc");
+
+        resource.create("doc-1", CreateAssignmentRequest.builder().method("virtual")
+                .signers(List.of(SignerReference.builder().id("s1").verificationMethod("Bypass")
+                        .notificationMethods(List.of()).build()))
+                .build());
+
+        assertThat(mock.lastCaptured().getPath()).isEqualTo("/documents/doc-1/assignments");
+        assertThat(mock.lastCaptured().getJsonBody())
+                .contains("\"verification_method\":\"Bypass\"", "\"notification_methods\":[]");
+    }
+
+    @Test
+    void bypassChannelIsAcceptedOnlyForBypassSigners() {
+        MockApiHttpClient mock = new MockApiHttpClient();
+        AssignmentResource resource = new AssignmentResource(mock, "acc");
+        for (String channel : List.of("Bypass", "Email", "Whatsapp")) {
+            mock.enqueue(200, "{\"status\":200,\"data\":{\"total_credits\":0}}");
+            resource.estimateCost("doc-1", CreateAssignmentRequest.builder().method("virtual")
+                    .signers(List.of(SignerReference.builder().verificationMethod("Bypass")
+                            .notificationMethods(List.of(channel)).build()))
+                    .build());
+            assertThat(mock.lastCaptured().getJsonBody()).contains("\"notification_methods\":[\"" + channel + "\"]");
+        }
+        for (String verification : List.of("Email", "Whatsapp", "DigitalCertificate", "IdDocumentFaceMatchBasic")) {
+            assertThatThrownBy(() -> resource.estimateCost("doc-1", CreateAssignmentRequest.builder().method("virtual")
+                    .signers(List.of(SignerReference.builder().verificationMethod(verification)
+                            .notificationMethods(List.of("Bypass")).build()))
+                    .build()))
+                    .isInstanceOf(ValidationException.class);
+        }
+        assertThat(mock.capturedCount()).isEqualTo(3);
+    }
+
+    @Test
     void collectEstimateSendsSignersAlongsideEntries() {
         MockApiHttpClient mock = new MockApiHttpClient();
         mock.enqueue(200, "{\"status\":200,\"data\":{\"total_credits\":2}}");
@@ -511,7 +552,8 @@ class AssignmentResourceTest {
 
     @Test
     void everyEstimateRequiresAtLeastOneSigner() {
-        AssignmentResource resource = new AssignmentResource(new MockApiHttpClient(), "acc");
+        MockApiHttpClient mock = new MockApiHttpClient();
+        AssignmentResource resource = new AssignmentResource(mock, "acc");
 
         // The API refuses a signer-less estimate in either mode.
         assertThatThrownBy(() -> resource.estimateCost("doc-1", CreateAssignmentRequest.builder()
@@ -522,5 +564,6 @@ class AssignmentResourceTest {
                 CreateAssignmentRequest.builder().method("virtual").build()))
                 .isInstanceOf(ValidationException.class)
                 .hasMessageContaining("At least one signer");
+        assertThat(mock.capturedCount()).isZero();
     }
 }

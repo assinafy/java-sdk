@@ -70,6 +70,7 @@ class DocumentResourceTest {
     void uploadRejectsEmptyData() {
         assertThatThrownBy(() -> resource.upload(new byte[0], "contract.pdf"))
                 .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
@@ -112,6 +113,37 @@ class DocumentResourceTest {
         assertThat(mock.capturedAt(2).getPath()).isEqualTo("/documents/doc-1");
         assertThat(mock.capturedAt(3).getMethod()).isEqualTo("GET");
         assertThat(mock.capturedAt(3).getPath()).isEqualTo("/documents/statuses");
+    }
+
+    @Test
+    void cancelPutsWithoutBodyAndReturnsTheKeptDocument() {
+        mock.enqueue(200, "{\"status\":200,\"data\":{\"id\":\"doc/1\",\"status\":\"rejected_by_user\","
+                + "\"is_closed\":true}}");
+
+        Document document = resource.cancel("doc/1");
+
+        assertThat(mock.lastCaptured().getMethod()).isEqualTo("PUT");
+        assertThat(mock.lastCaptured().getPath()).isEqualTo("/documents/doc%2F1/cancel");
+        assertThat(mock.lastCaptured().getJsonBody()).isNull();
+        assertThat(document.getStatus()).isEqualTo("rejected_by_user");
+    }
+
+    @Test
+    void cancelExposesTheRefusalCode() {
+        mock.enqueue(409, "{\"status\":409,\"message\":\"Envelope open\",\"code\":\"EnvelopeOpen\"}");
+
+        assertThatThrownBy(() -> resource.cancel("doc-1"))
+                .isInstanceOfSatisfying(com.assinafy.sdk.exceptions.ApiException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(409);
+                    assertThat(e.getCode()).isEqualTo("EnvelopeOpen");
+                    assertThat(e.getFieldErrors()).isEmpty();
+                });
+    }
+
+    @Test
+    void cancelRejectsBlankIdBeforeSending() {
+        assertThatThrownBy(() -> resource.cancel(" ")).isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
     }
 
     @Test
@@ -288,5 +320,30 @@ class DocumentResourceTest {
                 throw new IllegalStateException("logger failed");
             }
         };
+    }
+
+    @Test
+    void explicitAccountWinsOverDefaultAndUploadMetadataReachesTheMultipartBody() {
+        String tags = "{\"status\":200,\"data\":[{\"id\":\"tag-1\",\"name\":\"Contracts\"}]}";
+        mock.enqueue(200, "{\"status\":200,\"data\":{\"id\":\"doc-1\"}}")
+                .enqueue(200, "{\"status\":200,\"data\":[]}")
+                .enqueue(200, tags).enqueue(200, tags).enqueue(200, tags)
+                .enqueue(200, "{\"status\":200,\"data\":{\"detached\":true}}");
+
+        resource.upload("%PDF-1.4 data".getBytes(), "contract.pdf", Map.of("source", "crm"), "x/y");
+        assertThat(mock.lastCaptured().getMultipartData().getMetadata()).isEqualTo("{\"source\":\"crm\"}");
+        assertThat(mock.lastCaptured().getMultipartData().getFileName()).isEqualTo("contract.pdf");
+        resource.search(ListParams.builder().search("contract").build(), "x/y");
+        resource.listTags("doc-1", "x/y");
+        resource.replaceTags("doc-1", List.of("Contracts"), "x/y");
+        resource.appendTags("doc-1", List.of("Contracts"), "x/y");
+        resource.detachTag("doc-1", "tag-1", "x/y");
+
+        assertThat(mock.getCaptured()).extracting(MockApiHttpClient.CapturedRequest::getMethod)
+                .containsExactly("POST_MULTIPART", "GET", "GET", "PUT", "POST", "DELETE");
+        assertThat(mock.getCaptured()).extracting(MockApiHttpClient.CapturedRequest::getPath).containsExactly(
+                "/accounts/x%2Fy/documents", "/accounts/x%2Fy/documents/search",
+                "/accounts/x%2Fy/documents/doc-1/tags", "/accounts/x%2Fy/documents/doc-1/tags",
+                "/accounts/x%2Fy/documents/doc-1/tags", "/accounts/x%2Fy/documents/doc-1/tags/tag-1");
     }
 }
