@@ -1,6 +1,6 @@
 # Assinafy Java SDK API reference
 
-This is the Java mapping of the official production OpenAPI document published at <https://api.assinafy.com.br/v1/docs/openapi.json>. It covers **143** of the **158** published operations — the numbered list below and [Scheduling, watchers and delivery tracking](#scheduling-watchers-and-delivery-tracking) — plus the routes listed under [Deployed extensions](#deployed-extensions). The 15 user-session operations (login, passwords, two-factor and API keys) are [not exposed](#not-exposed).
+This is the Java mapping of the official production OpenAPI document published at <https://api.assinafy.com.br/v1/docs/openapi.json>. It covers **143** of the **147** published operations — the numbered list below and [Scheduling, watchers and delivery tracking](#scheduling-watchers-and-delivery-tracking) — plus the routes listed under [Deployed extensions](#deployed-extensions). The four user-session operations (login and password management) are [not exposed](#not-exposed).
 
 ## Conventions
 
@@ -4477,25 +4477,14 @@ Body of `POST /v1/oauth/revoke`. Sent form-encoded per RFC 7009, or as JSON.
 
 ## Not exposed
 
-The SDK authenticates integrations with a workspace API key (`AssinafyClientOptions.apiKey(...)`) or an OAuth 2.1 access token obtained through `oauth()`. The user-session operations below belong to Assinafy's own applications and are deliberately not exposed: sign in, manage passwords, two-factor methods and API keys in the Assinafy web app.
+The SDK authenticates integrations with a workspace API key (`AssinafyClientOptions.apiKey(...)`) or an OAuth 2.1 access token obtained through `oauth()`. The user-session operations below belong to Assinafy's own applications and are deliberately not exposed. Sign in, manage passwords, two-factor methods and API keys in the Assinafy web app.
 
 | Operation | HTTP |
 |---|---|
-| Link social login | `POST /v1/auth/link-social-login` |
 | Change password | `PUT /v1/authentication/change-password` |
-| Complete a two-factor login | `POST /v1/authentication/mfa/verify` |
 | Request password reset | `PUT /v1/authentication/request-password-reset` |
 | Reset password | `PUT /v1/authentication/reset-password` |
-| Social login | `POST /v1/authentication/social-login` |
 | Login | `POST /v1/login` |
-| Delete API key | `DELETE /v1/users/api-keys` |
-| Create API key | `POST /v1/users/api-keys` |
-| Get API key | `GET /v1/users/api-keys` |
-| List two-factor methods | `GET /v1/users/self/mfa` |
-| Regenerate recovery codes | `POST /v1/users/self/mfa/recovery-codes` |
-| Start authenticator enrollment | `POST /v1/users/self/mfa/totp` |
-| Confirm authenticator enrollment | `PUT /v1/users/self/mfa/totp/confirm` |
-| Remove a two-factor method | `DELETE /v1/users/self/mfa/{customId}` |
 
 ## Deployed extensions
 

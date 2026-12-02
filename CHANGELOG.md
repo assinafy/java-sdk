@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-02
+
+### Changed
+
+- The API reference lists the four current app-managed authentication operations. The SDK exposes
+  all 143 integration operations and does not expose login, password or API-key creation.
+
 ## [2.6.0] - 2026-11-30
 
 ### Added

@@ -17,11 +17,11 @@ The [complete contract](docs/API_REFERENCE.md) documents every route, payload, r
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.6.0</version>
+  <version>2.7.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.6.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.7.0")`.
 
 ## Complete signing flow
 

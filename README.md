@@ -16,11 +16,11 @@ do signatário. Login, senhas, 2FA e chaves de API ficam no app Assinafy; o SDK 
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.6.0</version>
+  <version>2.7.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.6.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.7.0")`.
 
 ## Fluxo completo de assinatura
 
