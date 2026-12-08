@@ -28,13 +28,13 @@ class ScheduledSendResourceTest {
     private CreateAssignmentRequest assignment() {
         return CreateAssignmentRequest.builder().signers(List.of(SignerReference.builder().id("signer")
                 .verificationMethod("Email").notificationMethods(List.of()).signAs("Witness").build()))
-                .maxTotalCredits(new BigDecimal("1.25")).build();
+                .maxTotalCredits(new BigDecimal("1.25")).reminder("daily").build();
     }
 
     private CreateEnvelopeRequest envelope() {
         return CreateEnvelopeRequest.builder().name("Agreement").signers(List.of(SignerReference.ofId("signer")))
                 .documents(List.of(EnvelopeDocumentRequest.builder().id("doc").signerIds(List.of("signer")).build()))
-                .maxTotalCredits(new BigDecimal("1.25")).build();
+                .maxTotalCredits(new BigDecimal("1.25")).reminder("weekly").build();
     }
 
     @Test
@@ -53,6 +53,7 @@ class ScheduledSendResourceTest {
         assertThat(body.get("send_at").asText()).isEqualTo(sendAt.toString());
         assertThat(body.get("expires_at").asText()).isEqualTo(request.getExpiresAt());
         assertThat(body.get("max_total_credits").decimalValue()).isEqualByComparingTo("1.25");
+        assertThat(body.get("reminder").asText()).isEqualTo("daily");
         assertThat(body.get("signers").get(0).get("sign_as").asText()).isEqualTo("Witness");
         assertThat(body.get("signers").get(0).get("notification_methods").isEmpty()).isTrue();
         assertThat(request.getMethod()).isNull();
@@ -69,6 +70,7 @@ class ScheduledSendResourceTest {
         var body = new ObjectMapper().readTree(http.lastCaptured().getJsonBody());
         assertThat(body.get("documents").get(0).get("signer_ids").get(0).asText()).isEqualTo("signer");
         assertThat(body.get("max_total_credits").decimalValue()).isEqualByComparingTo("1.25");
+        assertThat(body.get("reminder").asText()).isEqualTo("weekly");
         assertThat(body.get("send_at").asText()).isEqualTo(sendAt.toString());
     }
 

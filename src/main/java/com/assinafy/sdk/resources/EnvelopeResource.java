@@ -264,6 +264,7 @@ public class EnvelopeResource extends BaseResource {
      *   "name": "Contrato de prestação de serviços",
      *   "message": "Segue o contrato e seus anexos.",
      *   "max_total_credits": 1.5,
+     *   "reminder": "weekly",
      *   "signers": [
      *     {
      *       "id": "fa8c140cb49b79f940aab95fddd",
@@ -383,8 +384,8 @@ public class EnvelopeResource extends BaseResource {
      * <code>copy_receiver_ids</code> the assignment refuses, and a document another request
      * assigned or put back into processing meanwhile answer <code>400</code> with
      * <code>message</code> only, as on an assignment; 401 Missing or invalid credentials; 403 The
-     * workspace's plan lacks the Envelopes feature, or a signer's method or embedded signing the
-     * plan lacks (<code>PlanRestricted</code>); a free workspace exceeds three signers
+     * workspace's plan lacks the Envelopes feature, automatic reminders, a signer's method or
+     * embedded signing (<code>PlanRestricted</code>); a free workspace exceeds three signers
      * (<code>FreePlanSignerLimit</code>); or an OAuth app's token lacks
      * <code>documents:write</code> (<code>InsufficientScope</code>). Also a member deactivated in
      * the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace;
@@ -447,6 +448,7 @@ public class EnvelopeResource extends BaseResource {
      *   "name": "Contrato de prestação de serviços",
      *   "message": "Segue o contrato e seus anexos.",
      *   "max_total_credits": 1.5,
+     *   "reminder": "weekly",
      *   "signers": [
      *     {
      *       "id": "fa8c140cb49b79f940aab95fddd",
@@ -1359,11 +1361,13 @@ public class EnvelopeResource extends BaseResource {
         if (totalFields > 2000 || totalCopyReceivers > 100) {
             throw new ValidationException("Envelope exceeds 2000 fields or 100 copy receivers");
         }
+        SigningRules.validateReminder(request.getReminder());
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("name", request.getName());
         body.put("signers", request.getSigners());
         body.put("documents", documents);
         if (request.getMessage() != null) body.put("message", request.getMessage());
+        if (request.getReminder() != null) body.put("reminder", request.getReminder());
         if (!estimate) {
             SigningRules.validateCreditCeiling(request.getMaxTotalCredits());
             if (request.getMaxTotalCredits() != null) body.put("max_total_credits", request.getMaxTotalCredits());

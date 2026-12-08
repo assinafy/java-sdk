@@ -1,6 +1,6 @@
 # Assinafy Java SDK API reference
 
-This is the Java mapping of the official production OpenAPI document published at <https://api.assinafy.com.br/v1/docs/openapi.json>. It covers **143** of the **147** published operations — the numbered list below and [Scheduling, watchers and delivery tracking](#scheduling-watchers-and-delivery-tracking) — plus the routes listed under [Deployed extensions](#deployed-extensions). The four user-session operations (login and password management) are [not exposed](#not-exposed).
+This is the Java mapping of the official production OpenAPI document published at <https://api.assinafy.com.br/v1/docs/openapi.json>. It covers **144** of the **148** published operations — the numbered list below and [Scheduling, watchers and delivery tracking](#scheduling-watchers-and-delivery-tracking) — plus the routes listed under [Deployed extensions](#deployed-extensions). The four user-session operations (login and password management) are [not exposed](#not-exposed).
 
 ## Conventions
 
@@ -333,7 +333,7 @@ Documented statuses: `200` A page of assignments; `400` Neither `accountId` nor 
 
 Request body: **required**.
 
-`application/json`: object{`method!`: string enum[virtual, collect]; `signers!`: array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `step`: integer}>; `entries`: array<object{`page_id`: string; `fields`: array<object{`signer_id`: string; `field_id`: string; `display_settings`: [DisplaySettings](#schema-displaysettings)}>}>; `message`: string; `expires_at`: string (date-time); `copy_receivers`: array<string>; `max_total_credits`: number}.
+`application/json`: object{`method!`: string enum[virtual, collect]; `signers!`: array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `step`: integer}>; `entries`: array<object{`page_id`: string; `fields`: array<object{`signer_id`: string; `field_id`: string; `display_settings`: [DisplaySettings](#schema-displaysettings)}>}>; `message`: string; `expires_at`: string (date-time); `copy_receivers`: array<string>; `reminder`: string enum[daily, weekly] or null; `max_total_credits`: number}.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
@@ -345,6 +345,7 @@ Request body: **required**.
 | `message` | string | no | no | Text included in the invitation email. |
 | `expires_at` | string (date-time) | no | no | ISO 8601; default is no expiration. Must be at least one hour in the future. A UTC offset in the value is honored (`2026-12-31T23:59:59-03:00` is `2027-01-01T02:59:59Z`); a value without one is read as UTC, and a date alone (`2026-12-31`) means 23:59 UTC that day. |
 | `copy_receivers` | array<string> | no | no | Signer IDs that only receive a copy. |
+| `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders to each unsigned signer whose notification method is `Email`, counted from the invitation or last reminder: weekdays from 09:00 to 18:00 São Paulo time, up to five per signer. Each is charged as a manual e-mail reminder. Omit or send null for none. Unsupported values answer `400`; the free plan answers `403 PlanRestricted`. Set on creation only. Signing, document closure, expiration, a permanent bounce/spam report, or the signer calling **Stop automatic reminders** ends them; manual reminders and the deadline notice remain available. |
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend: refused with `409` and code `CreditCeilingExceeded`, nothing charged, when its `total_credits` is above this. Send the `total_credits` of the last estimate. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [Assignment](#schema-assignment)}.
@@ -355,7 +356,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Assignment](#schema-assignment) | no | no |  |
 
-Documented statuses: `200` The created assignment; `400` The body cannot make an assignment: a signer, method, step, field or expiration is missing or invalid, the document is not ready or already has one, or the workspace lacks the documents or credits it needs (e.g. `At least one signer is required.`).; `409` The request sent `max_total_credits` and costs more now: the client estimates again and decides. Nothing was created or charged.; `403` The free workspace exceeds three signers (`FreePlanSignerLimit`), the plan lacks a verification or notification method sent (`PlanRestricted`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership or a role.; `404` The document is not in the workspace.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The created assignment; `400` The body cannot make an assignment: a signer, method, step, field, expiration or reminder is missing or invalid, the document is not ready or already has one, or the workspace lacks the documents or credits it needs (e.g. `At least one signer is required.`).; `409` The request sent `max_total_credits` and costs more now: the client estimates again and decides. Nothing was created or charged.; `403` The free workspace exceeds three signers (`FreePlanSignerLimit`), automatic reminders are unavailable, the plan lacks a verification or notification method sent (`PlanRestricted`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership or a role.; `404` The document is not in the workspace.; `401` Missing or invalid credentials.; `500` Unexpected server error..
 
 ### 14. Estimate assignment cost
 
@@ -1296,6 +1297,7 @@ Request body: **required**.
 | `name` | string | yes | no | What the invitation calls what is being signed, in place of a document's name. `<` is refused (`400`). minLength: `1`. maxLength: `255`. |
 | `message` | string or null | no | yes | Optional message sent to every signer; their invitation adds the names of the documents they are on. |
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend, as on an assignment: refused with `409` and code `CreditCeilingExceeded`, nothing created or charged, when the envelope's total credits are above it. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. The estimate ignores it. minimum: `0`. |
+| `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders for the whole envelope. Each unsigned signer receives one reminder covering every envelope document still waiting for them. Omit or send null for none; unsupported values answer `400`, and the free plan answers `403 PlanRestricted`. Stopping reminders stops them for the whole envelope. |
 | `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean}> | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. minItems: `1`. maxItems: `20`. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer verifies no code. With no channel, or `["Bypass"]`, it is sent no invitation and the response returns `notification_methods` as `["Bypass"]`; `Email` or `Whatsapp` deliver an invitation. `Bypass` is not a channel for other verification methods. An `embedded` signer takes `Bypass`, `Email` or `Whatsapp`. |
 | `documents` | array<[EnvelopeDocumentRequest](#schema-envelopedocumentrequest)> | yes | no | The documents, in the order the envelope lists them: up to 20. minItems: `1`. maxItems: `20`. |
@@ -1330,6 +1332,7 @@ Request body: **required**.
 | `name` | string | yes | no | What the invitation calls what is being signed, in place of a document's name. `<` is refused (`400`). minLength: `1`. maxLength: `255`. |
 | `message` | string or null | no | yes | Optional message sent to every signer; their invitation adds the names of the documents they are on. |
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend, as on an assignment: refused with `409` and code `CreditCeilingExceeded`, nothing created or charged, when the envelope's total credits are above it. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. The estimate ignores it. minimum: `0`. |
+| `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders for the whole envelope, as on creation. The estimate validates this field and adds no reminder cost. |
 | `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean}> | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. minItems: `1`. maxItems: `20`. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer is estimated without `notification_methods`. |
 | `documents` | array<[EnvelopeDocumentRequest](#schema-envelopedocumentrequest)> | yes | no | The documents, in the order the envelope lists them: up to 20. minItems: `1`. maxItems: `20`. |
@@ -3959,6 +3962,7 @@ An envelope as sent: on creation, and to estimate what creating it would cost.
 | `name` | string | yes | no | What the invitation calls what is being signed, in place of a document's name. `<` is refused (`400`). minLength: `1`. maxLength: `255`. |
 | `message` | string or null | no | yes | Optional message sent to every signer; their invitation adds the names of the documents they are on. |
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend, as on an assignment: refused with `409` and code `CreditCeilingExceeded`, nothing created or charged, when the envelope's total credits are above it. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. The estimate ignores it. minimum: `0`. |
+| `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders for the whole envelope: each unsigned signer receives one for all of their documents still to sign. Omit or send null for none; unsupported values answer `400`, and the free plan answers `403 PlanRestricted`. The estimate validates the field and prices nothing for it. |
 | `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean}> | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. minItems: `1`. maxItems: `20`. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer verifies no code. With no channel, or `["Bypass"]`, it is sent no invitation and the response returns `notification_methods` as `["Bypass"]`; `Email` or `Whatsapp` deliver an invitation. `Bypass` is not a channel for other verification methods. An `embedded` signer takes `Bypass`, `Email` or `Whatsapp`. |
 | `documents` | array<[EnvelopeDocumentRequest](#schema-envelopedocumentrequest)> | yes | no | The documents, in the order the envelope lists them: up to 20. minItems: `1`. maxItems: `20`. |
@@ -4843,6 +4847,7 @@ Request body: **required**, `application/json`. A [Create assignment](#13-create
 | `method` | string enum[virtual, collect] | no | no | As in **Create assignment**; `virtual` when left out. |
 | `signers` | array&lt;object&gt; | yes | no | As in **Create assignment**; each must be a contact of the workspace. `verification_method` takes `Bypass` under the same `VerificationBypass` feature gate. |
 | `expires_at` | string or integer or null | no | yes | As in **Create assignment**, an absolute time (ISO 8601 or a Unix time), or null for none; at least two hours after `send_at`, since the request must still have an hour left when it is made. |
+| `reminder` | string enum[daily, weekly] or null | no | yes | Preserved for assignment creation at `send_at`; the same validation and plan restriction apply. |
 
 Success `200`, `application/json`:
 
@@ -4873,6 +4878,7 @@ Request body: **required**, `application/json`. A [Create envelope](#47-create-e
 | `name` | string | yes | no | What the invitation calls what is being signed, in place of a document's name. `<` is refused (`400`). |
 | `message` | string/null | no | yes | Optional message sent to every signer; their invitation adds the names of the documents they are on. |
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend, as on an assignment: refused with `409` and code `CreditCeilingExceeded`, nothing created or charged, when the envelope's total credits are above it. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. The estimate ignores it. |
+| `reminder` | string enum[daily, weekly] or null | no | yes | Preserved for envelope creation at `send_at`; the same validation and plan restriction apply. |
 | `signers` | array&lt;object&gt; | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. |
 | `signers[].id` | string | yes | no | An existing signer's ID. |
 | `signers[].verification_method` | string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass] | no | no | As on an assignment. A `DigitalCertificate` signer signs only virtual documents, alone on each, each with their certificate, and is charged on each. An `IdDocumentFaceMatchBasic` signer checks their identity once for the whole envelope, and is charged for it once. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. |
@@ -4967,6 +4973,32 @@ Success `200`, `application/json`:
 | `data` | [ScheduledSend](#schema-scheduledsend) | no | no |  |
 
 Documented statuses: `200` The scheduled send, `sent`, with the assignment or envelope it created; `400` The request refused as **Create assignment** or **Create envelope** refuses it, or the member who scheduled it has left the workspace. The send stays `pending`.; `403` The workspace's plan lacks a feature the request uses (`PlanRestricted`), the free workspace exceeds three signers (`FreePlanSignerLimit`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership, a role, or the workspace's deletion pending. The send stays `pending`.; `404` The workspace does not exist, or the scheduled send is not the workspace's; or the document an assignment sends no longer exists (`Document not found.`), and the send stays `pending`.; `409` Only a `pending` scheduled send can be sent now; or the request's `max_total_credits` is below what it costs now (`CreditCeilingExceeded`, nothing charged), and the send stays `pending`.; `429` The free plan's daily signer email limit has no room for its invitations now (`FreePlanEmailLimit`); `Retry-After` gives the seconds until it has. Nothing is charged and the send stays `pending`.; `401` Missing or invalid credentials.; `500` Unexpected server error.
+
+### Stop automatic reminders (signer)
+
+- **Java:** `void client.signers().stopReminders(String signerAccessCode)`
+- **HTTP:** `PUT /v1/signers/stop-reminders`
+- **Auth:** signer access code only.
+
+Stops the automatic reminders configured on the signer's request. For a document in an envelope,
+it stops them for the whole envelope. Manual reminders and the notice before the deadline still go
+out. The access code does not need to be verified first. Repeating the request changes nothing.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---:|---|
+| `signer-access-code` | query | string | yes | The code in the signer's reminder link. |
+
+Request body: none.
+
+Success `200`, `application/json`:
+
+| JSON field | Type | Required | Nullable | Notes |
+|---|---|---:|---:|---|
+| `status` | integer | no | no | HTTP status code, mirrored in the body. |
+| `message` | string | no | no | Human-readable message; empty on success. |
+| `data` | array&lt;any&gt; | no | no | Empty list. |
+
+Documented statuses: `200` Automatic reminders stopped; `400` The signer's step has not started yet, or the access code is missing; `401` No request has this access code; `410` The access code closed more than 30 minutes after the signer finished; `500` Unexpected server error.
 
 ### ScheduledSend
 

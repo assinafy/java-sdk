@@ -124,12 +124,14 @@ class AssignmentResourceTest {
                 .message("hi")
                 .expiresAt(expiresAt)
                 .copyReceivers(List.of("c"))
+                .reminder("weekly")
                 .build();
         Map<String, Object> body = AssignmentResource.buildAssignmentPayload(req, false);
 
         assertThat(body.get("message")).isEqualTo("hi");
         assertThat(body.get("expires_at")).isEqualTo(expiresAt);
         assertThat(body.get("copy_receivers")).isEqualTo(List.of("c"));
+        assertThat(body.get("reminder")).isEqualTo("weekly");
     }
 
     @Test
@@ -141,6 +143,17 @@ class AssignmentResourceTest {
 
         assertThat(body).doesNotContainKey("message");
         assertThat(body).doesNotContainKey("expires_at");
+        assertThat(body).doesNotContainKey("reminder");
+    }
+
+    @Test
+    void validatesReminderOnlyWhenCreating() {
+        var request = CreateAssignmentRequest.builder().signers(List.of(SignerReference.ofId("a")))
+                .reminder("hourly").build();
+
+        assertThatThrownBy(() -> AssignmentResource.buildAssignmentPayload(request, false))
+                .isInstanceOf(ValidationException.class).hasMessageContaining("daily or weekly");
+        assertThat(AssignmentResource.buildAssignmentPayload(request, true)).doesNotContainKey("reminder");
     }
 
     @Test

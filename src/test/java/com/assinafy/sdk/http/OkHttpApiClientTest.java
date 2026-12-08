@@ -56,6 +56,7 @@ class OkHttpApiClientTest {
             "/public/documents/doc/send-token", "/documents/hash/verify", "/oauth/token", "/oauth/revoke",
             "/signers/self?signer-access-code=code", "/sign?signer-access-code=code",
             "/signers/identity-verification?signer-access-code=code",
+            "/signers/stop-reminders?signer-access-code=code",
             "/embed/sessions/token/exchange", "/signers/downloads/token", "/signers/downloads/token/pades",
             "/signers/downloads/token/resend", "/sign/theme?signer-access-code=code",
             "/sign/logo?signer-access-code=code", "/sign/certified-copy?signer-access-code=code",

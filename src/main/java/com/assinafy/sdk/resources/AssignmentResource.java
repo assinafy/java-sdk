@@ -240,7 +240,9 @@ public class AssignmentResource extends BaseResource {
      *   "expires_at": "2030-10-05T12:00:00Z",
      *   "copy_receivers": [
      *     "copy_receivers_example"
-     *   ]
+     *   ],
+     *   "reminder": "weekly",
+     *   "max_total_credits": 1.5
      * }</pre>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
@@ -306,7 +308,8 @@ public class AssignmentResource extends BaseResource {
      * <p>Documented HTTP statuses: 200 The created assignment; 400 The request was rejected because
      * of its current state or invalid input; 401 Missing or invalid credentials; 403 The free
      * workspace exceeds three signers (<code>FreePlanSignerLimit</code>), the plan lacks a
-     * verification or notification method sent (<code>PlanRestricted</code>), or an OAuth app's
+     * verification or notification method or automatic reminders are unavailable
+     * (<code>PlanRestricted</code>), or an OAuth app's
      * token lacks <code>documents:write</code> (<code>InsufficientScope</code>); also a deactivated
      * membership or a role; 404 The document is not in the workspace; 409 The request sent
      * <code>max_total_credits</code> and costs more now (<code>CreditCeilingExceeded</code>):
@@ -325,7 +328,8 @@ public class AssignmentResource extends BaseResource {
      * certificate page. See {@link SignerReference#getSignAs()} and {@link #signerCapacities(String)}.</p>
      *
      * @param documentId document receiving the assignment
-     * @param request assignment method, signers, entries, and notification settings
+     * @param request assignment method, signers, entries, notification settings and optional
+     *         automatic reminder cadence
      * @return the created assignment
      * @throws ValidationException if the request, method, signer references, delivery methods,
      *         signing order, certificate/method combination, or collect entries are invalid;
@@ -1300,10 +1304,12 @@ public class AssignmentResource extends BaseResource {
         if (!estimate) {
             requireExpiration(request.getExpiresAt());
             SigningRules.validateCreditCeiling(request.getMaxTotalCredits());
+            SigningRules.validateReminder(request.getReminder());
             if (request.getMaxTotalCredits() != null) body.put("max_total_credits", request.getMaxTotalCredits());
             if (request.getMessage() != null) body.put("message", request.getMessage());
             if (request.getExpiresAt() != null) body.put("expires_at", request.getExpiresAt());
             if (request.getCopyReceivers() != null) body.put("copy_receivers", request.getCopyReceivers());
+            if (request.getReminder() != null) body.put("reminder", request.getReminder());
         }
         return body;
     }

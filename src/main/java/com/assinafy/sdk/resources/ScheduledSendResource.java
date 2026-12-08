@@ -77,7 +77,8 @@ public class ScheduledSendResource extends BaseResource {
      *   "message": "Please sign",
      *   "expires_at": "2026-12-08T12:00:00Z",
      *   "copy_receivers": [],
-     *   "max_total_credits": 1
+     *   "max_total_credits": 1,
+     *   "reminder": "weekly"
      * }</pre>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented
      * fields; optional fields may be absent or null. The SDK returns the <code>data</code>
@@ -108,7 +109,8 @@ public class ScheduledSendResource extends BaseResource {
      * or being sent; or the request refused as <strong>Estimate assignment cost</strong> refuses
      * it; 401 Missing or invalid credentials; 403 The free workspace exceeds three signers
      * (<code>FreePlanSignerLimit</code>), the plan lacks a verification or notification method sent
-     * (<code>PlanRestricted</code>), or an OAuth app's token lacks <code>documents:write</code>
+     * or automatic reminders are unavailable (<code>PlanRestricted</code>), or an OAuth app's token
+     * lacks <code>documents:write</code>
      * (<code>InsufficientScope</code>); also a deactivated membership or a role; 404 The document
      * is not in the workspace, or a signer named is not a contact of it; 500 Unexpected server
      * error. {@link com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code
@@ -184,7 +186,8 @@ public class ScheduledSendResource extends BaseResource {
      *       "copy_receiver_ids": []
      *     }
      *   ],
-     *   "max_total_credits": 1
+     *   "max_total_credits": 1,
+     *   "reminder": "weekly"
      * }</pre>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented
      * fields; optional fields may be absent or null. The SDK returns the <code>data</code>
@@ -214,8 +217,8 @@ public class ScheduledSendResource extends BaseResource {
      * <code>expires_at</code> less than two hours after it; a document already assigned or in a
      * scheduled send pending or being sent; or the request refused as <strong>Estimate envelope
      * cost</strong> refuses it, in <code>errors</code>; 401 Missing or invalid credentials; 403 The
-     * workspace's plan lacks the Envelopes feature, or a signer's method or embedded signing the
-     * plan lacks (<code>PlanRestricted</code>); a free workspace exceeds three signers
+     * workspace's plan lacks the Envelopes feature, automatic reminders, a signer's method or
+     * embedded signing (<code>PlanRestricted</code>); a free workspace exceeds three signers
      * (<code>FreePlanSignerLimit</code>); or an OAuth app's token lacks
      * <code>documents:write</code> (<code>InsufficientScope</code>). Also a member deactivated in
      * the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace;

@@ -59,6 +59,12 @@ final class SigningRules {
         }
     }
 
+    static void validateReminder(String value) {
+        if (value != null && !"daily".equals(value) && !"weekly".equals(value)) {
+            throw new ValidationException("Reminder must be daily or weekly");
+        }
+    }
+
     static void validateEmbedded(Boolean embedded, String verificationMethod) {
         if (Boolean.TRUE.equals(embedded) && verificationMethod != null
                 && !Set.of("Email", "Whatsapp", "Bypass").contains(verificationMethod)) {

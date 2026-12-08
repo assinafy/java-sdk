@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-08
+
+### Added
+
+- Assignment, envelope and scheduled-send requests support `daily` or `weekly` automatic e-mail
+  reminders through `.reminder(...)`; envelope estimates validate the setting without pricing it.
+- `signers().stopReminders(accessCode)` lets a signer stop automatic reminders for their request or
+  envelope while leaving manual reminders and the deadline notice enabled.
+
 ## [2.7.0] - 2026-12-02
 
 ### Changed

@@ -449,6 +449,27 @@ class SignerResourceTest {
     }
 
     @Test
+    void stopRemindersIsRepeatableAndValidatesBeforeSending() {
+        mock.enqueue(200, "{\"status\":200,\"message\":\"\",\"data\":[]}")
+                .enqueue(200, "{\"status\":200,\"message\":\"\",\"data\":[]}");
+
+        resource.stopReminders("code with space");
+        resource.stopReminders("code with space");
+
+        assertThat(mock.getCaptured()).allSatisfy(request -> {
+            assertThat(request.getMethod()).isEqualTo("PUT");
+            assertThat(request.getPath())
+                    .isEqualTo("/signers/stop-reminders?signer-access-code=code+with+space");
+            assertThat(request.getJsonBody()).isNull();
+        });
+        for (String code : new String[]{null, "", " "}) {
+            assertThatThrownBy(() -> resource.stopReminders(code))
+                    .isInstanceOf(ValidationException.class);
+        }
+        assertThat(mock.capturedCount()).isEqualTo(2);
+    }
+
+    @Test
     void confirmSignerDataEncodesAccessCode() {
         mock.enqueue(200, "{\"status\":200,\"data\":{}}");
         resource.confirmSignerData("doc", "code with space", Map.of("full_name", "Example Signer"));

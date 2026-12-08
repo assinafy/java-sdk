@@ -30,6 +30,9 @@ public class CreateAssignmentRequest {
     @JsonProperty("entries")
     private List<Object> entries;
 
+    @JsonProperty("reminder")
+    private String reminder;
+
     /**
      * Creates an empty assignment-creation request.
      */
@@ -129,6 +132,20 @@ public class CreateAssignmentRequest {
     public void setEntries(List<Object> entries) { this.entries = entries; }
 
     /**
+     * Returns the automatic e-mail reminder cadence.
+     *
+     * @return {@code daily}, {@code weekly}, or {@code null} when disabled
+     */
+    public String getReminder() { return reminder; }
+
+    /**
+     * Sets the automatic e-mail reminder cadence.
+     *
+     * @param reminder {@code daily}, {@code weekly}, or {@code null} to disable reminders
+     */
+    public void setReminder(String reminder) { this.reminder = reminder; }
+
+    /**
      * Builder for {@link CreateAssignmentRequest}.
      */
     public static final class Builder {
@@ -190,6 +207,14 @@ public class CreateAssignmentRequest {
          * @return this builder
          */
         public Builder entries(List<Object> entries) { req.setEntries(entries); return this; }
+
+        /**
+         * Sets the automatic e-mail reminder cadence.
+         *
+         * @param reminder {@code daily}, {@code weekly}, or {@code null} to disable reminders
+         * @return this builder
+         */
+        public Builder reminder(String reminder) { req.setReminder(reminder); return this; }
 
         /**
          * Builds the configured assignment-creation request.

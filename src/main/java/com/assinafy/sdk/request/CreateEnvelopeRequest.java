@@ -79,6 +79,19 @@ public class CreateEnvelopeRequest {
      */
     public void setMaxTotalCredits(BigDecimal value) { maxTotalCredits = value; }
 
+    @JsonProperty("reminder")
+    private String reminder;
+
+    /** Automatic e-mail reminder cadence for the envelope.
+     * @return {@code daily}, {@code weekly}, or {@code null} when disabled
+     */
+    public String getReminder() { return reminder; }
+
+    /** Sets the automatic e-mail reminder cadence.
+     * @param value {@code daily}, {@code weekly}, or {@code null} to disable reminders
+     */
+    public void setReminder(String value) { reminder = value; }
+
     /** Builder for CreateEnvelopeRequest. */
     public static final class Builder {
         private final CreateEnvelopeRequest request = new CreateEnvelopeRequest();
@@ -109,6 +122,11 @@ public class CreateEnvelopeRequest {
          * @return this builder
          */
         public Builder maxTotalCredits(BigDecimal value) { request.setMaxTotalCredits(value); return this; }
+        /** Sets the automatic e-mail reminder cadence.
+         * @param value {@code daily}, {@code weekly}, or {@code null} to disable reminders
+         * @return this builder
+         */
+        public Builder reminder(String value) { request.setReminder(value); return this; }
         /** {@return the configured request} */
         public CreateEnvelopeRequest build() { return request; }
     }

@@ -37,7 +37,7 @@ class EnvelopeResourceTest {
                 .signers(List.of(SignerReference.builder().id("signer").verificationMethod("Email")
                         .notificationMethods(List.of()).build()))
                 .documents(List.of(EnvelopeDocumentRequest.builder().id("document").signerIds(List.of("signer")).build()))
-                .maxTotalCredits(new BigDecimal("0.45")).build();
+                .maxTotalCredits(new BigDecimal("0.45")).reminder("weekly").build();
     }
 
     @Test
@@ -54,7 +54,7 @@ class EnvelopeResourceTest {
         assertThat(http.capturedAt(0).getMethod()).isEqualTo("POST");
         assertThat(http.capturedAt(0).getIdempotencyKey()).isEqualTo("key-1");
         var expected = new ObjectMapper().readTree("""
-                {"name":"Agreements","max_total_credits":0.45,
+                {"name":"Agreements","max_total_credits":0.45,"reminder":"weekly",
                  "signers":[{"id":"signer","verification_method":"Email","notification_methods":[]}],
                  "documents":[{"id":"document","method":"virtual","signer_ids":["signer"]}]}
                 """);
@@ -64,6 +64,7 @@ class EnvelopeResourceTest {
         assertThat(resource.estimateCost(estimate).getTotalCredits()).isEqualByComparingTo("0.45");
         assertThat(http.lastCaptured().getPath()).isEqualTo("/accounts/account/envelopes/estimate-cost");
         assertThat(http.lastCaptured().getJsonBody()).doesNotContain("max_total_credits");
+        assertThat(http.lastCaptured().getJsonBody()).contains("\"reminder\":\"weekly\"");
     }
 
     @Test
@@ -125,6 +126,7 @@ class EnvelopeResourceTest {
                 r -> r.getDocuments().getFirst().setExpiresAt("2020-01-01"),
                 r -> r.getDocuments().getFirst().setMethod("collect"),
                 r -> r.setMaxTotalCredits(new BigDecimal("-0.01")),
+                r -> r.setReminder("hourly"),
                 r -> r.setSigners(new ArrayList<>(java.util.Arrays.asList((SignerReference) null)))
         );
         for (var mutate : invalid) {

@@ -5,6 +5,7 @@ import com.assinafy.sdk.AssinafyClientOptions;
 import com.assinafy.sdk.exceptions.ApiException;
 import com.assinafy.sdk.models.Document;
 import com.assinafy.sdk.models.Signer;
+import com.assinafy.sdk.request.CreateAssignmentRequest;
 import com.assinafy.sdk.request.CreateEnvelopeRequest;
 import com.assinafy.sdk.request.CreateSignerRequest;
 import com.assinafy.sdk.request.CreateWorkspaceRequest;
@@ -30,6 +31,43 @@ import static org.assertj.core.api.Assertions.*;
 
 /** Opt-in live lifecycle checks; main additionally completes email signing with a participant's OTP. */
 class LiveApiNewEndpointsIT {
+    @Test
+    void stopRemindersLifecycle() throws Exception {
+        Assumptions.assumeTrue("true".equals(System.getenv("ASSINAFY_LIVE_MUTATIONS")),
+                "Set ASSINAFY_LIVE_MUTATIONS=true to create and clean up live test records");
+        String key = System.getenv("ASSINAFY_API_KEY");
+        String account = System.getenv("ASSINAFY_ACCOUNT_ID");
+        Assumptions.assumeTrue(key != null && account != null, "Set live credentials");
+        String base = System.getenv().getOrDefault("ASSINAFY_BASE_URL", AssinafyClientOptions.SANDBOX_BASE_URL);
+        AssinafyClient client = new AssinafyClient(AssinafyClientOptions.builder()
+                .apiKey(key).accountId(account).baseUrl(base).build());
+        String run = "sdk-stop-reminders-" + UUID.randomUUID();
+        try (Cleanup cleanup = new Cleanup()) {
+            var origin = client.embed().addOrigin("https://" + run + ".example.invalid");
+            cleanup.add(() -> client.embed().deleteOrigin(origin.getId()));
+            var signer = client.signers().create(CreateSignerRequest.builder().fullName(run).build());
+            cleanup.add(() -> client.signers().delete(signer.getId()));
+            var document = client.documents().upload(LiveApiSmokeIT.minimalPdf(), run + ".pdf");
+            cleanup.add(() -> {
+                try { client.documents().cancel(document.getId()); }
+                catch (ApiException failure) {
+                    if (failure.getStatusCode() != 400 && failure.getStatusCode() != 404) throw failure;
+                }
+                deleteDocument(client, document.getId());
+            });
+            read(() -> client.documents().waitUntilReady(document.getId(), 60_000, 1500));
+            var assignment = client.assignments().create(document.getId(), CreateAssignmentRequest.builder()
+                    .signers(List.of(SignerReference.builder().id(signer.getId())
+                            .verificationMethod("Bypass").notificationMethods(List.of()).embedded(true).build()))
+                    .build());
+            var session = client.embed().createSession(document.getId(), assignment.getId(), signer.getId());
+            String token = URI.create(session.getUrl()).getPath().replaceAll(".*/", "");
+            String accessCode = client.embed().exchangeSession(token, origin.getOrigin()).getSignerAccessCode();
+            client.signers().stopReminders(accessCode);
+            client.signers().stopReminders(accessCode);
+        }
+    }
+
     @Test
     void newEndpointLifecycles() throws Exception {
         Assumptions.assumeTrue("true".equals(System.getenv("ASSINAFY_LIVE_MUTATIONS")),
@@ -166,6 +204,8 @@ class LiveApiNewEndpointsIT {
             String accessCode = exchange.getSignerAccessCode();
             assertThat(accessCode != null && !accessCode.isBlank()).isTrue();
             expectStatus(410, () -> client.embed().exchangeSession(token, origin));
+            client.signers().stopReminders(accessCode);
+            client.signers().stopReminders(accessCode);
             assertThat(client.signers().getTheme(accessCode).getAccountName()).isNotBlank();
             try { assertThat(client.signers().downloadLogo(accessCode)).isNotEmpty(); }
             catch (ApiException failure) { assertThat(failure.getStatusCode()).isEqualTo(404); }

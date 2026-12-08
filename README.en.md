@@ -2,7 +2,7 @@
 
 *[Leia em português](README.md) · English*
 
-A thread-safe Java client for the 143 integration operations of the [Assinafy API](https://api.assinafy.com.br/v1/docs),
+A thread-safe Java client for the 144 integration operations of the [Assinafy API](https://api.assinafy.com.br/v1/docs),
 including documents, signatures, envelopes, templates, contracts, webhooks, OAuth 2.1, and signer-facing flows.
 Sign-in, passwords, two-factor and API keys stay in the Assinafy app; the SDK uses an API key or OAuth.
 The [complete contract](docs/API_REFERENCE.md) documents every route, payload, response, and status.
@@ -17,11 +17,11 @@ The [complete contract](docs/API_REFERENCE.md) documents every route, payload, r
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.7.0</version>
+  <version>2.8.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.7.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.8.0")`.
 
 ## Complete signing flow
 
@@ -138,8 +138,10 @@ On a free plan, a send without daily e-mail room stays `pending` with `getNextAt
 Use `documents().listWatchers(...)` / `setWatchers(...)` for up to ten email contacts (no OAuth).
 `assignments().notificationHistory(...)` returns delivery/open times; opens are not proof of reading.
 `SignerReference.builder().signAs("Witness")` sets an assignment capacity on the certificate;
-read it with `assignments().signerCapacities(...)`. Envelope reminders have
-`envelopes().estimateResendCost(...)`. Full payloads are in the [reference](docs/API_REFERENCE.md#scheduling-watchers-and-delivery-tracking).
+read it with `assignments().signerCapacities(...)`. Envelope reminders have `envelopes().estimateResendCost(...)`.
+Set `.reminder("daily")` or `.reminder("weekly")` when creating a request or envelope. A signer stops automatic reminders with
+`signers().stopReminders(accessCode)`; manual reminders and the deadline notice continue. Full
+payloads are in the [reference](docs/API_REFERENCE.md#scheduling-watchers-and-delivery-tracking).
 
 ## OAuth 2.1 for marketplace applications
 

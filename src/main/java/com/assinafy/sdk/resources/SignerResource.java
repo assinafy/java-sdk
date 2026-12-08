@@ -714,6 +714,37 @@ public class SignerResource extends BaseResource {
     }
 
     /**
+     * Stop automatic reminders for the signer's request.
+     * <p><strong>HTTP:</strong> {@code PUT /v1/signers/stop-reminders}.</p>
+     * <p>For a document in an envelope, this stops automatic reminders for the whole envelope.
+     * Manual reminders and the notice before the deadline still go out. The signer access code
+     * does not need to be verified first, and repeating the request has no additional effect.</p>
+     * <p>Authentication: signer access code only.</p>
+     * <p>Request body: none.</p>
+     * <p>Success (application/json):</p>
+     * <pre>{"status": 200, "message": "", "data": []}</pre>
+     * <p>Documented HTTP statuses:</p><ul>
+     * <li>200: Automatic reminders stopped.</li>
+     * <li>400: The signer's step has not started yet, or the access code is missing.</li>
+     * <li>401: No signature request has this access code.</li>
+     * <li>410: The access code is closed because the signer finished more than 30 minutes ago.</li>
+     * <li>500: Unexpected server error.</li>
+     * </ul>
+     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403 raise
+     * <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
+     * failures raise <code>NetworkException</code>. Invalid local arguments raise
+     * <code>ValidationException</code> before a request.</p>
+     *
+     * @param signerAccessCode signer invitation access code
+     * @throws ValidationException if the access code is blank
+     */
+    public void stopReminders(String signerAccessCode) {
+        requireId(signerAccessCode, "Signer access code");
+        callVoid("Failed to stop automatic reminders",
+                () -> http.put(withAccessCode("/signers/stop-reminders", signerAccessCode), null));
+    }
+
+    /**
      * Confirm signer data.
      * <p><strong>HTTP:</strong> {@code PUT /v1/documents/{documentId}/signers/confirm-data}.
      * The signer confirms or updates their data before signing. Uses the signer access code. With the code of a document of an envelope, it acts on the signer's request on the document the route names, if that document is in the same envelope, carrying the code's e-mail or WhatsApp verification there. The code's own document, taken out of its envelope, takes the confirmation too while a document of the envelope still awaits signatures: it signs nothing (that document stays cancelled) and opens the reads a certificate or identity-check signer's method gates, so the signer reaches the documents left.</p>

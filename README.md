@@ -2,7 +2,7 @@
 
 *Português · [Read in English](README.en.md)*
 
-Cliente Java thread-safe para as 143 operações de integração da [API Assinafy](https://api.assinafy.com.br/v1/docs),
+Cliente Java thread-safe para as 144 operações de integração da [API Assinafy](https://api.assinafy.com.br/v1/docs),
 incluindo documentos, assinaturas, envelopes, templates, contratos, webhooks, OAuth 2.1 e os fluxos públicos
 do signatário. Login, senhas, 2FA e chaves de API ficam no app Assinafy; o SDK usa chave de API ou OAuth. O [contrato completo](docs/API_REFERENCE.md) documenta cada rota, payload, resposta e status.
 
@@ -16,11 +16,11 @@ do signatário. Login, senhas, 2FA e chaves de API ficam no app Assinafy; o SDK 
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.7.0</version>
+  <version>2.8.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.7.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.8.0")`.
 
 ## Fluxo completo de assinatura
 
@@ -138,7 +138,10 @@ Use `documents().listWatchers(...)` / `setWatchers(...)` para até dez contatos 
 `assignments().notificationHistory(...)` retorna horários de entrega/abertura; abertura não comprova leitura.
 `SignerReference.builder().signAs("Witness")` define a capacidade de assinatura no certificado;
 consulte com `assignments().signerCapacities(...)`. Lembretes de envelope têm
-`envelopes().estimateResendCost(...)`. Payloads completos na [referência](docs/API_REFERENCE.md#scheduling-watchers-and-delivery-tracking).
+`envelopes().estimateResendCost(...)`. Use `.reminder("daily")` ou `.reminder("weekly")` ao criar
+uma solicitação ou envelope. O signatário interrompe lembretes automáticos com
+`signers().stopReminders(accessCode)`; lembretes manuais e o aviso de prazo continuam. Payloads
+completos na [referência](docs/API_REFERENCE.md#scheduling-watchers-and-delivery-tracking).
 
 ## OAuth 2.1 para aplicativos de marketplace
 
