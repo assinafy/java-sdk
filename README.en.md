@@ -2,7 +2,7 @@
 
 *[Leia em português](README.md) · English*
 
-A thread-safe Java client for the 144 integration operations of the [Assinafy API](https://api.assinafy.com.br/v1/docs),
+A thread-safe Java client for the 158 integration operations of the [Assinafy API](https://api.assinafy.com.br/v1/docs),
 including documents, signatures, envelopes, templates, contracts, webhooks, OAuth 2.1, and signer-facing flows.
 Sign-in, passwords, two-factor and API keys stay in the Assinafy app; the SDK uses an API key or OAuth.
 The [complete contract](docs/API_REFERENCE.md) documents every route, payload, response, and status.
@@ -17,11 +17,11 @@ The [complete contract](docs/API_REFERENCE.md) documents every route, payload, r
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.8.0</version>
+  <version>2.9.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.8.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.9.0")`.
 
 ## Complete signing flow
 
@@ -73,9 +73,10 @@ if ("certificated".equals(finalDocument.getStatus())) {
 
 The helper validates before upload, sends the PDF, waits for metadata, reuses or creates signers, and
 creates a `virtual` assignment. After a later failure it attempts to remove only resources whose
-creation was confirmed. Create a `collect` assignment directly for positioned fields. Always:
+creation was confirmed, using `delete(documentId, true)` to protect assigned documents.
+Direct `collect` requests can infer signers from placed fields. Estimates and scheduled sends need a signer list.
 
-1. Persist IDs and estimate cost with `assignments().estimateCostTyped(...)`.
+1. Persist IDs. To estimate before sending, upload separately and call `assignments().estimateCostTyped(...)`.
 2. Treat initial processing (`metadata_ready`) and final certification (`certificated`) as separate stages.
 3. Consume webhooks idempotently and wait for `certificated` before downloading final artifacts.
 4. Store `original`, `certificated`, `certificate-page`, `pades`, or `bundle` before deleting the document.
@@ -100,6 +101,7 @@ and track readiness through webhooks or `documents().waitUntilReady(id, maxWaitM
 | `IdDocumentFaceMatchBasic` | Enabled feature, CPF, and explicit biometric consent | zero, `Email`, or `Whatsapp` |
 | `Bypass` | `VerificationBypass` feature; signs without a verification code | zero, `Email`, `Whatsapp`, or `Bypass` (no invitation) |
 
+Pass workspace signer IDs to `copyReceivers(...)` for certified copies.
 Each signer accepts at most one channel. `step` defines a contiguous order starting at 1; signers in
 the same step sign in parallel. Cost estimation accepts an explicitly empty notification list.
 
@@ -133,7 +135,7 @@ downloads, push preferences, notification policy and workspace balances.
 `createEnvelope(request, sendAt)` accept a `java.time.Instant` one hour to 90 days ahead. Set any
 expiration at least two hours later. List, cancel, or send now through the same resource;
 OAuth requires `documents:write`, including listing. Reconcile uncertain outcomes before retrying.
-On a free plan, a send without daily e-mail room stays `pending` with `getNextAttemptAt()`.
+Creating schedules requires an active paid plan or contract. A previously scheduled send without daily email capacity stays `pending` with `getNextAttemptAt()`.
 
 Use `documents().listWatchers(...)` / `setWatchers(...)` for up to ten email contacts (no OAuth).
 `assignments().notificationHistory(...)` returns delivery/open times; opens are not proof of reading.
@@ -174,12 +176,16 @@ Verify the raw body before deserializing, deduplicate by `webhook-id`, check `ac
 asynchronously. Return 2xx quickly: the API makes up to six attempts about ten minutes apart and holds
 an endpoint after ten consecutive undelivered events.
 
-## Surfaces and errors
+## Teams, contracts and language
 
-The client exposes `documents()`, `signers()`, `assignments()`, `contracts()`, `templates()`,
-`envelopes()`, `embed()`, `fields()`, `tags()`, `webhooks()`, `workspaces()`, `users()`,
-`oauth()`, `scheduledSends()`, and `publicDocuments()`. Account operations use the configured `accountId` and offer an
-explicit-account overload.
+Set `teamId(...)` on uploads through the workflow or on template requests to restrict access from creation.
+Use `teams()` to manage membership and move documents or envelopes. OAuth uses `teams:read` and `teams:write`.
+Use the owner’s API key for member access settings and `workspaces().getIdentity(accountId)`.
+Use `contracts().set(...)` for terms or amendments. Pass the last `updated_at` on changes to detect conflicts.
+`signers().setLanguage(code, "en")` saves the signer's preference. `acceptLanguage("en")` changes API messages.
+See [requests and responses](docs/API_REFERENCE.md#teams-workspace-identity-and-signer-language).
+
+## Errors
 
 Success methods return envelope `data`; OAuth returns flat JSON and downloads return `byte[]`.
 Invalid input raises `ValidationException` before the network. Remote failures use
@@ -188,12 +194,5 @@ Invalid input raises `ValidationException` before the network. Remote failures u
 `FreePlanSignerLimit`, `PlanRestricted`...) and `getFieldErrors()` the per-field errors. See the [operation reference](docs/API_REFERENCE.md) for every documented
 request/response field and status code.
 
-## Development
-
-```bash
-export JAVA_HOME=/usr/local/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home
-./mvnw clean verify
-```
-
-Live tests are opt-in: `./mvnw -Plive-api verify` with `ASSINAFY_*` variables.
+Build with JDK 25 and `./mvnw clean verify`. Live tests require explicit configuration.
 License: [MIT](LICENSE).

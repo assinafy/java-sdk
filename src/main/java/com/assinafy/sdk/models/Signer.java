@@ -11,6 +11,18 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Signer {
 
+    @JsonProperty("language")
+    private String language;
+
+    /** {@return preferred language (pt-BR or en), or null before a choice} */
+    public String getLanguage() { return language; }
+
+    /**
+     * Sets the preference returned by the API.
+     * @param language preferred language or null
+     */
+    public void setLanguage(String language) { this.language = language; }
+
     @JsonProperty("resource")
     private String resource;
 

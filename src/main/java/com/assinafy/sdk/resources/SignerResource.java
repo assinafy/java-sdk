@@ -714,6 +714,28 @@ public class SignerResource extends BaseResource {
     }
 
     /**
+     * PUT /v1/signers/language with only the signer-access-code query credential. The choice
+     * applies before verification and persists for later requests and email in this workspace.
+     * Send {@code {"language":"en-US"}} and receive
+     * {@code {"status":200,"message":"","data":{"language":"en"}}}.
+     * HTTP 400 means invalid input, 401 an unknown code, 410 closed access and 500 a server failure.
+     * @param signerAccessCode signer invitation access code
+     * @param language English or Portuguese language tag, e.g. en, en-US, pt or pt-BR
+     * @return the saved language, en or pt-BR
+     * @throws ValidationException for blank codes, unsupported languages or a missing response value
+     */
+    public String setLanguage(String signerAccessCode, String language) {
+        requireId(signerAccessCode, "Signer access code");
+        if (language == null || !language.matches("(?i)(en|pt)(-[a-z]{2})?")) {
+            throw new ValidationException("Signer language must be English or Portuguese");
+        }
+        String json = serialise(Map.of("language", language));
+        var data = callMap("Failed to set signer language",
+                () -> http.put(withAccessCode("/signers/language", signerAccessCode), json));
+        return requireStringField(data, "language", "Signer language");
+    }
+
+    /**
      * Stop automatic reminders for the signer's request.
      * <p><strong>HTTP:</strong> {@code PUT /v1/signers/stop-reminders}.</p>
      * <p>For a document in an envelope, this stops automatic reminders for the whole envelope.

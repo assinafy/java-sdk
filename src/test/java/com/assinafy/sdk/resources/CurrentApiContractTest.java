@@ -18,6 +18,54 @@ import static org.assertj.core.api.Assertions.*;
 
 class CurrentApiContractTest {
     @Test
+    void workspaceIdentityOnlySendsChangedFields() throws Exception {
+        var http = new MockApiHttpClient()
+                .enqueue(200, "{\"status\":200,\"data\":{\"id\":null,\"address\":{\"line1\":null}}}")
+                .enqueue(200, "{\"status\":200,\"data\":{\"id\":\"i\",\"address\":{\"postal_code\":\"01310000\"}}}");
+        var workspaces = new WorkspaceResource(http);
+        assertThat(workspaces.getIdentity("a/b").address().line1()).isNull();
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/accounts/a%2Fb/customer");
+        assertThat(http.lastCaptured().getMethod()).isEqualTo("GET");
+        Map<String, Object> changes = Map.of("taxpayer_id", "AB.345.678/0001-95",
+                "address", Map.of("postal_code", "01310000"));
+        var result = workspaces.updateIdentity("a/b", changes);
+        assertThat(result.address().postalCode()).isEqualTo("01310000");
+        assertThat(result.toString()).doesNotContain("01310000");
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/accounts/a%2Fb/customer");
+        assertThat(http.lastCaptured().getMethod()).isEqualTo("PUT");
+        var mapper = new ObjectMapper();
+        assertThat(mapper.readTree(http.lastCaptured().getJsonBody())).isEqualTo(mapper.valueToTree(changes));
+    }
+
+    @Test
+    void rejectsUnknownOrInvalidIdentityFieldsWithoutSending() {
+        var http = new MockApiHttpClient();
+        var workspaces = new WorkspaceResource(http);
+        for (var changes : List.<Map<String, ?>>of(Map.of(), Map.of("id", "i"), Map.of("email", "invalid"),
+                Map.of("taxpayer_id", "invalid"), Map.of("address", Map.of("unknown", "value")),
+                Map.of("address", "text"), Map.of("phone_number", 123))) {
+            assertThatThrownBy(() -> workspaces.updateIdentity("a", changes)).isInstanceOf(ValidationException.class);
+        }
+        assertThat(http.capturedCount()).isZero();
+    }
+
+    @Test
+    void signerLanguageUsesOnlyTheQueryCodeAndReturnsTheSavedValue() {
+        var http = new MockApiHttpClient()
+                .enqueue(200, "{\"status\":200,\"data\":{\"language\":\"en\"}}")
+                .enqueue(200, "{\"status\":200,\"data\":{\"id\":\"s\",\"language\":\"pt-BR\"}}");
+        var signers = new SignerResource(http);
+        assertThatThrownBy(() -> signers.setLanguage(" ", "en")).isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> signers.setLanguage("code", "fr")).isInstanceOf(ValidationException.class);
+        assertThat(http.capturedCount()).isZero();
+        assertThat(signers.setLanguage("a+b", "en-US")).isEqualTo("en");
+        assertThat(http.lastCaptured().getMethod()).isEqualTo("PUT");
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/signers/language?signer-access-code=a%2Bb");
+        assertThat(http.lastCaptured().getJsonBody()).isEqualTo("{\"language\":\"en-US\"}");
+        assertThat(signers.getSelf("code").getLanguage()).isEqualTo("pt-BR");
+    }
+
+    @Test
     void signerConfirmationAcceptsTheCurrentEmptyResponse() throws Exception {
         var http = new MockApiHttpClient().enqueue(200, "{\"status\":200,\"data\":[]}");
         var signers = new SignerResource(http);
@@ -139,14 +187,14 @@ class CurrentApiContractTest {
         assertThat(json.get("signers").get(0).get("embedded").booleanValue()).isTrue();
         var template = CreateDocumentFromTemplateRequest.builder()
                 .signers(List.of(TemplateSigner.builder().id("s").roleId("r").embedded(true).build()))
-                .maxTotalCredits(BigDecimal.ZERO).build();
+                .teamId("team").maxTotalCredits(BigDecimal.ZERO).build();
         var docs = new DocumentResource(http, "account");
         docs.createFromTemplate("t/a", template, null, "template-key");
         assertThat(http.lastCaptured().getPath()).isEqualTo("/accounts/account/templates/t%2Fa/documents");
         assertThat(http.lastCaptured().getIdempotencyKey()).isEqualTo("template-key");
-        assertThat(http.lastCaptured().getJsonBody()).contains("\"embedded\":true", "\"max_total_credits\":0");
+        assertThat(http.lastCaptured().getJsonBody()).contains("\"team_id\":\"team\"", "\"embedded\":true", "\"max_total_credits\":0");
         docs.estimateCostFromTemplate("template", template);
-        assertThat(http.lastCaptured().getJsonBody()).doesNotContain("embedded", "max_total_credits", "\"id\"");
+        assertThat(http.lastCaptured().getJsonBody()).doesNotContain("team_id", "embedded", "max_total_credits", "\"id\"");
         template.setMaxTotalCredits(new BigDecimal("-1"));
         assertThatThrownBy(() -> docs.createFromTemplate("template", template)).isInstanceOf(ValidationException.class);
         reference.setVerificationMethod("IdDocumentFaceMatchBasic");
@@ -158,13 +206,15 @@ class CurrentApiContractTest {
     void workspaceUsageAndPartialPoliciesPreserveAllFields() throws Exception {
         var http = new MockApiHttpClient()
                 .enqueue(200, "{\"status\":200,\"data\":{\"signing_features\":{\"Embed\":true,\"DigitalCertificate\":true}}}")
-                .enqueue(200, "{\"status\":200,\"data\":{\"plan\":\"Pro\",\"documents_renewal_date\":\"2026-12-01\",\"balances\":{\"credits\":{\"balance\":1.25,\"limit\":null,\"spent\":2}}}}")
+                .enqueue(200, "{\"status\":200,\"data\":{\"plan\":\"Pro\",\"type\":\"plan\",\"features\":[{\"id\":\"f\",\"code\":\"Teams\",\"name\":\"Teams\"}],\"documents_renewal_date\":\"2026-12-01\",\"balances\":{\"credits\":{\"balance\":1.25,\"limit\":null,\"spent\":2}}}}")
                 .enqueue(200, "{\"status\":200,\"data\":{\"editable\":true,\"owners_receive_all\":true,\"events\":{\"SignerSigned\":false}}}")
                 .enqueue(200, "{\"status\":200,\"data\":{\"editable\":true,\"owners_receive_all\":false,\"events\":{\"SignerSigned\":false}}}");
         var workspaces = new WorkspaceResource(http);
         assertThat(workspaces.get("a/b", true).getSigningFeatures()).containsEntry("Embed", true);
         assertThat(http.lastCaptured().getQueryParams()).containsEntry("expand", "signing_features");
         var usage = workspaces.getUsage("a/b");
+        assertThat(usage.getType()).isEqualTo("plan");
+        assertThat(usage.getFeatures().getFirst().code()).isEqualTo("Teams");
         assertThat(usage.getBalances().get("credits").getBalance()).isEqualByComparingTo("1.25");
         assertThat(usage.getBalances().get("credits").getLimit()).isNull();
         assertThat(workspaces.getNotificationPolicy("a/b").getEditable()).isTrue();

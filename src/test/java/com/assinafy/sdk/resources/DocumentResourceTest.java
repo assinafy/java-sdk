@@ -16,6 +16,17 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.*;
 
 class DocumentResourceTest {
+    @Test
+    void unsupportedTransportNeverDropsTeamVisibility() {
+        var http = new MockApiHttpClient();
+        var documents = new DocumentResource(http, "account");
+        assertThatThrownBy(() -> documents.upload(new byte[]{1}, "test.pdf", null, null, " "))
+                .isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> documents.upload(new byte[]{1}, "test.pdf", null, null, "team"))
+                .hasCauseInstanceOf(UnsupportedOperationException.class);
+        assertThat(http.capturedCount()).isZero();
+    }
+
 
     private MockApiHttpClient mock;
     private DocumentResource resource;

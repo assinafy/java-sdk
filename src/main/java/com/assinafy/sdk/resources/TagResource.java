@@ -322,6 +322,7 @@ public class TagResource extends BaseResource {
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: Tag deleted.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>403: The caller lacks the required role or access to every team.</li>
      * <li>404: The requested resource does not exist.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>

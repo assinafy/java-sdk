@@ -24,7 +24,7 @@ public class CreateAssignmentRequest {
     @JsonProperty("expires_at")
     private String expiresAt;
 
-    @JsonProperty("copy_receivers")
+    @JsonProperty("copy_receiver_ids")
     private List<String> copyReceivers;
 
     @JsonProperty("entries")
@@ -104,16 +104,16 @@ public class CreateAssignmentRequest {
     public void setExpiresAt(String expiresAt) { this.expiresAt = expiresAt; }
 
     /**
-     * Returns the copy recipients.
+     * Returns the copy recipients (workspace signer IDs).
      *
-     * @return the copy recipients
+     * @return the copy recipients (workspace signer IDs)
      */
     public List<String> getCopyReceivers() { return copyReceivers; }
 
     /**
-     * Sets the copy recipients.
+     * Sets the copy recipients (workspace signer IDs).
      *
-     * @param copyReceivers the copy recipients
+     * @param copyReceivers the copy recipients (workspace signer IDs)
      */
     public void setCopyReceivers(List<String> copyReceivers) { this.copyReceivers = copyReceivers; }
 
@@ -169,7 +169,8 @@ public class CreateAssignmentRequest {
         public Builder method(String method) { req.setMethod(method); return this; }
 
         /**
-         * Sets the signers for the object being built.
+         * Sets the signers. Direct collect creation may omit this list to infer all signers
+         * from fields. Estimates and scheduled sends require explicit signers.
          *
          * @param signers the signers
          * @return this builder
@@ -193,15 +194,16 @@ public class CreateAssignmentRequest {
         public Builder expiresAt(String expiresAt) { req.setExpiresAt(expiresAt); return this; }
 
         /**
-         * Sets the copy recipients for the object being built.
+         * Sets the copy recipients (workspace signer IDs) for the object being built.
          *
-         * @param copyReceivers the copy recipients
+         * @param copyReceivers the copy recipients (workspace signer IDs)
          * @return this builder
          */
         public Builder copyReceivers(List<String> copyReceivers) { req.setCopyReceivers(copyReceivers); return this; }
 
         /**
-         * Sets the entries for the object being built.
+         * Sets collect placements. Every page needs page_id and fields. Each field needs
+         * signer_id, field_id and display_settings with left, top, width, height and fontSize.
          *
          * @param entries the entries
          * @return this builder

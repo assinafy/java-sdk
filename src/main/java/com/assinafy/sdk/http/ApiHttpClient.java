@@ -64,6 +64,24 @@ public interface ApiHttpClient {
     HttpRawResponse postMultipart(String path, String fileName, byte[] fileData, String name, String metadata) throws IOException;
 
     /**
+     * Uploads a document with optional team visibility. A transport must never drop a requested team.
+     * @param path relative request path
+     * @param fileName uploaded file name
+     * @param fileData document bytes
+     * @param name display name
+     * @param metadata serialized metadata or null
+     * @param teamId team ID for the multipart team_id field or null
+     * @return raw HTTP response
+     * @throws IOException on transport failure
+     * @throws UnsupportedOperationException if the transport cannot file under a requested team
+     */
+    default HttpRawResponse postMultipart(String path, String fileName, byte[] fileData, String name,
+                                          String metadata, String teamId) throws IOException {
+        if (teamId != null) throw new UnsupportedOperationException("Transport does not support team uploads");
+        return postMultipart(path, fileName, fileData, name, metadata);
+    }
+
+    /**
      * Upload one file as multipart form data.
      *
      * @param path relative request path

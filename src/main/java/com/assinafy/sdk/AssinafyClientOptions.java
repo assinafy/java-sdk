@@ -25,6 +25,17 @@ public class AssinafyClientOptions {
     /** Diagnostic logger. */
     private Logger logger;
 
+    private String acceptLanguage;
+
+    /** {@return preferred API response languages or null for server defaults} */
+    public String getAcceptLanguage() { return acceptLanguage; }
+
+    /**
+     * Sets the Accept-Language header for API messages. Recipient preferences stay unchanged.
+     * @param value language preferences, e.g. en or pt-BR, or null to omit the header
+     */
+    public void setAcceptLanguage(String value) { acceptLanguage = value; }
+
     /** Create options initialized with the production URL and default timeout. */
     public AssinafyClientOptions() {}
 
@@ -149,6 +160,13 @@ public class AssinafyClientOptions {
          * @return this builder
          */
         public Builder logger(Logger logger) { opts.setLogger(logger); return this; }
+
+        /**
+         * Sets the preferred languages for API messages.
+         * @param value Accept-Language header, e.g. en or pt-BR, or null for server defaults
+         * @return this builder
+         */
+        public Builder acceptLanguage(String value) { opts.setAcceptLanguage(value); return this; }
 
         /** {@return the configured options instance} */
         public AssinafyClientOptions build() { return opts; }

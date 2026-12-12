@@ -2,7 +2,7 @@
 
 *Português · [Read in English](README.en.md)*
 
-Cliente Java thread-safe para as 144 operações de integração da [API Assinafy](https://api.assinafy.com.br/v1/docs),
+Cliente Java thread-safe para as 158 operações de integração da [API Assinafy](https://api.assinafy.com.br/v1/docs),
 incluindo documentos, assinaturas, envelopes, templates, contratos, webhooks, OAuth 2.1 e os fluxos públicos
 do signatário. Login, senhas, 2FA e chaves de API ficam no app Assinafy; o SDK usa chave de API ou OAuth. O [contrato completo](docs/API_REFERENCE.md) documenta cada rota, payload, resposta e status.
 
@@ -16,11 +16,11 @@ do signatário. Login, senhas, 2FA e chaves de API ficam no app Assinafy; o SDK 
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.8.0</version>
+  <version>2.9.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.8.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.9.0")`.
 
 ## Fluxo completo de assinatura
 
@@ -72,9 +72,9 @@ if ("certificated".equals(finalDocument.getStatus())) {
 
 O helper valida antes do upload, envia o PDF, espera os metadados, reutiliza ou cria signatários e
 cria uma atribuição `virtual`. Em falha posterior, tenta remover apenas recursos cuja criação foi
-confirmada. Para campos posicionados, crie uma atribuição `collect` diretamente. Sempre:
+confirmada. `delete(documentId, true)` protege documentos já atribuídos. Em `collect` direto, os campos podem definir os signatários. Estimativas e agendamentos exigem a lista explícita.
 
-1. Persista IDs e estime o custo com `assignments().estimateCostTyped(...)`.
+1. Salve os IDs. Para estimar antes do envio, faça o upload separado e use `assignments().estimateCostTyped(...)`.
 2. Trate o processamento inicial (`metadata_ready`) e a certificação final (`certificated`) como fases distintas.
 3. Consuma webhooks de forma idempotente e espere `certificated` antes de baixar artefatos finais.
 4. Guarde `original`, `certificated`, `certificate-page`, `pades` ou `bundle` antes de excluir o documento.
@@ -90,6 +90,8 @@ O helper espera até 30 segundos pelos metadados. Para processos mais longos, us
 e acompanhe por webhook ou `documents().waitUntilReady(id, maxWaitMs, pollIntervalMs)`.
 
 ## Verificação e notificações
+
+Passe IDs de signatários do workspace a `copyReceivers(...)` para enviar cópias certificadas.
 
 | Verificação | Requisito | Notificação |
 |---|---|---|
@@ -127,6 +129,8 @@ As [operações completas](docs/API_REFERENCE.md#api-operations) incluem reenvio
 download ZIP, preferências push, política de notificações e saldo do workspace.
 
 ## Envios agendados e acompanhamento
+
+Novos agendamentos exigem plano pago ativo ou contrato.
 
 `scheduledSends().createAssignment(documentId, request, sendAt)` e
 `createEnvelope(request, sendAt)` recebem um `java.time.Instant` entre uma hora e 90 dias no futuro.
@@ -173,11 +177,16 @@ Verifique o corpo bruto antes de desserializar, deduplique por `webhook-id`, con
 processe assincronamente. Responda 2xx rápido: a API faz até seis tentativas, com cerca de dez minutos
 entre elas, e pausa o endpoint após dez eventos consecutivos sem entrega.
 
-## Superfícies e erros
+## Equipes, contratos e idioma
 
-O cliente expõe `documents()`, `signers()`, `assignments()`, `contracts()`, `templates()`, `fields()`,
-`envelopes()`, `embed()`, `tags()`, `webhooks()`, `workspaces()`, `users()`, `oauth()`, `scheduledSends()` e
-`publicDocuments()`. Operações de conta usam o `accountId` padrão e oferecem overload explícito.
+Use `teamId(...)` no fluxo de upload ou na criação por template para restringir o acesso desde o início.
+`teams()` gerencia membros e move documentos ou envelopes. Os escopos OAuth são `teams:read` e `teams:write`.
+Use a chave de API do proprietário para gerenciar o alcance das credenciais e usar `workspaces().getIdentity(accountId)`.
+Use `contracts().set(...)` para contratos ou aditivos. Envie o último `updated_at` para detectar conflitos.
+`signers().setLanguage(code, "en")` salva o idioma do signatário. `acceptLanguage("en")` muda as mensagens da API.
+Consulte [requisições e respostas](docs/API_REFERENCE.md#teams-workspace-identity-and-signer-language).
+
+## Erros
 
 Sucessos retornam o `data` do envelope; OAuth retorna JSON plano e downloads retornam `byte[]`.
 Entradas inválidas lançam `ValidationException` antes da rede. Respostas remotas usam
@@ -186,12 +195,5 @@ Entradas inválidas lançam `ValidationException` antes da rede. Respostas remot
 `FreePlanSignerLimit`, `PlanRestricted`...) e `getFieldErrors()` os erros por campo. Consulte a [referência por operação](docs/API_REFERENCE.md) para todos os campos
 de requisição/resposta e códigos documentados.
 
-## Desenvolvimento
-
-```bash
-export JAVA_HOME=/usr/local/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home
-./mvnw clean verify
-```
-
-Testes live são opt-in: `./mvnw -Plive-api verify` com as variáveis `ASSINAFY_*`.
+Compile com JDK 25 e `./mvnw clean verify`. Os testes com a API exigem configuração explícita.
 Licença: [MIT](LICENSE).

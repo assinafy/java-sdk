@@ -54,6 +54,7 @@ public class UserResource extends BaseResource {
      *     "email": "example@example.invalid",
      *     "telephone": null,
      *     "government_id": null,
+     *     "language": "en",
      *     "is_email_verified": false,
      *     "has_accepted_terms": true,
      *     "created_at": "2023-03-03T11:51:34Z",

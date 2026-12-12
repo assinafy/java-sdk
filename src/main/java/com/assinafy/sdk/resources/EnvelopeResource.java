@@ -1124,7 +1124,7 @@ public class EnvelopeResource extends BaseResource {
         String path = envelopePath(envelopeId, accountId) + "/documents";
         Map<String, Object> body = documentPayload(request);
         if ("collect".equals(request.getMethod())) {
-            SigningRules.validateEntries(request.getEntries(), new HashSet<>(request.getSignerIds()));
+            SigningRules.validateEntries(request.getEntries(), new HashSet<>(request.getSignerIds()), false);
         }
         SigningRules.validateCreditCeiling(request.getMaxTotalCredits());
         if (request.getMaxTotalCredits() != null) body.put("max_total_credits", request.getMaxTotalCredits());
@@ -1352,7 +1352,7 @@ public class EnvelopeResource extends BaseResource {
                 usedSigners.add(signerId);
             }
             totalFields += "collect".equals(document.getMethod())
-                    ? SigningRules.validateEntries(document.getEntries(), new HashSet<>(document.getSignerIds()))
+                    ? SigningRules.validateEntries(document.getEntries(), new HashSet<>(document.getSignerIds()), false)
                     : document.getSignerIds().size();
             totalCopyReceivers += document.getCopyReceiverIds() == null ? 0 : document.getCopyReceiverIds().size();
             documents.add(payload);

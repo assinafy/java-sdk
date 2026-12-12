@@ -78,7 +78,7 @@ final class SigningRules {
         }
     }
 
-    static int validateEntries(List<Object> entries, Set<String> signerIds) {
+    static int validateEntries(List<Object> entries, Set<String> signerIds, boolean inferSigners) {
         if (entries == null || entries.isEmpty()) throw new ValidationException("Collect assignments require entries");
         Set<String> placed = new HashSet<>();
         int count = 0;
@@ -104,7 +104,10 @@ final class SigningRules {
                 count++;
             }
         }
-        if (!placed.equals(signerIds)) throw new ValidationException("Field signers must match the document signers");
+        if (placed.isEmpty()) throw new ValidationException("Collect assignments require a placed field");
+        if (!placed.containsAll(signerIds) || (!inferSigners && !signerIds.containsAll(placed))) {
+            throw new ValidationException("Field signers must match the document signers");
+        }
         return count;
     }
 

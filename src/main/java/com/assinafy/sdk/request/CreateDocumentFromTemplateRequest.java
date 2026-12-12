@@ -12,6 +12,18 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class CreateDocumentFromTemplateRequest {
 
+    @JsonProperty("team_id")
+    private String teamId;
+
+    /** {@return the team ID, or null for workspace-wide visibility} */
+    public String getTeamId() { return teamId; }
+
+    /**
+     * Sets the team that holds the document or envelope.
+     * @param teamId team ID, or null for no team
+     */
+    public void setTeamId(String teamId) { this.teamId = teamId; }
+
     @JsonProperty("signers")
     private List<TemplateSigner> signers;
 
@@ -140,6 +152,13 @@ public class CreateDocumentFromTemplateRequest {
         public Builder maxTotalCredits(BigDecimal value) { req.setMaxTotalCredits(value); return this; }
 
         private final CreateDocumentFromTemplateRequest req = new CreateDocumentFromTemplateRequest();
+
+        /**
+         * Files the document under a team at creation.
+         * @param teamId team ID, or null for no team
+         * @return this builder
+         */
+        public Builder teamId(String teamId) { req.setTeamId(teamId); return this; }
 
         /** Creates an empty builder. */
         public Builder() {}

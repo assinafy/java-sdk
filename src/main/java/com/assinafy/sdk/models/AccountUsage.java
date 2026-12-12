@@ -2,6 +2,7 @@ package com.assinafy.sdk.models;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.util.List;
 import java.util.Map;
 
 /** The workspace's plan and what is left of it. */
@@ -10,6 +11,39 @@ public class AccountUsage {
 
     /** Creates an empty response. */
     public AccountUsage() {}
+
+    /**
+     * A subscription feature.
+     * @param id feature ID
+     * @param code stable feature code
+     * @param name display name
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Feature(String id, String code, String name) {}
+
+    @JsonProperty("type")
+    private String type;
+
+    @JsonProperty("features")
+    private List<Feature> features;
+
+    /** {@return plan or custom_contract, or null when absent} */
+    public String getType() { return type; }
+
+    /**
+     * Sets the subscription type.
+     * @param type subscription type
+     */
+    public void setType(String type) { this.type = type; }
+
+    /** {@return subscription features, or null when absent} */
+    public List<Feature> getFeatures() { return features; }
+
+    /**
+     * Sets the subscription features.
+     * @param features available features
+     */
+    public void setFeatures(List<Feature> features) { this.features = features; }
 
     @JsonProperty("plan")
     private String plan;

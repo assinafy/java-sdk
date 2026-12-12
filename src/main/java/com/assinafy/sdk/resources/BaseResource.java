@@ -23,6 +23,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
@@ -185,6 +186,15 @@ public abstract class BaseResource {
                 }
             }
         }
+    }
+
+    /**
+     * Checks the existing signer IDs that will receive a copy of the signed document.
+     * @param ids optional copy recipient IDs
+     * @throws ValidationException if an ID is missing
+     */
+    public static void validateCopyReceivers(List<String> ids) {
+        if (ids != null) ids.forEach(id -> requireId(id, "Copy receiver ID"));
     }
 
     /**

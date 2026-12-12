@@ -16,6 +16,18 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Document {
 
+    @JsonProperty("team_id")
+    private String teamId;
+
+    /** {@return the team ID, or null for workspace-wide visibility} */
+    public String getTeamId() { return teamId; }
+
+    /**
+     * Sets the team that holds the document or envelope.
+     * @param teamId team ID, or null for no team
+     */
+    public void setTeamId(String teamId) { this.teamId = teamId; }
+
     @JsonProperty("resource")
     private String resource;
 

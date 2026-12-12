@@ -8,6 +8,17 @@ import java.util.Map;
  */
 public class UploadAndRequestSignaturesRequest {
 
+    private String teamId;
+
+    /** {@return the team ID, or null for workspace-wide visibility} */
+    public String getTeamId() { return teamId; }
+
+    /**
+     * Sets the team that holds the document or envelope.
+     * @param teamId team ID, or null for no team
+     */
+    public void setTeamId(String teamId) { this.teamId = teamId; }
+
     private byte[] fileData;
     private String fileName;
     private List<SignerEntry> signers;
@@ -131,16 +142,16 @@ public class UploadAndRequestSignaturesRequest {
     public void setExpiresAt(String expiresAt) { this.expiresAt = expiresAt; }
 
     /**
-     * Returns the copy recipients.
+     * Returns the copy recipients (workspace signer IDs).
      *
-     * @return the copy recipients
+     * @return the copy recipients (workspace signer IDs)
      */
     public List<String> getCopyReceivers() { return copyReceivers; }
 
     /**
-     * Sets the copy recipients.
+     * Sets the copy recipients (workspace signer IDs).
      *
-     * @param copyReceivers the copy recipients
+     * @param copyReceivers the copy recipients (workspace signer IDs)
      */
     public void setCopyReceivers(List<String> copyReceivers) { this.copyReceivers = copyReceivers; }
 
@@ -291,6 +302,13 @@ public class UploadAndRequestSignaturesRequest {
     public static final class Builder {
         private final UploadAndRequestSignaturesRequest req = new UploadAndRequestSignaturesRequest();
 
+        /**
+         * Files the document under a team at creation.
+         * @param teamId team ID, or null for no team
+         * @return this builder
+         */
+        public Builder teamId(String teamId) { req.setTeamId(teamId); return this; }
+
         /** Creates an empty builder. */
         public Builder() {}
 
@@ -351,7 +369,7 @@ public class UploadAndRequestSignaturesRequest {
         public Builder expiresAt(String expiresAt) { req.setExpiresAt(expiresAt); return this; }
 
         /**
-         * Sets the copy recipients for the object being built.
+         * Sets the copy recipients (workspace signer IDs) for the object being built.
          *
          * @param receivers the receivers
          * @return this builder

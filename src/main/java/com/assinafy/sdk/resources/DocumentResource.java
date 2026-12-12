@@ -95,7 +95,8 @@ public class DocumentResource extends BaseResource {
      * <p>Request body: <code>multipart/form-data</code>. Illustrative payload with the documented
      * fields; optional fields may be absent or null.</p>
      * <pre>{
-     *   "file": "file.pdf (binary bytes)"
+     *   "file": "file.pdf (binary bytes)",
+     *   "team_id": "team1"
      * }</pre>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
@@ -106,6 +107,7 @@ public class DocumentResource extends BaseResource {
      *     "resource": "document",
      *     "id": "615601fab04c0a3147bb1246",
      *     "account_id": "d199996981dbd199996981db",
+     *     "team_id": "team1",
      *     "template_id": null,
      *     "name": "document.pdf",
      *     "status": "metadata_ready",
@@ -153,16 +155,30 @@ public class DocumentResource extends BaseResource {
      * @throws com.assinafy.sdk.exceptions.ValidationException if the file is invalid
      */
     public Document upload(byte[] fileData, String fileName, Map<String, Object> metadata, String accountId) {
+        return upload(fileData, fileName, metadata, accountId, null);
+    }
+
+    /**
+     * Uploads directly into a team via {@code POST /v1/accounts/{accountId}/documents}.
+     * The optional multipart {@code team_id} restricts initial visibility. A disallowed team
+     * or plan returns 403. See {@link #upload(byte[], String, Map, String)} for the full payload.
+     * @param fileData document bytes
+     * @param fileName PDF, DOC, DOCX or ODT name
+     * @param metadata optional metadata
+     * @param accountId workspace ID or null for the configured workspace
+     * @param teamId destination team ID or null for workspace-wide visibility
+     * @return the created document including its team ID
+     * @throws ValidationException for invalid file data or IDs
+     */
+    public Document upload(byte[] fileData, String fileName, Map<String, Object> metadata,
+                           String accountId, String teamId) {
+        if (teamId != null) requireId(teamId, "Team ID");
         validateUpload(fileData, fileName);
         String id = pathSegment(accountId(accountId), "Account ID");
-        String metadataJson = null;
-        if (metadata != null) {
-            metadataJson = serialise(metadata);
-        }
+        String metadataJson = metadata == null ? null : serialise(metadata);
         logInfo("Uploading document", Map.of("size", fileData.length, "hasMetadata", metadata != null));
-        String finalMetadata = metadataJson;
         Document document = call("Document upload failed",
-                () -> http.postMultipart("/accounts/" + id + "/documents", fileName, fileData, fileName, finalMetadata),
+                () -> http.postMultipart("/accounts/" + id + "/documents", fileName, fileData, fileName, metadataJson, teamId),
                 Document.class);
         if (document == null || document.getId() == null || document.getId().isBlank()) {
             throw new AssinafyException("Upload succeeded but no document ID was returned");
@@ -825,8 +841,23 @@ public class DocumentResource extends BaseResource {
      * @param documentId document ID
      */
     public void delete(String documentId) {
-        String id = pathSegment(documentId, "Document ID");
-        callVoid("Failed to delete document", () -> http.delete("/documents/" + id));
+        delete(documentId, false);
+    }
+
+    /**
+     * DELETE /v1/documents/{documentId} with an optional {@code unassigned_only=true} query.
+     * No request body. Discards {@code {"status":200,"message":"","data":[]}}.
+     * The guard refuses to cancel any assignment. A pending scheduled send does not count
+     * as an assignment and will fail if its document is deleted.
+     * @param documentId document ID
+     * @param unassignedOnly if true, require the document to have no assignment
+     * @throws ValidationException for an invalid ID
+     * @throws com.assinafy.sdk.exceptions.ApiException on 409 DocumentAssigned or the failures in {@link #delete(String)}
+     */
+    public void delete(String documentId, boolean unassignedOnly) {
+        String path = "/documents/" + pathSegment(documentId, "Document ID")
+                + (unassignedOnly ? "?unassigned_only=true" : "");
+        callVoid("Failed to delete document", () -> http.delete(path));
     }
 
     /**
@@ -944,6 +975,7 @@ public class DocumentResource extends BaseResource {
      *       "value": "Field value"
      *     }
      *   ],
+     *   "team_id": "team1",
      *   "name": "sample-contract-one-page.pdf",
      *   "message": "Message to the signers",
      *   "expires_at": "2030-10-05T12:00:00Z",
@@ -1354,7 +1386,8 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Attached tags; 401 Missing or invalid credentials; 500
+     * <p>Documented HTTP statuses: 200 Attached tags; 401 Missing or invalid credentials;
+     * 404 Resource missing or outside team visibility; 500
      * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
      * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
@@ -1454,7 +1487,8 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Updated tags; 401 Missing or invalid credentials; 500
+     * <p>Documented HTTP statuses: 200 Updated tags; 401 Missing or invalid credentials;
+     * 404 Resource missing or outside team visibility; 500
      * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
      * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
@@ -1554,7 +1588,8 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Attached tags; 401 Missing or invalid credentials; 500
+     * <p>Documented HTTP statuses: 200 Attached tags; 401 Missing or invalid credentials;
+     * 404 Resource missing or outside team visibility; 500
      * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
      * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
@@ -1646,7 +1681,8 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Tag detached; 401 Missing or invalid credentials; 500
+     * <p>Documented HTTP statuses: 200 Tag detached; 401 Missing or invalid credentials;
+     * 404 Resource missing or outside team visibility; 500
      * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
      * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
@@ -1707,6 +1743,7 @@ public class DocumentResource extends BaseResource {
                 body.put("editor_fields", request.getEditorFields());
             }
             if (request.getTags() != null) body.put("tags", request.getTags());
+            if (request.getTeamId() != null) body.put("team_id", requireId(request.getTeamId(), "Team ID"));
         }
         return body;
     }

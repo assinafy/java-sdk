@@ -103,6 +103,24 @@ public class OkHttpApiClient implements ApiHttpClient {
      */
     public OkHttpApiClient(String baseUrl, String apiKey, String token, long timeoutMs,
                            boolean allowRetries) {
+        this(baseUrl, apiKey, token, timeoutMs, allowRetries, null);
+    }
+
+    /**
+     * Configures transport and message language. The first supported language wins.
+     * @param baseUrl HTTPS API origin and base path, or HTTP loopback for local tests
+     * @param apiKey workspace key or null
+     * @param token bearer token used without a key
+     * @param timeoutMs positive timeout in milliseconds
+     * @param allowRetries whether to allow automatic retries
+     * @param acceptLanguage Accept-Language header, or null to use server defaults
+     * @throws IllegalArgumentException for invalid transport settings or header characters
+     */
+    public OkHttpApiClient(String baseUrl, String apiKey, String token, long timeoutMs,
+                           boolean allowRetries, String acceptLanguage) {
+        if (acceptLanguage != null && (acceptLanguage.isBlank() || !acceptLanguage.matches("[ -~]+"))) {
+            throw new IllegalArgumentException("Invalid Accept-Language header");
+        }
         if (timeoutMs <= 0) throw new IllegalArgumentException("timeoutMs must be greater than zero");
         this.baseUrl = normaliseBaseUrl(baseUrl);
         String basePath = HttpUrl.get(this.baseUrl).encodedPath();
@@ -120,6 +138,7 @@ public class OkHttpApiClient implements ApiHttpClient {
                     Request request = chain.request();
                     Request.Builder builder = request.newBuilder()
                             .header("User-Agent", "assinafy-java-sdk/" + SDK_VERSION);
+                    if (acceptLanguage != null) builder.header("Accept-Language", acceptLanguage);
                     if (request.header("Accept") == null) {
                         builder.header("Accept", "application/json");
                     }
@@ -195,6 +214,12 @@ public class OkHttpApiClient implements ApiHttpClient {
 
     @Override
     public HttpRawResponse postMultipart(String path, String fileName, byte[] fileData, String name, String metadata) throws IOException {
+        return postMultipart(path, fileName, fileData, name, metadata, null);
+    }
+
+    @Override
+    public HttpRawResponse postMultipart(String path, String fileName, byte[] fileData, String name,
+                                         String metadata, String teamId) throws IOException {
         String extension = fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
         MediaType mediaType = MediaType.parse(switch (extension) {
             case "doc" -> "application/msword";
@@ -206,6 +231,7 @@ public class OkHttpApiClient implements ApiHttpClient {
                 .setType(MultipartBody.FORM)
                 .addFormDataPart("file", fileName, RequestBody.create(fileData, mediaType))
                 .addFormDataPart("name", name != null ? name : fileName);
+        if (teamId != null) formBuilder.addFormDataPart("team_id", teamId);
         if (metadata != null) {
             formBuilder.addFormDataPart("metadata", metadata);
         }

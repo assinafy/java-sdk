@@ -21,6 +21,7 @@ import com.assinafy.sdk.request.SignerReference;
 import com.assinafy.sdk.util.ResponseHandler;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -186,8 +187,9 @@ public class AssignmentResource extends BaseResource {
 
     /**
      * Request signatures for a document ({@code POST /documents/{documentId}/assignments}). The
-     * request {@code method} defaults to {@code virtual} when unset; at least one signer is
-     * required (each {@link SignerReference} needs a signer {@code id}). Verification methods are
+     * request {@code method} defaults to {@code virtual}, which needs at least one signer.
+     * With {@code collect}, the API infers signers from placed fields. Each explicit
+     * {@link SignerReference} needs an ID and must own a field in that mode. Verification methods are
      * {@code Email}, {@code Whatsapp}, {@code DigitalCertificate}, {@code IdDocumentFaceMatchBasic}
      * or {@code Bypass} (needs the {@code VerificationBypass} signing feature); notification methods, when
      * supplied, may be empty, but every element must be {@code Email} or {@code Whatsapp} ({@code Bypass} is also accepted
@@ -205,7 +207,7 @@ public class AssignmentResource extends BaseResource {
      * <p>Request body: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
      * <pre>{
-     *   "method": "virtual",
+     *   "method": "collect",
      *   "signers": [
      *     {
      *       "id": "615605f50e968054a5b7c9b8",
@@ -221,7 +223,7 @@ public class AssignmentResource extends BaseResource {
      *       "page_id": "page_id_example",
      *       "fields": [
      *         {
-     *           "signer_id": "signer_id_example",
+     *           "signer_id": "615605f50e968054a5b7c9b8",
      *           "field_id": "field_id_example",
      *           "display_settings": {
      *             "left": 69,
@@ -238,8 +240,8 @@ public class AssignmentResource extends BaseResource {
      *   ],
      *   "message": "",
      *   "expires_at": "2030-10-05T12:00:00Z",
-     *   "copy_receivers": [
-     *     "copy_receivers_example"
+     *   "copy_receiver_ids": [
+     *     "copy_signer_id"
      *   ],
      *   "reminder": "weekly",
      *   "max_total_credits": 1.5
@@ -316,7 +318,8 @@ public class AssignmentResource extends BaseResource {
      * estimate again and decide. Nothing was created or charged; 429 A free workspace's daily
      * signer e-mail limit is used up (<code>FreePlanEmailLimit</code>), even when the request sends
      * no notification; the <code>Retry-After</code> header gives the seconds to wait and nothing is
-     * created or charged; 500 Unexpected server error. {@link
+     * created or charged; 503 the daily email limit could not be checked and nothing was created
+     * or charged; 500 Unexpected server error. {@link
      * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
      * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
      * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and
@@ -339,7 +342,7 @@ public class AssignmentResource extends BaseResource {
     public Assignment create(String documentId, CreateAssignmentRequest request) {
         String docId = pathSegment(documentId, "Document ID");
         Map<String, Object> body = buildAssignmentPayload(request, false);
-        logInfo("Creating assignment", Map.of("documentId", docId, "signers", request.getSigners().size()));
+        logInfo("Creating assignment", Map.of("documentId", docId));
         String json = serialise(body);
         Assignment assignment = call("Failed to create assignment",
                 () -> http.post("/documents/" + docId + "/assignments", json), Assignment.class);
@@ -637,7 +640,8 @@ public class AssignmentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Cost estimate; 401 Missing or invalid credentials; 500
+     * <p>Documented HTTP statuses: 200 Cost estimate; 401 Missing or invalid credentials;
+     * 404 Resource missing or outside team visibility; 500
      * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
      * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
@@ -776,7 +780,8 @@ public class AssignmentResource extends BaseResource {
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
      * <p>Documented HTTP statuses: 200 WhatsApp notifications; 401 Missing or invalid credentials;
-     * 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
+     * 404 Resource missing or outside team visibility; 500 Unexpected server error.
+     * Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
      * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
@@ -1275,10 +1280,8 @@ public class AssignmentResource extends BaseResource {
         String method = request.getMethod();
         SigningRules.validateMethod(method);
         List<SignerReference> signers = request.getSigners();
-        // The contract marks signers required only for virtual, but the API prices per signer in
-        // both modes and rejects a signer-less estimate with
-        // 400 "Pelo menos um signatários precisa ser informado."
-        if (signers == null || signers.isEmpty()) {
+        if (signers == null) signers = List.of();
+        if (signers.isEmpty() && (estimate || !COLLECT.equals(method))) {
             throw new ValidationException(estimate
                     ? "At least one signer is required for a cost estimate"
                     : "At least one signer is required");
@@ -1291,15 +1294,24 @@ public class AssignmentResource extends BaseResource {
         List<Map<String, Object>> normalisedSigners = signers.stream()
                 .map(ref -> normaliseSignerRef(ref, estimate))
                 .toList();
-        SigningRules.validateDigitalCertificateMethod(method != null ? method : VIRTUAL,
-                signers.stream()
-                        .map(ref -> new SigningRules.Placement(ref.getStep(), ref.getVerificationMethod()))
-                        .toList());
-        if (!estimate) validateSignerSteps(signers);
+        var placements = signers.stream()
+                .map(ref -> new SigningRules.Placement(ref.getStep(), ref.getVerificationMethod()))
+                .toList();
+        SigningRules.validateDigitalCertificateMethod(method != null ? method : VIRTUAL, placements);
+        if (!estimate) {
+            SigningRules.validateSigningOrder(placements);
+            if (COLLECT.equals(method)) {
+                var ids = new HashSet<String>();
+                for (SignerReference signer : signers) {
+                    if (!ids.add(signer.getId())) throw new ValidationException("Duplicate signer ID");
+                }
+                SigningRules.validateEntries(request.getEntries(), ids, true);
+            }
+        }
 
         Map<String, Object> body = new HashMap<>();
         if (method != null || !estimate) body.put("method", method != null ? method : VIRTUAL);
-        body.put("signers", normalisedSigners);
+        if (!normalisedSigners.isEmpty()) body.put("signers", normalisedSigners);
         if (request.getEntries() != null) body.put("entries", request.getEntries());
         if (!estimate) {
             requireExpiration(request.getExpiresAt());
@@ -1308,7 +1320,8 @@ public class AssignmentResource extends BaseResource {
             if (request.getMaxTotalCredits() != null) body.put("max_total_credits", request.getMaxTotalCredits());
             if (request.getMessage() != null) body.put("message", request.getMessage());
             if (request.getExpiresAt() != null) body.put("expires_at", request.getExpiresAt());
-            if (request.getCopyReceivers() != null) body.put("copy_receivers", request.getCopyReceivers());
+            validateCopyReceivers(request.getCopyReceivers());
+            if (request.getCopyReceivers() != null) body.put("copy_receiver_ids", request.getCopyReceivers());
             if (request.getReminder() != null) body.put("reminder", request.getReminder());
         }
         return body;
@@ -1341,12 +1354,6 @@ public class AssignmentResource extends BaseResource {
             map.put("step", ref.getStep());
         }
         return map;
-    }
-
-    private static void validateSignerSteps(List<SignerReference> signers) {
-        SigningRules.validateSigningOrder(signers.stream()
-                .map(ref -> new SigningRules.Placement(ref.getStep(), ref.getVerificationMethod()))
-                .toList());
     }
 
     private static void validateSigningItems(List<Map<String, Object>> items) {

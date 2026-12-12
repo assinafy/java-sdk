@@ -76,7 +76,7 @@ public class ScheduledSendResource extends BaseResource {
      *   ],
      *   "message": "Please sign",
      *   "expires_at": "2026-12-08T12:00:00Z",
-     *   "copy_receivers": [],
+     *   "copy_receiver_ids": [],
      *   "max_total_credits": 1,
      *   "reminder": "weekly"
      * }</pre>
@@ -120,7 +120,7 @@ public class ScheduledSendResource extends BaseResource {
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
      * @param documentId unassigned document ID
-     * @param request ordinary assignment request; collect entries use the same shape as
+     * @param request assignment with explicit signers. Collect entries use the same shape as
      *     AssignmentResource.create
      * @param sendAt send instant, one hour to 90 days ahead; use Instant.ofEpochSecond for Unix
      *     seconds
@@ -131,6 +131,7 @@ public class ScheduledSendResource extends BaseResource {
         String path = "/documents/" + pathSegment(documentId, "Document ID") + "/scheduled-sends";
         validateSendAt(sendAt);
         Map<String, Object> body = AssignmentResource.buildAssignmentPayload(request, false);
+        if (!body.containsKey("signers")) throw new ValidationException("Scheduled sends require explicit signers");
         validateDeadline(request.getExpiresAt(), sendAt);
         body.put("send_at", sendAt.toString());
         String json = serialise(body);

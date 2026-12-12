@@ -130,7 +130,8 @@ class AssignmentResourceTest {
 
         assertThat(body.get("message")).isEqualTo("hi");
         assertThat(body.get("expires_at")).isEqualTo(expiresAt);
-        assertThat(body.get("copy_receivers")).isEqualTo(List.of("c"));
+        assertThat(body).containsEntry("copy_receiver_ids", List.of("c")).doesNotContainKey("copy_receivers");
+        assertThat(AssignmentResource.buildAssignmentPayload(req, true)).doesNotContainKey("copy_receiver_ids");
         assertThat(body.get("reminder")).isEqualTo("weekly");
     }
 
@@ -421,13 +422,50 @@ class AssignmentResourceTest {
                 .hasMessageContaining("positive");
     }
 
+    private static List<Object> placedField(String signer) {
+        return List.of(Map.of("page_id", "p", "fields", List.of(Map.of(
+                "field_id", "f", "signer_id", signer, "display_settings",
+                Map.of("left", 0, "top", 0, "width", 100, "height", 30, "fontSize", 12)))));
+    }
+
+    @Test
+    void directCollectInfersSignersButScheduledSendsAndEstimatesRequireThem() {
+        var request = CreateAssignmentRequest.builder().method("collect").entries(placedField("s")).build();
+        var http = new MockApiHttpClient().enqueue(200, ASSIGNMENT_RESPONSE);
+        var assignments = new AssignmentResource(http);
+        assertThatThrownBy(() -> assignments.estimateCost("d", request)).isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> new ScheduledSendResource(http, "a").createAssignment(
+                "d", request, java.time.Instant.now().plusSeconds(86400))).isInstanceOf(ValidationException.class);
+        assertThat(http.capturedCount()).isZero();
+        assertThat(assignments.create("d", request).getId()).isEqualTo("assignment-1");
+        assertThat(http.lastCaptured().getMethod()).isEqualTo("POST");
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/documents/d/assignments");
+        assertThat(http.lastCaptured().getJsonBody()).contains("\"signer_id\":\"s\"", "\"method\":\"collect\"")
+                .doesNotContain("\"signers\"");
+    }
+
+    @Test
+    void collectRejectsMissingFieldsAndMismatchedOrDuplicateSignersBeforeSending() {
+        var http = new MockApiHttpClient();
+        var assignments = new AssignmentResource(http);
+        var request = CreateAssignmentRequest.builder().method("collect")
+                .entries(List.of(Map.of("page_id", "p", "fields", List.of()))).build();
+        assertThatThrownBy(() -> assignments.create("d", request)).isInstanceOf(ValidationException.class);
+        request.setEntries(placedField("s"));
+        request.setSigners(List.of(SignerReference.ofId("other")));
+        assertThatThrownBy(() -> assignments.create("d", request)).isInstanceOf(ValidationException.class);
+        request.setSigners(List.of(SignerReference.ofId("s"), SignerReference.ofId("s")));
+        assertThatThrownBy(() -> assignments.create("d", request)).isInstanceOf(ValidationException.class);
+        assertThat(http.capturedCount()).isZero();
+    }
+
     @Test
     void buildPayloadAcceptsOnlyTheDocumentedMethodVocabulary() {
         for (AssignmentMethod method : AssignmentMethod.values()) {
             CreateAssignmentRequest request = CreateAssignmentRequest.builder()
                     .method(method.getValue())
                     .signers(List.of(SignerReference.ofId("s1")))
-                    .entries(List.of(Map.of("field_id", "f1")))
+                    .entries(placedField("s1"))
                     .build();
             assertThat(AssignmentResource.buildAssignmentPayload(request, false))
                     .containsEntry("method", method.getValue());

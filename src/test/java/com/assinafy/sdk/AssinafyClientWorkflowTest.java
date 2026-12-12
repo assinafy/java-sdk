@@ -21,6 +21,18 @@ class AssinafyClientWorkflowTest {
     }
 
     @Test
+    void invalidCopyRecipientsFailBeforeUpload() {
+        var http = new MockApiHttpClient();
+        var workflow = UploadAndRequestSignaturesRequest.builder()
+                .fileData(new byte[]{1}).fileName("c.pdf")
+                .signers(List.of(SignerEntry.builder().name("Signer").email("signer@example.invalid").build()))
+                .copyReceivers(List.of(" ")).build();
+        assertThatThrownBy(() -> clientWith(http).uploadAndRequestSignatures(workflow))
+                .isInstanceOf(com.assinafy.sdk.exceptions.ValidationException.class);
+        assertThat(http.capturedCount()).isZero();
+    }
+
+    @Test
     void uploadAndRequestSignaturesOrchestratesUploadWaitCreateAssign() {
         MockApiHttpClient http = new MockApiHttpClient();
         http.enqueue(200, "{\"status\":200,\"data\":{\"id\":\"doc1\",\"status\":\"uploaded\"}}");       // upload
@@ -34,6 +46,7 @@ class AssinafyClientWorkflowTest {
                         .fileName("c.pdf")
                         .signers(List.of(SignerEntry.builder()
                                 .name("Maria").whatsappPhoneNumber("+15555550123").build()))
+                        .copyReceivers(List.of("receiver"))
                         .message("Please sign")
                         .waitForReady(true)
                         .build());
@@ -55,6 +68,7 @@ class AssinafyClientWorkflowTest {
                 .contains("\"method\":\"virtual\"")
                 .contains("\"verification_method\":\"Whatsapp\"")
                 .contains("\"notification_methods\":[\"Whatsapp\"]")
+                .contains("\"copy_receiver_ids\":[\"receiver\"]")
                 .contains("sig1");
     }
 
@@ -172,7 +186,7 @@ class AssinafyClientWorkflowTest {
         assertThat(http.capturedAt(3).getMethod()).isEqualTo("GET");
         assertThat(http.capturedAt(3).getPath()).isEqualTo("/documents/doc1");
         assertThat(http.capturedAt(4).getMethod()).isEqualTo("DELETE");
-        assertThat(http.capturedAt(4).getPath()).isEqualTo("/documents/doc1");
+        assertThat(http.capturedAt(4).getPath()).isEqualTo("/documents/doc1?unassigned_only=true");
         assertThat(http.capturedAt(5).getMethod()).isEqualTo("DELETE");
         assertThat(http.capturedAt(5).getPath()).isEqualTo("/accounts/acc/signers/sig1");
     }
@@ -274,7 +288,7 @@ class AssinafyClientWorkflowTest {
         assertThat(http.getCaptured().stream()
                 .filter(r -> "DELETE".equals(r.getMethod())))
                 .extracting(MockApiHttpClient.CapturedRequest::getPath)
-                .containsExactly("/documents/doc1");
+                .containsExactly("/documents/doc1?unassigned_only=true");
     }
 
     @Test
@@ -332,7 +346,7 @@ class AssinafyClientWorkflowTest {
         assertThat(http.getCaptured().stream()
                 .filter(request -> "DELETE".equals(request.getMethod())))
                 .extracting(MockApiHttpClient.CapturedRequest::getPath)
-                .containsExactly("/documents/doc1");
+                .containsExactly("/documents/doc1?unassigned_only=true");
     }
 
     @Test
@@ -413,7 +427,7 @@ class AssinafyClientWorkflowTest {
         assertThat(http.getCaptured().stream()
                 .filter(request -> "DELETE".equals(request.getMethod())))
                 .extracting(MockApiHttpClient.CapturedRequest::getPath)
-                .containsExactly("/documents/doc1");
+                .containsExactly("/documents/doc1?unassigned_only=true");
     }
 
     @Test
@@ -469,7 +483,25 @@ class AssinafyClientWorkflowTest {
         assertThat(http.getCaptured().stream()
                 .filter(r -> "DELETE".equals(r.getMethod())))
                 .extracting(MockApiHttpClient.CapturedRequest::getPath)
-                .containsExactly("/documents/doc1", "/accounts/acc/signers/sig1");
+                .containsExactly("/documents/doc1?unassigned_only=true", "/accounts/acc/signers/sig1");
+    }
+
+    @Test
+    void cleanupRetainsSignersWhenAnotherAssignmentAlreadyExists() {
+        var http = new MockApiHttpClient()
+                .enqueue(200, "{\"status\":200,\"data\":{\"id\":\"doc1\",\"status\":\"uploaded\"}}")
+                .enqueue(200, "{\"status\":200,\"data\":{\"id\":\"sig1\"}}")
+                .enqueue(400, "{\"status\":400,\"message\":\"Already assigned\"}")
+                .enqueue(200, "{\"status\":200,\"data\":{\"id\":\"doc1\",\"status\":\"pending_signature\"}}")
+                .enqueue(409, "{\"status\":409,\"code\":\"DocumentAssigned\",\"message\":\"Assigned\"}");
+        var request = UploadAndRequestSignaturesRequest.builder().fileName("c.pdf").fileData(new byte[]{1})
+                .signers(List.of(SignerEntry.builder().name("Signer").whatsappPhoneNumber("+15555550123").build()))
+                .waitForReady(false).build();
+        assertThatThrownBy(() -> clientWith(http).uploadAndRequestSignatures(request))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(e.getSuppressed()).singleElement().isInstanceOf(ApiException.class));
+        assertThat(http.capturedCount()).isEqualTo(5);
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/documents/doc1?unassigned_only=true");
     }
 
     @Test
@@ -497,7 +529,7 @@ class AssinafyClientWorkflowTest {
         assertThat(http.getCaptured().stream()
                 .filter(r -> "DELETE".equals(r.getMethod())))
                 .extracting(MockApiHttpClient.CapturedRequest::getPath)
-                .containsExactly("/documents/doc1", "/accounts/acc/signers/sig1",
+                .containsExactly("/documents/doc1?unassigned_only=true", "/accounts/acc/signers/sig1",
                         "/accounts/acc/signers/sig1");
     }
 }

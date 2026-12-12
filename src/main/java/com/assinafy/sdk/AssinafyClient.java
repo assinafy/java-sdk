@@ -22,6 +22,7 @@ import com.assinafy.sdk.resources.ContractResource;
 import com.assinafy.sdk.resources.DocumentResource;
 import com.assinafy.sdk.resources.EnvelopeResource;
 import com.assinafy.sdk.resources.EmbedResource;
+import com.assinafy.sdk.resources.TeamResource;
 import com.assinafy.sdk.resources.FieldResource;
 import com.assinafy.sdk.resources.OAuthResource;
 import com.assinafy.sdk.resources.PublicDocumentResource;
@@ -59,6 +60,7 @@ public class AssinafyClient {
     private final DocumentResource documents;
     private final EnvelopeResource envelopes;
     private final EmbedResource embed;
+    private final TeamResource teams;
     private final SignerResource signers;
     private final WorkspaceResource workspaces;
     private final AssignmentResource assignments;
@@ -110,6 +112,7 @@ public class AssinafyClient {
         this.documents = new DocumentResource(http, defaultAccountId, this.logger);
         this.envelopes = new EnvelopeResource(http, defaultAccountId, this.logger);
         this.embed = new EmbedResource(http, defaultAccountId, this.logger);
+        this.teams = new TeamResource(http, defaultAccountId, this.logger);
         this.signers = new SignerResource(http, defaultAccountId, this.logger);
         // Workspace operations take an explicit account ID, so no default is bound.
         this.workspaces = new WorkspaceResource(http, null, this.logger);
@@ -154,6 +157,7 @@ public class AssinafyClient {
                 .accountId(accountId)
                 .token(extras.getToken())
                 .baseUrl(extras.getBaseUrl())
+                .acceptLanguage(extras.getAcceptLanguage())
                 .timeoutMs(extras.getTimeoutMs())
                 .logger(extras.getLogger())
                 .build();
@@ -161,7 +165,8 @@ public class AssinafyClient {
     }
 
     private static ApiHttpClient buildHttp(AssinafyClientOptions options) {
-        return new OkHttpApiClient(baseUrl(options), options.getApiKey(), options.getToken(), timeoutMs(options));
+        return new OkHttpApiClient(baseUrl(options), options.getApiKey(), options.getToken(), timeoutMs(options),
+                true, options.getAcceptLanguage());
     }
 
     private static String baseUrl(AssinafyClientOptions options) {
@@ -182,6 +187,9 @@ public class AssinafyClient {
     /** {@return origin registration and single-use embedded signing sessions} */
     public EmbedResource embed() { return embed; }
 
+    /** {@return team membership, visibility and document filing operations} */
+    public TeamResource teams() { return teams; }
+
     /**
      * Transport for endpoints that must not receive an SDK credential: the OAuth token and
      * revocation routes authenticate the application itself, so sending the integrator's own API
@@ -191,7 +199,7 @@ public class AssinafyClient {
      * connection.
      */
     private static ApiHttpClient buildPublicHttp(AssinafyClientOptions options) {
-        return new OkHttpApiClient(baseUrl(options), null, null, timeoutMs(options), false);
+        return new OkHttpApiClient(baseUrl(options), null, null, timeoutMs(options), false, options.getAcceptLanguage());
     }
 
     /**
@@ -208,8 +216,8 @@ public class AssinafyClient {
      *
      * <p>This method has externally-visible side effects (it creates signer resources and dispatches
      * notifications) and blocks by default. At least one signer is required. If a step after upload
-     * fails, the method deletes the uploaded document and signer records known to have been created
-     * by this invocation; cleanup failures are attached to the original exception as suppressed
+     * fails, cleanup requests deletion only while the document remains unassigned. Only after that
+     * succeeds does it remove signers created here. Cleanup failures are attached as suppressed
      * exceptions. The remote operations are not transactional: a transport failure after the
      * server commits an upload or signer can leave a resource whose ID was never returned. An
      * ambiguous assignment response is reconciled through document details before rollback. If its
@@ -222,7 +230,7 @@ public class AssinafyClient {
      * case-insensitive email addresses, or unique WhatsApp numbers when no email is supplied.
      *
      * <p>Request/response wire payloads follow
-     * {@link DocumentResource#upload(byte[], String, java.util.Map, String)},
+     * {@link DocumentResource#upload(byte[], String, java.util.Map, String, String)},
      * {@link SignerResource#create(com.assinafy.sdk.request.CreateSignerRequest, String)} and
      * {@link AssignmentResource#create(String, CreateAssignmentRequest)}. The returned composite
      * contains those typed document/assignment payloads and the resolved signer IDs; it creates no
@@ -242,6 +250,7 @@ public class AssinafyClient {
             throw new ValidationException("At least one signer is required");
         }
         BaseResource.requireExpiration(request.getExpiresAt());
+        BaseResource.validateCopyReceivers(request.getCopyReceivers());
         Set<String> emails = new HashSet<>();
         Set<String> whatsappNumbers = new HashSet<>();
         for (UploadAndRequestSignaturesRequest.SignerEntry signer : request.getSigners()) {
@@ -272,7 +281,8 @@ public class AssinafyClient {
                 request.getFileData(),
                 request.getFileName(),
                 request.getMetadata(),
-                request.getAccountId()
+                request.getAccountId(),
+                request.getTeamId()
         );
 
         List<String> signerIds = new ArrayList<>();
@@ -355,7 +365,10 @@ public class AssinafyClient {
                     deleteDocumentAfterProcessing(document.getId());
                 } catch (RuntimeException cleanupFailure) {
                     failure.addSuppressed(cleanupFailure);
+                    cleanupAllowed = false;
                 }
+            }
+            if (cleanupAllowed) {
                 for (int i = createdSignerIds.size() - 1; i >= 0; i--) {
                     try {
                         deleteSignerAfterCreate(createdSignerIds.get(i), request.getAccountId());
@@ -472,10 +485,13 @@ public class AssinafyClient {
         }
         for (int attempt = 0; ; attempt++) {
             try {
-                documents.delete(documentId);
+                documents.delete(documentId, true);
                 return;
             } catch (RuntimeException deleteFailure) {
                 if (observed && deleteFailure instanceof ApiException api && api.getStatusCode() == 404) return;
+                if (deleteFailure instanceof ApiException api && "DocumentAssigned".equals(api.getCode())) {
+                    throw deleteFailure;
+                }
                 boolean retryable = deleteFailure instanceof NetworkException
                         || deleteFailure instanceof ApiException api
                         && (api.getStatusCode() == 400 || api.getStatusCode() == 404

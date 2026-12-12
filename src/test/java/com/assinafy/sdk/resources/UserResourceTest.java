@@ -73,7 +73,7 @@ class UserResourceTest {
         MockApiHttpClient http = new MockApiHttpClient()
                 .enqueue(200, "{\"status\":200,\"data\":{\"user\":{" +
                         "\"id\":\"u1\",\"email\":\"user@example.invalid\"," +
-                        "\"is_password_set\":true},\"accounts\":[]}}")
+                        "\"language\":\"en\",\"is_password_set\":true},\"accounts\":[]}}")
                 .enqueue(200, "{\"status\":200,\"data\":[{" +
                         "\"period\":\"2026-08\",\"documents_uploaded\":3," +
                         "\"signature_requests_completed\":2}]}")
@@ -88,6 +88,7 @@ class UserResourceTest {
         assertThat(http.capturedAt(0).getPath()).isEqualTo("/users/self");
         assertThat(user.getId()).isEqualTo("u1");
         assertThat(user.getIsPasswordSet()).isTrue();
+        assertThat(user.getLanguage()).isEqualTo("en");
         assertThat(rows).singleElement().satisfies(row -> {
             assertThat(row.getPeriod()).isEqualTo("2026-08");
             assertThat(row.getDocumentsUploaded()).isEqualTo(3);

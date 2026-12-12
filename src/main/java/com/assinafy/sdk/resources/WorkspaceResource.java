@@ -1,5 +1,6 @@
 package com.assinafy.sdk.resources;
 
+import com.assinafy.sdk.models.AccountIdentity;
 import com.assinafy.sdk.models.AccountUsage;
 import com.assinafy.sdk.models.NotificationPolicy;
 import com.assinafy.sdk.Logger;
@@ -12,8 +13,10 @@ import com.assinafy.sdk.models.Workspace;
 import com.assinafy.sdk.request.CreateWorkspaceRequest;
 import com.assinafy.sdk.request.UpdateWorkspaceRequest;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Workspace (account) resource — maps to the {@code /accounts} endpoints.
@@ -450,6 +453,7 @@ public class WorkspaceResource extends BaseResource {
      * <li>200: KPI series.</li>
      * <li>400: Invalid month.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>403: The caller lacks the required role or access to every team.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -612,7 +616,7 @@ public class WorkspaceResource extends BaseResource {
      * The workspace's plan and what is left of it, for a plan and credit meter. Nothing about prices or payments: those stay in the subscription operations. Not available to third-party OAuth applications (<code>403</code>), whatever their scopes: this is billing data. Assinafy's own apps can read it with the <code>account:read</code> scope.</p>
      * <p>Authentication: configured API key or bearer token.</p>
      * <p>Request: none.</p>
-     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": {"plan": "value", "documents_renewal_date": "value", "balances": {"documents": {"balance": 1, "limit": 1, "spent": 1}, "credits": {"balance": 1, "limit": 1, "spent": 1}}}}</pre>
+     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": {"plan": "Pro", "type": "plan", "features": [{"id":"f","code":"Teams","name":"Teams"}], "documents_renewal_date": "value", "balances": {"documents": {"balance": 1, "limit": 1, "spent": 1}, "credits": {"balance": 1, "limit": 1, "spent": 1}}}}</pre>
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: The usage.</li>
      * <li>401: Missing or invalid credentials.</li>
@@ -700,4 +704,74 @@ public class WorkspaceResource extends BaseResource {
         return call("Failed to update notification policy", () -> http.put(path, json), NotificationPolicy.class);
     }
 
+
+    private static final Set<String> IDENTITY_FIELDS = Set.of("name", "taxpayer_id", "phone_number", "email",
+            "municipal_inscription", "state_inscription", "company", "address");
+    private static final Set<String> ADDRESS_FIELDS = Set.of("line1", "line2", "house_number", "neighborhood",
+            "city", "state", "postal_code");
+
+    /**
+     * GET /v1/accounts/{accountId}/customer without a body. The workspace owner can read the
+     * account identity using an API key. OAuth applications and other users receive 403.
+     * HTTP 401 indicates invalid credentials and 500 a server failure.
+     * <pre>{@code
+     * {"status":200,"message":"","data":{"id":"i","name":"Example","taxpayer_id":"12345678000195",
+     * "phone_number":"11999999999","email":"owner@example.invalid","company":null,
+     * "municipal_inscription":null,"state_inscription":null,"created_at":"2026-12-10T12:00:00Z",
+     * "updated_at":"2026-12-10T12:00:00Z","address":{"line1":"Rua A","line2":null,
+     * "house_number":"1","neighborhood":"Centro","city":null,"state":null,"postal_code":"01310000"}}}
+     * }</pre>
+     * @param accountId workspace ID
+     * @return the identity, with null fields including address fields before the first save
+     * @throws ValidationException if the ID is invalid
+     */
+    public AccountIdentity getIdentity(String accountId) {
+        String path = "/accounts/" + pathSegment(accountId, "Account ID") + "/customer";
+        return call("Failed to read account identity", () -> http.get(path), AccountIdentity.class);
+    }
+
+    /**
+     * PUT /v1/accounts/{accountId}/customer. First save requires all fields in this example.
+     * Later updates can send just the changes. Optional fields are company, municipal_inscription,
+     * state_inscription and address fields line2, city and state. All values are strings.
+     * <pre>{@code
+     * {"name":"Example","taxpayer_id":"12345678000195","phone_number":"11999999999",
+     * "email":"owner@example.invalid","address":{"line1":"Rua A","house_number":"1",
+     * "neighborhood":"Centro","postal_code":"01310000"}}
+     * }</pre>
+     * HTTP 400 indicates missing or invalid fields. Permissions and other statuses match
+     * {@link #getIdentity(String)}.
+     * @param accountId workspace ID
+     * @param changes identity fields with an optional nested address map
+     * @return saved identity in the same form as {@link #getIdentity(String)}
+     * @throws ValidationException for invalid IDs, unknown fields, empty changes or malformed values
+     */
+    public AccountIdentity updateIdentity(String accountId, Map<String, ?> changes) {
+        String path = "/accounts/" + pathSegment(accountId, "Account ID") + "/customer";
+        var body = identityFields(changes, IDENTITY_FIELDS);
+        if (body.get("email") instanceof String email) requireEmail(email);
+        if (body.get("taxpayer_id") instanceof String taxId
+                && !taxId.replaceAll("[./-]", "").matches("[0-9]{11}|[A-Za-z0-9]{12}[0-9]{2}")) {
+            throw new ValidationException("Expected a CPF or CNPJ");
+        }
+        return call("Failed to update account identity", () -> http.put(path, serialise(body)), AccountIdentity.class);
+    }
+
+    private static Map<String, Object> identityFields(Map<?, ?> fields, Set<String> allowed) {
+        if (fields == null || fields.isEmpty()) throw new ValidationException("Identity fields are required");
+        Map<String, Object> body = new LinkedHashMap<>();
+        fields.forEach((key, value) -> {
+            if (!(key instanceof String field) || !allowed.contains(field)) {
+                throw new ValidationException("Unknown identity field");
+            }
+            if (field.equals("address") && value instanceof Map<?, ?> address) {
+                body.put(field, identityFields(address, ADDRESS_FIELDS));
+            } else if (!field.equals("address") && value instanceof String text) {
+                body.put(field, text);
+            } else {
+                throw new ValidationException("Invalid identity field: " + field);
+            }
+        });
+        return body;
+    }
 }

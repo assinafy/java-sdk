@@ -1,6 +1,6 @@
 # Assinafy Java SDK API reference
 
-This is the Java mapping of the official production OpenAPI document published at <https://api.assinafy.com.br/v1/docs/openapi.json>. It covers **144** of the **148** published operations — the numbered list below and [Scheduling, watchers and delivery tracking](#scheduling-watchers-and-delivery-tracking) — plus the routes listed under [Deployed extensions](#deployed-extensions). The four user-session operations (login and password management) are [not exposed](#not-exposed).
+This is the Java mapping of the official production OpenAPI document published at <https://api.assinafy.com.br/v1/docs/openapi.json>. It covers **158** of the **162** published operations across the numbered list, [teams, workspace identity and signer language](#teams-workspace-identity-and-signer-language) and [scheduling, watchers and delivery tracking](#scheduling-watchers-and-delivery-tracking). Additional routes appear under [Deployed extensions](#deployed-extensions). The four user-session operations (login and password management) are [not exposed](#not-exposed).
 
 ## Conventions
 
@@ -18,7 +18,7 @@ This is the Java mapping of the official production OpenAPI document published a
 - A `DigitalCertificate` signer requires a `virtual` assignment. Direct `collect` creation and estimation fail locally with `ValidationException.getErrors().get("code") == AssignmentResource.DIGITAL_CERTIFICATE_REQUIRES_VIRTUAL_METHOD` (`digital_certificate_requires_virtual_method`). For templates, the API derives the method from placed fields and rejects certificate signers when the result is `collect`.
 - Every rate-limited response carries `X-Rate-Limit-Limit`, `X-Rate-Limit-Remaining` and `X-Rate-Limit-Reset`, and a `429` adds `Retry-After` (seconds). `ApiException` (and so `RateLimitException`) returns them from `getRateLimitLimit()`, `getRateLimitRemaining()`, `getRateLimitReset()` and `getRetryAfter()`, each an `OptionalInt`.
 - Every method that takes a signer access code rejects a null or blank code with `ValidationException` and sends only that code — never the workspace API key or bearer token. Routes that also accept workspace credentials have separate `...AsWorkspace` methods.
-- The OAuth endpoints are the deliberate exception to the envelope rule. RFC 6749 §5.1/§5.2, OIDC Core §5.3.2 and RFC 8615 all require flat JSON, so `/oauth/token`, `/oauth/revoke`, `/oauth/userinfo` and the `.well-known` documents are neither wrapped nor unwrapped — the SDK decodes them as-is.
+- The OAuth endpoints are the deliberate exception to the envelope rule. RFC 6749 `5.1/`5.2, OIDC Core `5.3.2 and RFC 8615 all require flat JSON, so `/oauth/token`, `/oauth/revoke`, `/oauth/userinfo` and the `.well-known` documents are neither wrapped nor unwrapped — the SDK decodes them as-is.
 
 ## API operations
 
@@ -333,18 +333,18 @@ Documented statuses: `200` A page of assignments; `400` Neither `accountId` nor 
 
 Request body: **required**.
 
-`application/json`: object{`method!`: string enum[virtual, collect]; `signers!`: array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `step`: integer}>; `entries`: array<object{`page_id`: string; `fields`: array<object{`signer_id`: string; `field_id`: string; `display_settings`: [DisplaySettings](#schema-displaysettings)}>}>; `message`: string; `expires_at`: string (date-time); `copy_receivers`: array<string>; `reminder`: string enum[daily, weekly] or null; `max_total_credits`: number}.
+`application/json`: object{`method`: string enum[virtual, collect]; `signers`: array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `step`: integer}>; `entries`: array<object{`page_id`: string; `fields`: array<object{`signer_id`: string; `field_id`: string; `display_settings`: [DisplaySettings](#schema-displaysettings)}>}>; `message`: string; `expires_at`: string (date-time); `copy_receiver_ids`: array<string>; `reminder`: string enum[daily, weekly] or null; `max_total_credits`: number}.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `method` | string enum[virtual, collect] | yes | no | `virtual` signs without input fields; `collect` places input fields on pages. Signers with `DigitalCertificate` verification need `virtual` (`collect` returns `400`). |
-| `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `step`: integer}> | yes | no |  |
+| `method` | string enum[virtual, collect] | no | no | Defaults to `virtual`. `virtual` signs without input fields; `collect` places input fields on pages. Signers with `DigitalCertificate` verification need `virtual` (`collect` returns `400`). |
+| `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `step`: integer}> | conditional | no | Required for `virtual`. Direct `collect` creation can infer signers from the placed fields. Estimates and scheduled sends require explicit signers. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer verifies no code. With no channel, or `["Bypass"]`, it is sent no invitation and the response returns `notification_methods` as `["Bypass"]`; `Email` or `Whatsapp` deliver an invitation. `Bypass` is not a channel for other verification methods. An `embedded` signer takes `Bypass`, `Email` or `Whatsapp`. |
 | `signers[].sign_as` | string | no | yes | [Signing capacity](#signing-behavior), such as `Witness`; omitted/null means `Sign`. |
-| `entries` | array<object{`page_id`: string; `fields`: array<object{`signer_id`: string; `field_id`: string; `display_settings`: [DisplaySettings](#schema-displaysettings)}>}> | no | no | Required for `collect`: field placements per page. In `collect`, every signer listed in `signers` must appear once and own at least one field here; otherwise `400`. |
+| `entries` | array<object{`page_id`: string; `fields`: array<object{`signer_id`: string; `field_id`: string; `display_settings`: [DisplaySettings](#schema-displaysettings)}>}> | no | no | Required for `collect`, with at least one placed field. Each page requires `page_id` and `fields`. Each field requires `signer_id`, `field_id` and `display_settings`. In `collect`, every signer listed in `signers` must appear once and own at least one field here; otherwise `400`. |
 | `message` | string | no | no | Text included in the invitation email. |
 | `expires_at` | string (date-time) | no | no | ISO 8601; default is no expiration. Must be at least one hour in the future. A UTC offset in the value is honored (`2026-12-31T23:59:59-03:00` is `2027-01-01T02:59:59Z`); a value without one is read as UTC, and a date alone (`2026-12-31`) means 23:59 UTC that day. |
-| `copy_receivers` | array<string> | no | no | Signer IDs that only receive a copy. |
+| `copy_receiver_ids` | array<string> | no | no | Workspace signer IDs from `copyReceivers(...)` for delivery of the certified copy. Unknown IDs return 400. The response field is `copy_receivers`. |
 | `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders to each unsigned signer whose notification method is `Email`, counted from the invitation or last reminder: weekdays from 09:00 to 18:00 São Paulo time, up to five per signer. Each is charged as a manual e-mail reminder. Omit or send null for none. Unsupported values answer `400`; the free plan answers `403 PlanRestricted`. Set on creation only. Signing, document closure, expiration, a permanent bounce/spam report, or the signer calling **Stop automatic reminders** ends them; manual reminders and the deadline notice remain available. |
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend: refused with `409` and code `CreditCeilingExceeded`, nothing charged, when its `total_credits` is above this. Send the `total_credits` of the last estimate. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. |
 
@@ -356,7 +356,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Assignment](#schema-assignment) | no | no |  |
 
-Documented statuses: `200` The created assignment; `400` The body cannot make an assignment: a signer, method, step, field, expiration or reminder is missing or invalid, the document is not ready or already has one, or the workspace lacks the documents or credits it needs (e.g. `At least one signer is required.`).; `409` The request sent `max_total_credits` and costs more now: the client estimates again and decides. Nothing was created or charged.; `403` The free workspace exceeds three signers (`FreePlanSignerLimit`), automatic reminders are unavailable, the plan lacks a verification or notification method sent (`PlanRestricted`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership or a role.; `404` The document is not in the workspace.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The created assignment; `400` The body cannot make an assignment: a signer, copy receiver, method, step, field, expiration or reminder is missing or invalid, the document is not ready or already has one, or the workspace lacks the documents or credits it needs (e.g. `At least one signer is required.`).; `409` The request sent `max_total_credits` and costs more now: the client estimates again and decides. Nothing was created or charged.; `403` The free workspace exceeds three signers (`FreePlanSignerLimit`), automatic reminders are unavailable, the plan lacks a verification or notification method sent (`PlanRestricted`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership or a role.; `404` The document is not in the workspace.; `401` Missing or invalid credentials.; `500` Unexpected server error. `503` The daily email limit could not be checked. No assignment was created or charged.
 
 ### 14. Estimate assignment cost
 
@@ -439,7 +439,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [ResendCostEstimate](#schema-resendcostestimate) | no | no |  |
 
-Documented statuses: `200` Cost estimate; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Cost estimate; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team.
 
 ### 17. Reset assignment expiration
 
@@ -592,7 +592,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[DocumentContract](#schema-documentcontract)> | no | no |  |
 
-Documented statuses: `200` A page of contracts; `400` The request breaks a contract rule. `errors` has one entry per problem found: the `field` as sent (`null` when the request as a whole is refused), a stable `code` to translate, and the `message` in the platform's language; `message` at the top is the first entry's. The contract's own rules on the terms, and the external references' items, report every field that breaks one, an entry per field (its first problem); the other checks (the body, its fields, the contract's state, a renewal's or a link's conditions) stop at the first problem they find.  &#124; Code &#124; Field &#124; Refused when &#124; &#124;------&#124;-------&#124;--------------&#124; &#124; `InvalidBody` &#124; — &#124; The body is not a JSON object (a list, a bare value), or a `PUT` of contract terms sends no attribute. &#124; &#124; `UnknownField` &#124; the attribute &#124; The endpoint does not take the attribute; one entry per attribute. &#124; &#124; `NotSingleValue` &#124; the attribute &#124; On a `PUT` of contract terms, a list sent for a term that takes one value (every term but `metadata` and `external_references`). On a link, the same list answers the term's own code. &#124; &#124; `Required` &#124; `parent_document_id`, `relation_type`, `external_references[i].system`, `external_references[i].id` &#124; A first link without `parent_document_id` (a pending link that was removed meanwhile) or `relation_type`; an `external_references` item without `system` or `id` (`i` is its place in the list sent, from 0). &#124; &#124; `Invalid` &#124; the field &#124; The value is not of the field's type or form: `status` not one of the four; `currency` not three letters; `auto_renew` not a boolean; `owner_id` not a user id; `value` not a number; `counterparty_name` holding HTML; `metadata` not an object; `external_references` not a list, an item's `system` (`external_references[i].system`) with characters other than letters, digits, `_`, `-` and `.`, or its `id` (`external_references[i].id`) with an emoji or another 4-byte character; `parent_document_id` not text; `relation_type` not `amendment`, `renewal` or `termination`; `term` not a whole number from 1; `reason` not text. On the list: a filter sent as a list, a `status` not one of the four, `ending_within_days` not a whole number. &#124; &#124; `TooSmall`, `TooBig` &#124; the field &#124; `value` below 0 or above 9999999999999.99; `renewal_term_months` outside 1 to 600; `notice_period_days` (and the list's `ending_within_days`) outside 0 to 3650. &#124; &#124; `TooLong` &#124; the field &#124; `counterparty_name` over 255 characters, counting each emoji as stored (several characters); `counterparty_taxpayer_id` over 20; `reason` over 500; `external_references[i].system` over 64 or `external_references[i].id` over 255. &#124; &#124; `TooMany` &#124; `external_references` &#124; More than 20 items. &#124; &#124; `TooManyDecimals` &#124; `value` &#124; More than two decimal places. &#124; &#124; `InvalidDate` &#124; `start_date`, `end_date`, `updated_at`; the list's `end_date_from`, `end_date_to` &#124; Not a date as `YYYY-MM-DD` (an impossible one such as `2026-02-30` included); `updated_at` not a date and time as the API writes it (`2026-10-23T12:00:00Z`, or with an offset). &#124; &#124; `DateTooEarly` &#124; `start_date`, `end_date` &#124; Before the year 1000. &#124; &#124; `DateTooLate` &#124; `end_date` &#124; A renewal by the term would pass 9999-12-31. &#124; &#124; `EndBeforeStart` &#124; `end_date` &#124; Before `start_date`. &#124; &#124; `InvalidTaxpayerId` &#124; `counterparty_taxpayer_id` &#124; Not a valid CPF or CNPJ (formatted or not). &#124; &#124; `NotAMember` &#124; `owner_id` &#124; Not an active member of the workspace. &#124; &#124; `TooManyKeys` &#124; `metadata` &#124; More than 50 keys. &#124; &#124; `InvalidKey` &#124; `metadata` &#124; A key that is not 1 to 40 letters, digits, `_`, `-` or `.`. &#124; &#124; `InvalidValue` &#124; `metadata` &#124; A value that is not plain text of at most 500 characters. &#124; &#124; `NumberUnderDateKey` &#124; `metadata` &#124; A number under a key ending in `_at`, or `stuck_since`: those keys hold text only. &#124; &#124; `ListKeys` &#124; `metadata` &#124; Keys `0`, `1`, `2`…, which would read back as a list. &#124; &#124; `DuplicateReference` &#124; `external_references` &#124; Two items the database takes for one (accents, `ß` and `ss`); items equal case aside are merged, not refused. &#124; &#124; `StatusNotSettable` &#124; `status` &#124; A tracked contract sent `expired` or `terminated`, or a closed one sent `draft` or `active`: a contract is closed by terminating it and reopened by renewing it. &#124; &#124; `CannotReturnToDraft` &#124; `status` &#124; An `active` contract sent `draft`. &#124; &#124; `ExpiredNeedsPastEndDate` &#124; `end_date` &#124; New terms with status `expired` and no `end_date` before today. &#124; &#124; `TerminatedNeedsEndDate` &#124; `end_date` &#124; New terms with status `terminated` and no `end_date`. &#124; &#124; `UnsignableDocument` &#124; — &#124; New terms, or a first link, on a cancelled, declined or expired document. Terms or a link already on one stay editable. &#124; &#124; `DocumentIsAmendment` &#124; — &#124; Terms of its own for a document linked as an amendment: its terms are the changes it makes. &#124; &#124; `DocumentHasOwnTerms` &#124; — &#124; A link for a document that tracks a contract of its own: a document is a contract or an amendment, never both. &#124; &#124; `ParentHasNoTerms` &#124; `parent_document_id` &#124; The parent named has no contract terms, nor amends a contract that has. &#124; &#124; `ParentTerminated` &#124; `parent_document_id` &#124; The parent contract is terminated. &#124; &#124; `NoTermChanged` &#124; — &#124; An `amendment` that changes no term, also by dropping its last one. A `renewal` or `termination` may change none. &#124; &#124; `TermNotAllowed` &#124; the term &#124; A term the relation type cannot change: a `renewal` changes only `end_date` and `value`, a `termination` only `end_date`. &#124; &#124; `AmendmentApplied` &#124; — &#124; The amendment applied when its document was signed and can no longer change. &#124; &#124; `TermOrEndDateRequired` &#124; — &#124; A renewal sends neither `term` nor `end_date`. &#124; &#124; `TermMismatch` &#124; `term` &#124; Not the contract's current term: the renewal already happened. &#124; &#124; `ContractTerminated` &#124; — &#124; A renewal of a terminated contract. &#124; &#124; `EndDateRequired` &#124; `end_date` &#124; A renewal by the term, or a `renewal` link without `end_date`, of a contract without an end date. &#124; &#124; `EndDateNotAfterCurrent` &#124; `end_date` &#124; A renewal, or a `renewal` link, to a date not after the current end date. &#124; &#124; `AlreadyTerminated` &#124; — &#124; A termination of a contract already terminated. &#124;  A body that is not valid JSON is refused before it reaches these endpoints, with the platform's `400` and no `errors`. A link is also checked against what applying it today would give the parent, so a delta the contract would refuse comes back with the contract's own codes.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` A page of contracts; `400` [Contract validation errors](#contract-validation-errors); `401` Missing or invalid credentials.; `500` Unexpected server error..
 
 ### 22. Get a document's contract terms
 
@@ -661,7 +661,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [DocumentContract](#schema-documentcontract) or [DocumentContractAmendment](#schema-documentcontractamendment) | no | no |  |
 
-Documented statuses: `200` The contract terms as saved, or the amendment as linked; `400` The request breaks a contract rule. `errors` has one entry per problem found: the `field` as sent (`null` when the request as a whole is refused), a stable `code` to translate, and the `message` in the platform's language; `message` at the top is the first entry's. The contract's own rules on the terms, and the external references' items, report every field that breaks one, an entry per field (its first problem); the other checks (the body, its fields, the contract's state, a renewal's or a link's conditions) stop at the first problem they find.  &#124; Code &#124; Field &#124; Refused when &#124; &#124;------&#124;-------&#124;--------------&#124; &#124; `InvalidBody` &#124; — &#124; The body is not a JSON object (a list, a bare value), or a `PUT` of contract terms sends no attribute. &#124; &#124; `UnknownField` &#124; the attribute &#124; The endpoint does not take the attribute; one entry per attribute. &#124; &#124; `NotSingleValue` &#124; the attribute &#124; On a `PUT` of contract terms, a list sent for a term that takes one value (every term but `metadata` and `external_references`). On a link, the same list answers the term's own code. &#124; &#124; `Required` &#124; `parent_document_id`, `relation_type`, `external_references[i].system`, `external_references[i].id` &#124; A first link without `parent_document_id` (a pending link that was removed meanwhile) or `relation_type`; an `external_references` item without `system` or `id` (`i` is its place in the list sent, from 0). &#124; &#124; `Invalid` &#124; the field &#124; The value is not of the field's type or form: `status` not one of the four; `currency` not three letters; `auto_renew` not a boolean; `owner_id` not a user id; `value` not a number; `counterparty_name` holding HTML; `metadata` not an object; `external_references` not a list, an item's `system` (`external_references[i].system`) with characters other than letters, digits, `_`, `-` and `.`, or its `id` (`external_references[i].id`) with an emoji or another 4-byte character; `parent_document_id` not text; `relation_type` not `amendment`, `renewal` or `termination`; `term` not a whole number from 1; `reason` not text. On the list: a filter sent as a list, a `status` not one of the four, `ending_within_days` not a whole number. &#124; &#124; `TooSmall`, `TooBig` &#124; the field &#124; `value` below 0 or above 9999999999999.99; `renewal_term_months` outside 1 to 600; `notice_period_days` (and the list's `ending_within_days`) outside 0 to 3650. &#124; &#124; `TooLong` &#124; the field &#124; `counterparty_name` over 255 characters, counting each emoji as stored (several characters); `counterparty_taxpayer_id` over 20; `reason` over 500; `external_references[i].system` over 64 or `external_references[i].id` over 255. &#124; &#124; `TooMany` &#124; `external_references` &#124; More than 20 items. &#124; &#124; `TooManyDecimals` &#124; `value` &#124; More than two decimal places. &#124; &#124; `InvalidDate` &#124; `start_date`, `end_date`, `updated_at`; the list's `end_date_from`, `end_date_to` &#124; Not a date as `YYYY-MM-DD` (an impossible one such as `2026-02-30` included); `updated_at` not a date and time as the API writes it (`2026-10-23T12:00:00Z`, or with an offset). &#124; &#124; `DateTooEarly` &#124; `start_date`, `end_date` &#124; Before the year 1000. &#124; &#124; `DateTooLate` &#124; `end_date` &#124; A renewal by the term would pass 9999-12-31. &#124; &#124; `EndBeforeStart` &#124; `end_date` &#124; Before `start_date`. &#124; &#124; `InvalidTaxpayerId` &#124; `counterparty_taxpayer_id` &#124; Not a valid CPF or CNPJ (formatted or not). &#124; &#124; `NotAMember` &#124; `owner_id` &#124; Not an active member of the workspace. &#124; &#124; `TooManyKeys` &#124; `metadata` &#124; More than 50 keys. &#124; &#124; `InvalidKey` &#124; `metadata` &#124; A key that is not 1 to 40 letters, digits, `_`, `-` or `.`. &#124; &#124; `InvalidValue` &#124; `metadata` &#124; A value that is not plain text of at most 500 characters. &#124; &#124; `NumberUnderDateKey` &#124; `metadata` &#124; A number under a key ending in `_at`, or `stuck_since`: those keys hold text only. &#124; &#124; `ListKeys` &#124; `metadata` &#124; Keys `0`, `1`, `2`…, which would read back as a list. &#124; &#124; `DuplicateReference` &#124; `external_references` &#124; Two items the database takes for one (accents, `ß` and `ss`); items equal case aside are merged, not refused. &#124; &#124; `StatusNotSettable` &#124; `status` &#124; A tracked contract sent `expired` or `terminated`, or a closed one sent `draft` or `active`: a contract is closed by terminating it and reopened by renewing it. &#124; &#124; `CannotReturnToDraft` &#124; `status` &#124; An `active` contract sent `draft`. &#124; &#124; `ExpiredNeedsPastEndDate` &#124; `end_date` &#124; New terms with status `expired` and no `end_date` before today. &#124; &#124; `TerminatedNeedsEndDate` &#124; `end_date` &#124; New terms with status `terminated` and no `end_date`. &#124; &#124; `UnsignableDocument` &#124; — &#124; New terms, or a first link, on a cancelled, declined or expired document. Terms or a link already on one stay editable. &#124; &#124; `DocumentIsAmendment` &#124; — &#124; Terms of its own for a document linked as an amendment: its terms are the changes it makes. &#124; &#124; `DocumentHasOwnTerms` &#124; — &#124; A link for a document that tracks a contract of its own: a document is a contract or an amendment, never both. &#124; &#124; `ParentHasNoTerms` &#124; `parent_document_id` &#124; The parent named has no contract terms, nor amends a contract that has. &#124; &#124; `ParentTerminated` &#124; `parent_document_id` &#124; The parent contract is terminated. &#124; &#124; `NoTermChanged` &#124; — &#124; An `amendment` that changes no term, also by dropping its last one. A `renewal` or `termination` may change none. &#124; &#124; `TermNotAllowed` &#124; the term &#124; A term the relation type cannot change: a `renewal` changes only `end_date` and `value`, a `termination` only `end_date`. &#124; &#124; `AmendmentApplied` &#124; — &#124; The amendment applied when its document was signed and can no longer change. &#124; &#124; `TermOrEndDateRequired` &#124; — &#124; A renewal sends neither `term` nor `end_date`. &#124; &#124; `TermMismatch` &#124; `term` &#124; Not the contract's current term: the renewal already happened. &#124; &#124; `ContractTerminated` &#124; — &#124; A renewal of a terminated contract. &#124; &#124; `EndDateRequired` &#124; `end_date` &#124; A renewal by the term, or a `renewal` link without `end_date`, of a contract without an end date. &#124; &#124; `EndDateNotAfterCurrent` &#124; `end_date` &#124; A renewal, or a `renewal` link, to a date not after the current end date. &#124; &#124; `AlreadyTerminated` &#124; — &#124; A termination of a contract already terminated. &#124;  A body that is not valid JSON is refused before it reaches these endpoints, with the platform's `400` and no `errors`. A link is also checked against what applying it today would give the parent, so a delta the contract would refuse comes back with the contract's own codes.; `403` Contract tracking is not available to the workspace (`PlanRestricted`): its current subscription lacks it (a custom contract that leaves it out, or an administrator's removal), or it is turned off for the whole service. It comes with every standard plan, the free plan too.; `409` The write sent the `updated_at` it read the contract (or the amendment link) with, and the contract changed since: by another user, an integration or the hourly run. Nothing was written. Read it again, check the change still applies, and send it with the new `updated_at`.; `404` The document is not in the workspace, the `parent_document_id` names a document outside it, or `parent_document_id: null` is sent for a document that is not an amendment.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The contract terms as saved, or the amendment as linked; `400` [Contract validation errors](#contract-validation-errors); `403` Contract tracking is not available to the workspace (`PlanRestricted`): its current subscription lacks it (a custom contract that leaves it out, or an administrator's removal), or it is turned off for the whole service. It comes with every standard plan, the free plan too.; `409` The write sent the `updated_at` it read the contract (or the amendment link) with, and the contract changed since: by another user, an integration or the hourly run. Nothing was written. Read it again, check the change still applies, and send it with the new `updated_at`.; `404` The document is not in the workspace, the `parent_document_id` names a document outside it, or `parent_document_id: null` is sent for a document that is not an amendment.; `401` Missing or invalid credentials.; `500` Unexpected server error..
 
 ### 24. List the contracts related to a document
 
@@ -719,7 +719,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [DocumentContract](#schema-documentcontract) | no | no |  |
 
-Documented statuses: `200` The renewed contract; `400` The request breaks a contract rule. `errors` has one entry per problem found: the `field` as sent (`null` when the request as a whole is refused), a stable `code` to translate, and the `message` in the platform's language; `message` at the top is the first entry's. The contract's own rules on the terms, and the external references' items, report every field that breaks one, an entry per field (its first problem); the other checks (the body, its fields, the contract's state, a renewal's or a link's conditions) stop at the first problem they find.  &#124; Code &#124; Field &#124; Refused when &#124; &#124;------&#124;-------&#124;--------------&#124; &#124; `InvalidBody` &#124; — &#124; The body is not a JSON object (a list, a bare value), or a `PUT` of contract terms sends no attribute. &#124; &#124; `UnknownField` &#124; the attribute &#124; The endpoint does not take the attribute; one entry per attribute. &#124; &#124; `NotSingleValue` &#124; the attribute &#124; On a `PUT` of contract terms, a list sent for a term that takes one value (every term but `metadata` and `external_references`). On a link, the same list answers the term's own code. &#124; &#124; `Required` &#124; `parent_document_id`, `relation_type`, `external_references[i].system`, `external_references[i].id` &#124; A first link without `parent_document_id` (a pending link that was removed meanwhile) or `relation_type`; an `external_references` item without `system` or `id` (`i` is its place in the list sent, from 0). &#124; &#124; `Invalid` &#124; the field &#124; The value is not of the field's type or form: `status` not one of the four; `currency` not three letters; `auto_renew` not a boolean; `owner_id` not a user id; `value` not a number; `counterparty_name` holding HTML; `metadata` not an object; `external_references` not a list, an item's `system` (`external_references[i].system`) with characters other than letters, digits, `_`, `-` and `.`, or its `id` (`external_references[i].id`) with an emoji or another 4-byte character; `parent_document_id` not text; `relation_type` not `amendment`, `renewal` or `termination`; `term` not a whole number from 1; `reason` not text. On the list: a filter sent as a list, a `status` not one of the four, `ending_within_days` not a whole number. &#124; &#124; `TooSmall`, `TooBig` &#124; the field &#124; `value` below 0 or above 9999999999999.99; `renewal_term_months` outside 1 to 600; `notice_period_days` (and the list's `ending_within_days`) outside 0 to 3650. &#124; &#124; `TooLong` &#124; the field &#124; `counterparty_name` over 255 characters, counting each emoji as stored (several characters); `counterparty_taxpayer_id` over 20; `reason` over 500; `external_references[i].system` over 64 or `external_references[i].id` over 255. &#124; &#124; `TooMany` &#124; `external_references` &#124; More than 20 items. &#124; &#124; `TooManyDecimals` &#124; `value` &#124; More than two decimal places. &#124; &#124; `InvalidDate` &#124; `start_date`, `end_date`, `updated_at`; the list's `end_date_from`, `end_date_to` &#124; Not a date as `YYYY-MM-DD` (an impossible one such as `2026-02-30` included); `updated_at` not a date and time as the API writes it (`2026-10-23T12:00:00Z`, or with an offset). &#124; &#124; `DateTooEarly` &#124; `start_date`, `end_date` &#124; Before the year 1000. &#124; &#124; `DateTooLate` &#124; `end_date` &#124; A renewal by the term would pass 9999-12-31. &#124; &#124; `EndBeforeStart` &#124; `end_date` &#124; Before `start_date`. &#124; &#124; `InvalidTaxpayerId` &#124; `counterparty_taxpayer_id` &#124; Not a valid CPF or CNPJ (formatted or not). &#124; &#124; `NotAMember` &#124; `owner_id` &#124; Not an active member of the workspace. &#124; &#124; `TooManyKeys` &#124; `metadata` &#124; More than 50 keys. &#124; &#124; `InvalidKey` &#124; `metadata` &#124; A key that is not 1 to 40 letters, digits, `_`, `-` or `.`. &#124; &#124; `InvalidValue` &#124; `metadata` &#124; A value that is not plain text of at most 500 characters. &#124; &#124; `NumberUnderDateKey` &#124; `metadata` &#124; A number under a key ending in `_at`, or `stuck_since`: those keys hold text only. &#124; &#124; `ListKeys` &#124; `metadata` &#124; Keys `0`, `1`, `2`…, which would read back as a list. &#124; &#124; `DuplicateReference` &#124; `external_references` &#124; Two items the database takes for one (accents, `ß` and `ss`); items equal case aside are merged, not refused. &#124; &#124; `StatusNotSettable` &#124; `status` &#124; A tracked contract sent `expired` or `terminated`, or a closed one sent `draft` or `active`: a contract is closed by terminating it and reopened by renewing it. &#124; &#124; `CannotReturnToDraft` &#124; `status` &#124; An `active` contract sent `draft`. &#124; &#124; `ExpiredNeedsPastEndDate` &#124; `end_date` &#124; New terms with status `expired` and no `end_date` before today. &#124; &#124; `TerminatedNeedsEndDate` &#124; `end_date` &#124; New terms with status `terminated` and no `end_date`. &#124; &#124; `UnsignableDocument` &#124; — &#124; New terms, or a first link, on a cancelled, declined or expired document. Terms or a link already on one stay editable. &#124; &#124; `DocumentIsAmendment` &#124; — &#124; Terms of its own for a document linked as an amendment: its terms are the changes it makes. &#124; &#124; `DocumentHasOwnTerms` &#124; — &#124; A link for a document that tracks a contract of its own: a document is a contract or an amendment, never both. &#124; &#124; `ParentHasNoTerms` &#124; `parent_document_id` &#124; The parent named has no contract terms, nor amends a contract that has. &#124; &#124; `ParentTerminated` &#124; `parent_document_id` &#124; The parent contract is terminated. &#124; &#124; `NoTermChanged` &#124; — &#124; An `amendment` that changes no term, also by dropping its last one. A `renewal` or `termination` may change none. &#124; &#124; `TermNotAllowed` &#124; the term &#124; A term the relation type cannot change: a `renewal` changes only `end_date` and `value`, a `termination` only `end_date`. &#124; &#124; `AmendmentApplied` &#124; — &#124; The amendment applied when its document was signed and can no longer change. &#124; &#124; `TermOrEndDateRequired` &#124; — &#124; A renewal sends neither `term` nor `end_date`. &#124; &#124; `TermMismatch` &#124; `term` &#124; Not the contract's current term: the renewal already happened. &#124; &#124; `ContractTerminated` &#124; — &#124; A renewal of a terminated contract. &#124; &#124; `EndDateRequired` &#124; `end_date` &#124; A renewal by the term, or a `renewal` link without `end_date`, of a contract without an end date. &#124; &#124; `EndDateNotAfterCurrent` &#124; `end_date` &#124; A renewal, or a `renewal` link, to a date not after the current end date. &#124; &#124; `AlreadyTerminated` &#124; — &#124; A termination of a contract already terminated. &#124;  A body that is not valid JSON is refused before it reaches these endpoints, with the platform's `400` and no `errors`. A link is also checked against what applying it today would give the parent, so a delta the contract would refuse comes back with the contract's own codes.; `403` Contract tracking is not available to the workspace (`PlanRestricted`): its current subscription lacks it (a custom contract that leaves it out, or an administrator's removal), or it is turned off for the whole service. It comes with every standard plan, the free plan too.; `409` The write sent the `updated_at` it read the contract (or the amendment link) with, and the contract changed since: by another user, an integration or the hourly run. Nothing was written. Read it again, check the change still applies, and send it with the new `updated_at`.; `404` The document is not in the workspace (`Document not found.`), or carries no contract terms (on a read: neither its own nor those of a contract it amends whose document still exists). Only the second has a `code`, `NoContractTerms`, so a document without terms can be told from one that is not there.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The renewed contract; `400` [Contract validation errors](#contract-validation-errors); `403` Contract tracking is not available to the workspace (`PlanRestricted`): its current subscription lacks it (a custom contract that leaves it out, or an administrator's removal), or it is turned off for the whole service. It comes with every standard plan, the free plan too.; `409` The write sent the `updated_at` it read the contract (or the amendment link) with, and the contract changed since: by another user, an integration or the hourly run. Nothing was written. Read it again, check the change still applies, and send it with the new `updated_at`.; `404` The document is not in the workspace (`Document not found.`), or carries no contract terms (on a read: neither its own nor those of a contract it amends whose document still exists). Only the second has a `code`, `NoContractTerms`, so a document without terms can be told from one that is not there.; `401` Missing or invalid credentials.; `500` Unexpected server error..
 
 ### 26. Terminate a contract
 
@@ -750,7 +750,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [DocumentContract](#schema-documentcontract) | no | no |  |
 
-Documented statuses: `200` The terminated contract; `400` The request breaks a contract rule. `errors` has one entry per problem found: the `field` as sent (`null` when the request as a whole is refused), a stable `code` to translate, and the `message` in the platform's language; `message` at the top is the first entry's. The contract's own rules on the terms, and the external references' items, report every field that breaks one, an entry per field (its first problem); the other checks (the body, its fields, the contract's state, a renewal's or a link's conditions) stop at the first problem they find.  &#124; Code &#124; Field &#124; Refused when &#124; &#124;------&#124;-------&#124;--------------&#124; &#124; `InvalidBody` &#124; — &#124; The body is not a JSON object (a list, a bare value), or a `PUT` of contract terms sends no attribute. &#124; &#124; `UnknownField` &#124; the attribute &#124; The endpoint does not take the attribute; one entry per attribute. &#124; &#124; `NotSingleValue` &#124; the attribute &#124; On a `PUT` of contract terms, a list sent for a term that takes one value (every term but `metadata` and `external_references`). On a link, the same list answers the term's own code. &#124; &#124; `Required` &#124; `parent_document_id`, `relation_type`, `external_references[i].system`, `external_references[i].id` &#124; A first link without `parent_document_id` (a pending link that was removed meanwhile) or `relation_type`; an `external_references` item without `system` or `id` (`i` is its place in the list sent, from 0). &#124; &#124; `Invalid` &#124; the field &#124; The value is not of the field's type or form: `status` not one of the four; `currency` not three letters; `auto_renew` not a boolean; `owner_id` not a user id; `value` not a number; `counterparty_name` holding HTML; `metadata` not an object; `external_references` not a list, an item's `system` (`external_references[i].system`) with characters other than letters, digits, `_`, `-` and `.`, or its `id` (`external_references[i].id`) with an emoji or another 4-byte character; `parent_document_id` not text; `relation_type` not `amendment`, `renewal` or `termination`; `term` not a whole number from 1; `reason` not text. On the list: a filter sent as a list, a `status` not one of the four, `ending_within_days` not a whole number. &#124; &#124; `TooSmall`, `TooBig` &#124; the field &#124; `value` below 0 or above 9999999999999.99; `renewal_term_months` outside 1 to 600; `notice_period_days` (and the list's `ending_within_days`) outside 0 to 3650. &#124; &#124; `TooLong` &#124; the field &#124; `counterparty_name` over 255 characters, counting each emoji as stored (several characters); `counterparty_taxpayer_id` over 20; `reason` over 500; `external_references[i].system` over 64 or `external_references[i].id` over 255. &#124; &#124; `TooMany` &#124; `external_references` &#124; More than 20 items. &#124; &#124; `TooManyDecimals` &#124; `value` &#124; More than two decimal places. &#124; &#124; `InvalidDate` &#124; `start_date`, `end_date`, `updated_at`; the list's `end_date_from`, `end_date_to` &#124; Not a date as `YYYY-MM-DD` (an impossible one such as `2026-02-30` included); `updated_at` not a date and time as the API writes it (`2026-10-23T12:00:00Z`, or with an offset). &#124; &#124; `DateTooEarly` &#124; `start_date`, `end_date` &#124; Before the year 1000. &#124; &#124; `DateTooLate` &#124; `end_date` &#124; A renewal by the term would pass 9999-12-31. &#124; &#124; `EndBeforeStart` &#124; `end_date` &#124; Before `start_date`. &#124; &#124; `InvalidTaxpayerId` &#124; `counterparty_taxpayer_id` &#124; Not a valid CPF or CNPJ (formatted or not). &#124; &#124; `NotAMember` &#124; `owner_id` &#124; Not an active member of the workspace. &#124; &#124; `TooManyKeys` &#124; `metadata` &#124; More than 50 keys. &#124; &#124; `InvalidKey` &#124; `metadata` &#124; A key that is not 1 to 40 letters, digits, `_`, `-` or `.`. &#124; &#124; `InvalidValue` &#124; `metadata` &#124; A value that is not plain text of at most 500 characters. &#124; &#124; `NumberUnderDateKey` &#124; `metadata` &#124; A number under a key ending in `_at`, or `stuck_since`: those keys hold text only. &#124; &#124; `ListKeys` &#124; `metadata` &#124; Keys `0`, `1`, `2`…, which would read back as a list. &#124; &#124; `DuplicateReference` &#124; `external_references` &#124; Two items the database takes for one (accents, `ß` and `ss`); items equal case aside are merged, not refused. &#124; &#124; `StatusNotSettable` &#124; `status` &#124; A tracked contract sent `expired` or `terminated`, or a closed one sent `draft` or `active`: a contract is closed by terminating it and reopened by renewing it. &#124; &#124; `CannotReturnToDraft` &#124; `status` &#124; An `active` contract sent `draft`. &#124; &#124; `ExpiredNeedsPastEndDate` &#124; `end_date` &#124; New terms with status `expired` and no `end_date` before today. &#124; &#124; `TerminatedNeedsEndDate` &#124; `end_date` &#124; New terms with status `terminated` and no `end_date`. &#124; &#124; `UnsignableDocument` &#124; — &#124; New terms, or a first link, on a cancelled, declined or expired document. Terms or a link already on one stay editable. &#124; &#124; `DocumentIsAmendment` &#124; — &#124; Terms of its own for a document linked as an amendment: its terms are the changes it makes. &#124; &#124; `DocumentHasOwnTerms` &#124; — &#124; A link for a document that tracks a contract of its own: a document is a contract or an amendment, never both. &#124; &#124; `ParentHasNoTerms` &#124; `parent_document_id` &#124; The parent named has no contract terms, nor amends a contract that has. &#124; &#124; `ParentTerminated` &#124; `parent_document_id` &#124; The parent contract is terminated. &#124; &#124; `NoTermChanged` &#124; — &#124; An `amendment` that changes no term, also by dropping its last one. A `renewal` or `termination` may change none. &#124; &#124; `TermNotAllowed` &#124; the term &#124; A term the relation type cannot change: a `renewal` changes only `end_date` and `value`, a `termination` only `end_date`. &#124; &#124; `AmendmentApplied` &#124; — &#124; The amendment applied when its document was signed and can no longer change. &#124; &#124; `TermOrEndDateRequired` &#124; — &#124; A renewal sends neither `term` nor `end_date`. &#124; &#124; `TermMismatch` &#124; `term` &#124; Not the contract's current term: the renewal already happened. &#124; &#124; `ContractTerminated` &#124; — &#124; A renewal of a terminated contract. &#124; &#124; `EndDateRequired` &#124; `end_date` &#124; A renewal by the term, or a `renewal` link without `end_date`, of a contract without an end date. &#124; &#124; `EndDateNotAfterCurrent` &#124; `end_date` &#124; A renewal, or a `renewal` link, to a date not after the current end date. &#124; &#124; `AlreadyTerminated` &#124; — &#124; A termination of a contract already terminated. &#124;  A body that is not valid JSON is refused before it reaches these endpoints, with the platform's `400` and no `errors`. A link is also checked against what applying it today would give the parent, so a delta the contract would refuse comes back with the contract's own codes.; `403` Contract tracking is not available to the workspace (`PlanRestricted`): its current subscription lacks it (a custom contract that leaves it out, or an administrator's removal), or it is turned off for the whole service. It comes with every standard plan, the free plan too.; `409` The write sent the `updated_at` it read the contract (or the amendment link) with, and the contract changed since: by another user, an integration or the hourly run. Nothing was written. Read it again, check the change still applies, and send it with the new `updated_at`.; `404` The document is not in the workspace (`Document not found.`), or carries no contract terms (on a read: neither its own nor those of a contract it amends whose document still exists). Only the second has a `code`, `NoContractTerms`, so a document without terms can be told from one that is not there.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The terminated contract; `400` [Contract validation errors](#contract-validation-errors); `403` Contract tracking is not available to the workspace (`PlanRestricted`): its current subscription lacks it (a custom contract that leaves it out, or an administrator's removal), or it is turned off for the whole service. It comes with every standard plan, the free plan too.; `409` The write sent the `updated_at` it read the contract (or the amendment link) with, and the contract changed since: by another user, an integration or the hourly run. Nothing was written. Read it again, check the change still applies, and send it with the new `updated_at`.; `404` The document is not in the workspace (`Document not found.`), or carries no contract terms (on a read: neither its own nor those of a contract it amends whose document still exists). Only the second has a `code`, `NoContractTerms`, so a document without terms can be told from one that is not there.; `401` Missing or invalid credentials.; `500` Unexpected server error..
 
 ### 27. List documents
 
@@ -785,7 +785,7 @@ Documented statuses: `200` A page of documents; `400` `envelope_id` refused as s
 
 ### 28. Upload and create document
 
-- **Java:** `client.documents()` — `DocumentResource: public Document upload(byte[] fileData, String fileName)`; `client.documents()` — `DocumentResource: public Document upload(byte[] fileData, String fileName, Map<String, Object> metadata, String accountId)`
+- **Java:** `client.documents()` — `DocumentResource: public Document upload(byte[] fileData, String fileName)`; `client.documents()` — `DocumentResource: public Document upload(byte[] fileData, String fileName, Map<String, Object> metadata, String accountId)`, `public Document upload(byte[] fileData, String fileName, Map<String, Object> metadata, String accountId, String teamId)`
 - **HTTP:** `POST /v1/accounts/{accountId}/documents`
 - **Auth:** Bearer token or `X-Api-Key`
 - **Contract notes:** Create a document from an uploaded file: PDF, or a Word or OpenDocument text file (`.doc`, `.docx`, `.odt`), which is converted to PDF. Maximum file size 25MB; maximum 2000 pages.
@@ -796,11 +796,12 @@ Documented statuses: `200` A page of documents; `400` `envelope_id` refused as s
 
 Request body: **required**.
 
-`multipart/form-data`: object{`file!`: string (binary)}.
+`multipart/form-data`: object{`file!`: string (binary), `team_id`: string}.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
 | `file` | string (binary) | yes | no | The file to upload: PDF, DOC, DOCX or ODT. |
+| `team_id` | string | no | no | File under a team at upload. Omit for workspace visibility. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [Document](#schema-document)}.
 
@@ -888,7 +889,7 @@ Documented statuses: `200` The document; `404` The requested resource does not e
 
 ### 32. Delete document
 
-- **Java:** `client.documents()` — `DocumentResource: public void delete(String documentId)`
+- **Java:** `client.documents()` — `DocumentResource: public void delete(String documentId)`, `public void delete(String documentId, boolean unassignedOnly)`
 - **HTTP:** `DELETE /v1/documents/{documentId}`
 - **Auth:** Bearer token or `X-Api-Key`
 - **Contract notes:** Delete a document by its ID. Only documents in a deletable status can be removed (see GET /v1/documents/statuses). A document out for signature (`pending_signature`) or held for an identity review (`pending_identity_review`) is cancelled first, as [Cancel document](#133-cancel-document) cancels it: its signers and owner are told, and the cancellation is recorded. To cancel it and keep it, use `cancel(documentId)` instead. A document of an envelope, or one taken out of it, can't be deleted while any of the envelope's documents is open: cancel the envelope (`PUT /v1/accounts/{accountId}/envelopes/{envelopeId}/cancel`) first.
@@ -896,6 +897,7 @@ Documented statuses: `200` The document; `404` The requested resource does not e
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
 | `documentId` | path | string | yes | Document ID. |
+| `unassigned_only` | query | boolean | no | True refuses deletion if any assignment exists (409 `DocumentAssigned`). A pending scheduled send does not count as an assignment and will fail if the document is deleted. The one-argument method omits the guard. |
 
 Request body: none.
 
@@ -907,7 +909,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no |  |
 
-Documented statuses: `200` Document deleted; `404` The requested resource does not exist.; `409` The document belongs to an envelope that is still open (`EnvelopeOpen`).; `400` The document is certificated, or still being uploaded or processed.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Document deleted; `404` The requested resource does not exist.; `409` The document belongs to an open envelope (`EnvelopeOpen`) or the guarded deletion found an assignment (`DocumentAssigned`).; `400` The document is certificated, or still being uploaded or processed.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `401` Missing or invalid credentials.; `500` Unexpected server error..
 
 ### 33. Rename document
 
@@ -1002,7 +1004,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Tag](#schema-tag)> | no | no |  |
 
-Documented statuses: `200` Attached tags; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Attached tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team.
 
 ### 37. Replace document tags
 
@@ -1032,7 +1034,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Tag](#schema-tag)> | no | no |  |
 
-Documented statuses: `200` Updated tags; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Updated tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team.
 
 ### 38. Attach document tags
 
@@ -1062,7 +1064,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Tag](#schema-tag)> | no | no |  |
 
-Documented statuses: `200` Attached tags; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Attached tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team.
 
 ### 39. Detach document tag
 
@@ -1087,7 +1089,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | object{`detached`: boolean} | no | no |  |
 
-Documented statuses: `200` Tag detached; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Tag detached; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team.
 
 ### 40. List embed origins
 
@@ -1916,7 +1918,7 @@ Documented statuses: `200` The updated preferences; `400` One or more fields fai
 - **Java:** `client.oauth()` — `OAuthResource: public OAuthTokens exchangeCode(OAuthClient client, String code, String codeVerifier, String redirectUri)`; `client.oauth()` — `OAuthResource: public OAuthTokens refreshToken(OAuthClient client, String refreshToken)`
 - **HTTP:** `POST /v1/oauth/token`
 - **Auth:** Public; any path/body token is still required
-- **Contract notes:** Implements the RFC 6749 §5.1/§5.2 token-endpoint body contract in      *         both directions: a successful exchange returns a flat JSON object with      *         `access_token` at the top level, and a failure returns a flat      *         `{error, error_description}` object — neither is wrapped in this API's      *         usual response envelope, since no standard OAuth client library (or MCP      *         connector) would find `access_token` or `error` inside a `data` key.      *      *         The third grant, `urn:ietf:params:oauth:grant-type:token-exchange` (RFC 8693),      *         is restricted to a confidential internal-service client (see `/oauth/introspect`)      *         and trades a front-end resource's access token (the `subject_token`) for one      *         minted for THIS API — the crossing an MCP server makes after a user consents,      *         since its own token can never be forwarded here directly. The issued token is      *         never wider than the subject: `scope`, when sent, must be a subset of the      *         subject's own scopes, and `resource` must equal this API's own resource      *         identifier exactly. No refresh token is issued; the caller re-exchanges from      *         the user's own token instead of holding unattended API access.  Replaying a refresh token already rotated ends the whole authorization. For Assinafy's own apps it ends that device's session.
+- **Contract notes:** Implements the RFC 6749 `5.1/`5.2 token-endpoint body contract in both directions: a successful exchange returns a flat JSON object with `access_token` at the top level, and a failure returns a flat `{error, error_description}` object — neither is wrapped in this API's usual response envelope, since no standard OAuth client library (or MCP connector) would find `access_token` or `error` inside a `data` key.      * The third grant, `urn:ietf:params:oauth:grant-type:token-exchange` (RFC 8693), is restricted to a confidential internal-service client (see `/oauth/introspect`) and trades a front-end resource's access token (the `subject_token`) for one minted for THIS API — the crossing an MCP server makes after a user consents, since its own token can never be forwarded here directly. The issued token is never wider than the subject: `scope`, when sent, must be a subset of the subject's own scopes, and `resource` must equal this API's own resource identifier exactly. No refresh token is issued; the caller re-exchanges from the user's own token instead of holding unattended API access.  Replaying a refresh token already rotated ends the whole authorization. For Assinafy's own apps it ends that device's session.
 
 Parameters: none.
 
@@ -1959,7 +1961,7 @@ Success `200` `application/json`: object{`access_token`: string; `issued_token_t
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
 | `access_token` | string | no | no |  |
-| `issued_token_type` | string | no | no | Present only for the token-exchange grant, per RFC 8693 §2.2.1. |
+| `issued_token_type` | string | no | no | Present only for the token-exchange grant, per RFC 8693 `2.2.1. |
 | `token_type` | string | no | no |  |
 | `expires_in` | integer | no | no | For the token-exchange grant, clamped to the subject token's own remaining lifetime as well as the exchanged-token TTL — never longer than either. |
 | `refresh_token` | string or null | no | yes | Present only when the `offline_access` scope was requested AND consented on the authorization_code/refresh_token grants. Never present for the token-exchange grant. Without it a client must send the user through the authorization flow again once the access token expires. |
@@ -2004,7 +2006,7 @@ Documented statuses: `200` Revoked; `401` `invalid_client` — the only case tha
 - **Java:** `client.oauth()` — `OAuthResource: public OAuthUserInfo userInfo()`
 - **HTTP:** `GET /v1/oauth/userinfo`
 - **Auth:** Bearer token or `X-Api-Key`
-- **Contract notes:** Claims about the user who authorized this token. Requires the openid scope; name requires profile and email requires email. Per OIDC Core §5.3.2, the response is a flat JSON object of claims — never this API's usual `{status, data, message}` envelope.
+- **Contract notes:** Claims about the user who authorized this token. Requires the openid scope; name requires profile and email requires email. Per OIDC Core `5.3.2, the response is a flat JSON object of claims — never this API's usual `{status, data, message}` envelope.
 
 Parameters: none.
 
@@ -2860,7 +2862,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[DocumentStatsRow](#schema-documentstatsrow)> | no | no |  |
 
-Documented statuses: `200` KPI series; `400` Invalid month; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` KPI series; `400` Invalid month; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` The caller lacks the required role or visibility across every team.
 
 ### 107. My cross-account document KPIs
 
@@ -2994,7 +2996,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | object{`deleted`: boolean} | no | no |  |
 
-Documented statuses: `200` Tag deleted; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Tag deleted; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` The caller lacks the required role or visibility across every team.
 
 ### 112. List templates
 
@@ -3024,7 +3026,7 @@ Documented statuses: `200` A page of templates (default_document_tags omitted in
 
 ### 113. Create document from template
 
-- **Java:** `client.documents()` — `DocumentResource: public Document createFromTemplate(String templateId, CreateDocumentFromTemplateRequest request)`; `client.documents()` — `DocumentResource: public Document createFromTemplate(String templateId, CreateDocumentFromTemplateRequest request, String accountId)`
+- **Java:** `client.documents()` — `DocumentResource: public Document createFromTemplate(String templateId, CreateDocumentFromTemplateRequest request)`; `client.documents()` — `DocumentResource: public Document createFromTemplate(String templateId, CreateDocumentFromTemplateRequest request, String accountId)`, `public Document createFromTemplate(String templateId, CreateDocumentFromTemplateRequest request, String accountId, String idempotencyKey)`
 - **HTTP:** `POST /v1/accounts/{accountId}/templates/{templateId}/documents`
 - **Auth:** Bearer token or `X-Api-Key`
 - **Contract notes:** Generate a new document from a template. The request is checked (roles, fields, balance) before it returns, but the assignment is created in the background, so the response has `status: uploaded` and `assignment: null`. Follow the outcome on `GET /v1/documents/{documentId}` or through webhooks: when the send succeeds the status moves to `pending_signature` and `assignment_created` is sent; when it fails the status becomes `failed`, `document_processing_failed` is sent with the reason, and nothing is charged. When the template has fields, every signing role used must have at least one field; otherwise `400`. A template with placed signer fields sends a `collect` assignment, so it cannot take a `DigitalCertificate` signer (`400`); certificate signing needs a template without placed signer fields. Provide one signer entry per template role. An entry with `id` uses that existing signer; an entry with `email` reuses the account's signer with that email or creates one.
@@ -3037,7 +3039,7 @@ Documented statuses: `200` A page of templates (default_document_tags omitted in
 
 Request body: **required**.
 
-`application/json`: object{`signers!`: array<object{`role_id!`: string; `id`: string; `email`: string; `name`: string; `whatsapp_phone_number`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>; `embedded`: boolean; `step`: integer}>; `editor_fields`: array<object{`field_id!`: string; `value!`: string}>; `name`: string; `message`: string; `expires_at`: string (date-time); `tags`: array<string>; `max_total_credits`: number}.
+`application/json`: object{`signers!`: array<object{`role_id!`: string; `id`: string; `email`: string; `name`: string; `whatsapp_phone_number`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>; `embedded`: boolean; `step`: integer}>; `editor_fields`: array<object{`field_id!`: string; `value!`: string}>; `name`: string; `message`: string; `expires_at`: string (date-time); `team_id`: string or null, `tags`: array<string>; `max_total_credits`: number}.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
@@ -3048,6 +3050,7 @@ Request body: **required**.
 | `message` | string | no | no | Optional message sent to signers. |
 | `expires_at` | string (date-time) | no | no | Assignment expiration date (ISO 8601). No expiration by default. Must be at least one hour in the future. A UTC offset in the value is honored (`2026-12-31T23:59:59-03:00` is `2027-01-01T02:59:59Z`); a value without one is read as UTC, and a date alone (`2026-12-31`) means 23:59 UTC that day. |
 | `tags` | array<string> | no | no | Tag names to attach to the new document. Names that don't exist are auto-created. The template's default-document-tags are always applied; values here are merged on top (duplicates removed). |
+| `team_id` | string or null | no | yes | Set `teamId(...)` on the request builder to file the document immediately. Omitted from estimates. |
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend: refused with `409` and code `CreditCeilingExceeded`, nothing charged, when its `total_credits` is above this. Send the `total_credits` of the last estimate. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. If the cost rises after the request is accepted, as when the plan's documents run out, nothing is charged, the document ends `failed` and `document_processing_failed` carries the reason in `error_message`. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [Document](#schema-document)}.
@@ -3239,7 +3242,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[WebhookDispatch](#schema-webhookdispatch)> | no | no |  |
 
-Documented statuses: `200` Delivery history; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Delivery history; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` The caller lacks the required role or visibility across every team.
 
 ### 121. Retry webhook delivery
 
@@ -3513,7 +3516,7 @@ Documented statuses: `200` The entry of the test delivery; `404` The requested r
 - **Java:** `client.oauth()` — `OAuthResource: public OAuthProtectedResourceMetadata protectedResourceMetadata()`
 - **HTTP:** `GET /.well-known/oauth-protected-resource`
 - **Auth:** Public; any path/body token is still required
-- **Contract notes:** RFC 9728. Identifies this API as a protected resource, the      *         authorization server(s) that can issue tokens for it, and the scopes it      *         accepts. `scopes_supported` deliberately excludes `offline_access` — per the      *         MCP specification, requesting a refresh token is a client concern, not      *         something a resource is protected by. Also referenced from the      *         `WWW-Authenticate: Bearer resource_metadata="..."` challenge on a 401/403.      *         Per RFC 8615, the response is the bare metadata object itself — never this      *         API's usual `{status, data, message}` envelope. The `authorization_servers` entry names the host that owns the browser-facing flow — start every integration by fetching `{authorization_servers[0]}/.well-known/oauth-authorization-server` (RFC 8414) from there, not from this API.
+- **Contract notes:** RFC 9728. Identifies this API as a protected resource, the authorization server(s) that can issue tokens for it, and the scopes it accepts. `scopes_supported` deliberately excludes `offline_access` — per the MCP specification, requesting a refresh token is a client concern, not something a resource is protected by. Also referenced from the `WWW-Authenticate: Bearer resource_metadata="..."` challenge on a 401/403. Per RFC 8615, the response is the bare metadata object itself — never this API's usual `{status, data, message}` envelope. The `authorization_servers` entry names the host that owns the browser-facing flow — start every integration by fetching `{authorization_servers[0]}/.well-known/oauth-authorization-server` (RFC 8414) from there, not from this API.
 
 Parameters: none.
 
@@ -3552,7 +3555,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[WhatsappNotification](#schema-whatsappnotification)> | no | no |  |
 
-Documented statuses: `200` WhatsApp notifications; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` WhatsApp notifications; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team.
 
 ### 133. Cancel document
 
@@ -3576,6 +3579,184 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `data` | [Document](#schema-document) | no | no | The cancelled document, `status` `rejected_by_user`. |
 
 Documented statuses: `200` The cancelled document; `400` The document is not out for signature or held for an identity review.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The requested resource does not exist.; `409` The document belongs to an envelope that is still open (`EnvelopeOpen`), or every signer has signed it: it is being certificated or already is (`DocumentClosed`).; `401` Missing or invalid credentials.; `500` Unexpected server error.
+
+## Teams, workspace identity and signer language
+
+Path parameters are required strings. The methods on `teams()` that take `accountId` also
+have an overload without that last parameter for the client's workspace. The `workspaces()`
+methods always require the workspace ID. Send JSON unless the operation has no body.
+
+Every operation below returns HTTP 200 on success. A success body looks like
+`{"status":200,"message":"","data":...}`. The response column describes `data`.
+All operations can return 401 for invalid credentials and 500 for an unexpected server error.
+A 400 identifies invalid input, 403 a role, scope or plan restriction and 404 a missing resource.
+Read `ApiException.getCode()` and `getFieldErrors()` for details.
+
+### Team visibility and membership
+
+Use `client.teams()`. List with an API key or `teams:read`. Team management requires
+ownership and an API key or `teams:write`. A user who can manage a team can still be
+restricted by the plan. Creating or editing teams, adding members and moving items into
+a team require Teams (`403 PlanRestricted`). Listing teams and removing restrictions
+remain available if the workspace loses the feature.
+
+| Java method | HTTP | Request | Response data | Other errors |
+|---|---|---|---|---|
+| `List<Team> list(String accountId)` | `GET /v1/accounts/{accountId}/teams` | No body | Array of [Team](#schema-team) by name | 403 |
+| `Team create(String name, String visibility, String accountId)` | `POST /v1/accounts/{accountId}/teams` | `{"name":"Legal","visibility":"sender"}`. Required name, optional visibility | [Team](#schema-team) with no members | 400, 403 |
+| `Team update(String teamId, String name, String visibility, String accountId)` | `PUT /v1/accounts/{accountId}/teams/{teamId}` | `{"name":"Legal","visibility":"team"}`. Send only fields to change, e.g. `{"visibility":"sender"}` | Updated [Team](#schema-team) | 400, 403, 404 |
+| `void delete(String teamId, String accountId)` | `DELETE /v1/accounts/{accountId}/teams/{teamId}` | No body or query | `{"deleted":true}` discarded | 400, 403, 404, 409 if nonempty |
+| `void deleteAndMove(String teamId, String targetTeamId, String accountId)` | `DELETE /v1/accounts/{accountId}/teams/{teamId}?team_id=target` | No body. Use the destination ID or null for `?team_id=` | `{"deleted":true}` discarded | 400, 403, 404, 409 |
+| `TeamMoveResult moveAll(String teamId, String targetTeamId, String accountId)` | `PUT /v1/accounts/{accountId}/teams/{teamId}/move` | `{"team_id":"target"}` or `{"team_id":null}` | `{"documents":12,"envelopes":2}` with integer counts | 400, 403, 404 |
+| `TeamMembersResult addMembers(String teamId, List<String> userIds, String accountId)` | `POST /v1/accounts/{accountId}/teams/{teamId}/members` | `{"user_ids":["u"]}`. One or more workspace member IDs | `team` is a [Team](#schema-team), `credentials` is an array of [TeamCredentialReach](#schema-teamcredentialreach), empty for OAuth | 400, 403, 404 |
+| `Team removeMember(String teamId, String userId, String accountId)` | `DELETE /v1/accounts/{accountId}/teams/{teamId}/members/{userId}` | No body | Updated [Team](#schema-team) | 403, 404 |
+
+A team name must contain 1–64 characters. Omitting visibility on creation defaults to
+`team`. An omitted field on update keeps its old value. Deleting a nonempty team without
+a destination fails. An explicit null destination removes the team restriction and **makes
+the items visible to the workspace**. A move cannot target its source. Existing scheduled
+sends stay scheduled.
+
+### Schema: Team
+
+| JSON field | Type | Meaning |
+|---|---|---|
+| `id` | string | Team ID |
+| `name` | string | Display name |
+| `visibility` | string | `team` lets team members see filed documents. `sender` limits access to the sender. Owners always have access. |
+| `member_ids` | string array | Workspace user IDs |
+| `created_at`, `updated_at` | date-time strings | Creation and latest update |
+
+### Document and envelope filing
+
+Use `client.teams()` with workspace credentials. Owners can move any item. A sender can
+move their document into a team they belong to. For envelopes the sender must have sent
+every document ever included, even one later removed. Move an envelope as a unit.
+Only owners can remove team restrictions. Supply `team_id` in every move request.
+A blank string is invalid.
+
+| Java method | HTTP | Request | Response data | Other errors |
+|---|---|---|---|---|
+| `Document moveDocument(String documentId, String teamId)` | `PUT /v1/documents/{documentId}/team` | `{"team_id":"t"}` or `{"team_id":null}` | [Document](#schema-document) with the resulting team ID | 400, 403, 404 |
+| `DocumentEnvelope moveEnvelope(String envelopeId, String teamId, String accountId)` | `PUT /v1/accounts/{accountId}/envelopes/{envelopeId}/team` | `{"team_id":"t"}` or `{"team_id":null}` | [DocumentEnvelope](#schema-documentenvelope) with the resulting team ID | 400, 403, 404 |
+
+For restricted documents, set the team on the initial upload or template request so there is no
+interval of wider access. A custom `ApiHttpClient` must implement the six-argument `postMultipart`
+to support team uploads. The default method refuses to discard a supplied team ID.
+
+### Member access to teams
+
+These `client.teams()` operations require the owner's workspace key. OAuth applications receive 403
+regardless of scope. Visibility flags apply to existing credentials. No key material is returned.
+
+| Java method | HTTP | Request | Response data | Other errors |
+|---|---|---|---|---|
+| `TeamCredentialReach getCredentialReach(String userId, String accountId)` | `GET /v1/accounts/{accountId}/members/{userId}/credentials` | No body | [TeamCredentialReach](#schema-teamcredentialreach) | 403, 404 |
+| `TeamCredentialReach setCredentialReach(String userId, Boolean apiKey, Map<String, Boolean> oauthGrants, String accountId)` | `PUT /v1/accounts/{accountId}/members/{userId}/credentials` | `{"api_key":false,"oauth_grants":{"g":true}}`. Supply one or both fields. The map keys are grant IDs. | Updated [TeamCredentialReach](#schema-teamcredentialreach) | 400, 403, 404 |
+
+Use `true` to grant visibility into every team (requires Teams), or `false` to follow the
+member's own visibility. Omit settings to leave them unchanged. Rotating a key keeps its
+visibility. Leaving the workspace narrows that member's integration grants.
+
+### Schema: TeamCredentialReach
+
+| JSON field | Type | Meaning |
+|---|---|---|
+| `user_id` | string | Member ID returned only by `addMembers` |
+| `api_key` | boolean | Whether the key sees every team. False if there is no key. |
+| `oauth_grants` | array | Active grants, each with a string `id`, nullable string `client` and boolean `workspace_wide` |
+
+### Workspace identity
+
+Use the workspace owner's API key. Other members and OAuth applications receive 403.
+Before the first save, all identity and address fields are null.
+
+| Java method on `client.workspaces()` | HTTP | Request | Response data | Other errors |
+|---|---|---|---|---|
+| `AccountIdentity getIdentity(String accountId)` | `GET /v1/accounts/{accountId}/customer` | No body | [AccountIdentity](#schema-accountidentity) | 403 |
+| `AccountIdentity updateIdentity(String accountId, Map<String, ?> changes)` | `PUT /v1/accounts/{accountId}/customer` | Identity fields below. First save requires all fields marked required. Later saves accept partial changes. | [AccountIdentity](#schema-accountidentity) | 400, 403 |
+
+### Schema: AccountIdentity
+
+All writable fields are strings except the nested `address` object. For example, a partial
+update can send `{"address":{"line2":"Sala 2"},"email":"owner@example.invalid"}`.
+
+| JSON field | First save | Meaning |
+|---|---|---|
+| `id` | Response only | Identity ID |
+| `name` | Required | Personal or trading name |
+| `taxpayer_id` | Required | CPF or CNPJ. A CNPJ may use letters in the first twelve positions. |
+| `phone_number`, `email` | Required | Contact phone and email |
+| `municipal_inscription`, `state_inscription`, `company` | Optional | Municipal and state registrations and legal name, nullable |
+| `address` | Required | Object decoded as `AccountIdentityAddress` |
+| `address.line1`, `address.house_number`, `address.neighborhood`, `address.postal_code` | Required | Street, building number, district and postal code |
+| `address.line2`, `address.city`, `address.state` | Optional | Address complement, city and state, nullable |
+| `created_at`, `updated_at` | Response only | Nullable date-time strings |
+
+### Signer language
+
+`String client.signers().setLanguage(String signerAccessCode, String language)` calls
+`PUT /v1/signers/language` with only the required `signer-access-code` query credential.
+It works before verification. Send `{"language":"en-US"}` and receive
+`{"status":200,"message":"","data":{"language":"en"}}`. The method returns `en` or `pt-BR`.
+The preference stays with the signer in this workspace for later invitations and messages.
+An unsupported language returns 400 and a closed invitation returns 410.
+
+`AssinafyClientOptions.builder().acceptLanguage("en")` sets the optional `Accept-Language`
+header for API messages. The first supported language wins. Without a match, messages use
+the saved preference if available, then Brazilian Portuguese. Email and push use the
+recipient's preference independently. WhatsApp remains in Brazilian Portuguese.
+Branch on error codes, which do not change with the language.
+
+## Contract validation errors
+
+On a 400 response, each entry in `errors` includes the submitted `field` (null for a request-level
+error), a stable `code` and a localized `message`. The top-level message repeats the first error.
+Term and external reference validation report the first issue for each field. Other checks stop
+at the first issue. Invalid JSON can return 400 without an `errors` array. The API also validates
+a linked change against the parent contract as if applied today.
+
+| Code | Field | Refused when |
+|------|-------|--------------|
+| `InvalidBody` | — | The body is not a JSON object (a list, a bare value), or a `PUT` of contract terms sends no attribute. |
+| `UnknownField` | the attribute | The endpoint does not take the attribute; one entry per attribute. |
+| `NotSingleValue` | the attribute | On a `PUT` of contract terms, a list sent for a term that takes one value (every term but `metadata` and `external_references`). On a link, the same list answers the term's own code. |
+| `Required` | `parent_document_id`, `relation_type`, `external_references[i].system`, `external_references[i].id` | A first link without `parent_document_id` (a pending link that was removed meanwhile) or `relation_type`; an `external_references` item without `system` or `id` (`i` is its place in the list sent, from 0). |
+| `Invalid` | the field | The value is not of the field's type or form: `status` not one of the four; `currency` not three letters; `auto_renew` not a boolean; `owner_id` not a user id; `value` not a number; `counterparty_name` holding HTML; `metadata` not an object; `external_references` not a list, an item's `system` (`external_references[i].system`) with characters other than letters, digits, `_`, `-` and `.`, or its `id` (`external_references[i].id`) with an emoji or another 4-byte character; `parent_document_id` not text; `relation_type` not `amendment`, `renewal` or `termination`; `term` not a whole number from 1; `reason` not text. On the list: a filter sent as a list, a `status` not one of the four, `ending_within_days` not a whole number. |
+| `TooSmall`, `TooBig` | the field | `value` below 0 or above 9999999999999.99; `renewal_term_months` outside 1 to 600; `notice_period_days` (and the list's `ending_within_days`) outside 0 to 3650. |
+| `TooLong` | the field | `counterparty_name` over 255 characters, counting each emoji as stored (several characters); `counterparty_taxpayer_id` over 20; `reason` over 500; `external_references[i].system` over 64 or `external_references[i].id` over 255. |
+| `TooMany` | `external_references` | More than 20 items. |
+| `TooManyDecimals` | `value` | More than two decimal places. |
+| `InvalidDate` | `start_date`, `end_date`, `updated_at`; the list's `end_date_from`, `end_date_to` | Not a date as `YYYY-MM-DD` (an impossible one such as `2026-02-30` included); `updated_at` not a date and time as the API writes it (`2026-10-23T12:00:00Z`, or with an offset). |
+| `DateTooEarly` | `start_date`, `end_date` | Before the year 1000. |
+| `DateTooLate` | `end_date` | A renewal by the term would pass 9999-12-31. |
+| `EndBeforeStart` | `end_date` | Before `start_date`. |
+| `InvalidTaxpayerId` | `counterparty_taxpayer_id` | Not a valid CPF or CNPJ (formatted or not). |
+| `NotAMember` | `owner_id` | Not an active member of the workspace. |
+| `TooManyKeys` | `metadata` | More than 50 keys. |
+| `InvalidKey` | `metadata` | A key that is not 1 to 40 letters, digits, `_`, `-` or `.`. |
+| `InvalidValue` | `metadata` | A value that is not plain text of at most 500 characters. |
+| `NumberUnderDateKey` | `metadata` | A number under a key ending in `_at`, or `stuck_since`: those keys hold text only. |
+| `ListKeys` | `metadata` | Keys `0`, `1`, `2`…, which would read back as a list. |
+| `DuplicateReference` | `external_references` | Two items the database takes for one (accents, `ß` and `ss`); items equal case aside are merged, not refused. |
+| `StatusNotSettable` | `status` | A tracked contract sent `expired` or `terminated`, or a closed one sent `draft` or `active`: a contract is closed by terminating it and reopened by renewing it. |
+| `CannotReturnToDraft` | `status` | An `active` contract sent `draft`. |
+| `ExpiredNeedsPastEndDate` | `end_date` | New terms with status `expired` and no `end_date` before today. |
+| `TerminatedNeedsEndDate` | `end_date` | New terms with status `terminated` and no `end_date`. |
+| `UnsignableDocument` | — | New terms, or a first link, on a cancelled, declined or expired document. Terms or a link already on one stay editable. |
+| `DocumentIsAmendment` | — | Terms of its own for a document linked as an amendment: its terms are the changes it makes. |
+| `DocumentHasOwnTerms` | — | A link for a document that tracks a contract of its own: a document is a contract or an amendment, never both. |
+| `ParentHasNoTerms` | `parent_document_id` | The parent named has no contract terms, nor amends a contract that has. |
+| `ParentTerminated` | `parent_document_id` | The parent contract is terminated. |
+| `NoTermChanged` | — | An `amendment` that changes no term, also by dropping its last one. A `renewal` or `termination` may change none. |
+| `TermNotAllowed` | the term | A term the relation type cannot change: a `renewal` changes only `end_date` and `value`, a `termination` only `end_date`. |
+| `AmendmentApplied` | — | The amendment applied when its document was signed and can no longer change. |
+| `TermOrEndDateRequired` | — | A renewal sends neither `term` nor `end_date`. |
+| `TermMismatch` | `term` | Not the contract's current term: the renewal already happened. |
+| `ContractTerminated` | — | A renewal of a terminated contract. |
+| `EndDateRequired` | `end_date` | A renewal by the term, or a `renewal` link without `end_date`, of a contract without an end date. |
+| `EndDateNotAfterCurrent` | `end_date` | A renewal, or a `renewal` link, to a date not after the current end date. |
+| `AlreadyTerminated` | — | A termination of a contract already terminated. |
 
 ## Component payload schemas
 
@@ -3611,6 +3792,7 @@ Standard error wrapper. `status` mirrors the HTTP status code.
 | `id` | string | no | no |  |
 | `name` | string | no | no |  |
 | `email` | string (email) | no | no |  |
+| `language` | string or null | no | yes | Preferred language (`pt-BR` or `en`), null until chosen. |
 | `telephone` | string or null | no | yes |  |
 | `government_id` | string or null | no | yes |  |
 | `is_email_verified` | boolean | no | no |  |
@@ -3628,6 +3810,7 @@ A signing party belonging to a workspace account.
 | `id` | string | no | no |  |
 | `full_name` | string | no | no |  |
 | `email` | string or null (email) | no | yes |  |
+| `language` | string or null | no | yes | Preferred language (`pt-BR` or `en`), null until chosen. |
 | `whatsapp_phone_number` | string or null | no | yes | E.164 format; normalized on save. |
 | `government_id` | string or null | no | yes | Signer's normalized CPF (11 digits) or CNPJ (14 characters; may be alphanumeric). |
 | `has_accepted_terms` | boolean | no | no |  |
@@ -3693,6 +3876,7 @@ A document and its current lifecycle state.
 |---|---|---:|---:|---|
 | `resource` | string | no | no | Present in single-resource responses. |
 | `id` | string | no | no |  |
+| `team_id` | string or null | no | yes | Team ID. Null means workspace-wide visibility. |
 | `account_id` | string | no | no |  |
 | `template_id` | string or null | no | yes |  |
 | `name` | string | no | no |  |
@@ -3988,6 +4172,7 @@ Documents sent together to the same signers. Each document keeps its own assignm
 |---|---|---:|---:|---|
 | `resource` | string | no | no | Present in single-resource responses. |
 | `id` | string | yes | no |  |
+| `team_id` | string or null | no | yes | Team ID. Null means workspace-wide visibility. |
 | `name` | string | yes | no |  |
 | `message` | string or null | yes | yes |  |
 | `documents` | array<object{`id!`: string; `position!`: integer; `name!`: string; `status!`: string; `artifacts!`: object; values string; `signers!`: array<object{`id!`: string; `full_name!`: string; `email!`: string or null; `whatsapp_phone_number!`: string or null; `completed!`: boolean; `signed_at!`: string or null (date-time)}>}> | yes | no | The envelope's documents, in the order it lists them. |
@@ -4111,6 +4296,8 @@ The workspace's plan and what is left of it.
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
 | `plan` | string or null | no | yes | The plan's name. `null` when the subscription has no plan or its plan was retired. |
+| `type` | string | no | no | Subscription type, `plan` or `custom_contract`. |
+| `features` | array of objects | no | no | Included features, each with string fields `id`, `code` and `name`. |
 | `documents_renewal_date` | string or null (date) | no | yes | When the document allowance next renews. On a custom contract, the next boundary of the contract's billing day. `null` while the subscription awaits its first payment, or on a contract with no billing day. |
 | `balances` | object{`documents`: [Balance](#schema-balance); `credits`: [Balance](#schema-balance)} | no | no | Document and credit balances, as in **Get current subscription**. |
 
@@ -4590,14 +4777,15 @@ signer, and assignment requests.
 
 | Java property | Type | Required/default | Behavior |
 |---|---|---|---|
-| `fileData` | `byte[]` | required | PDF bytes passed to `documents().upload(...)`. |
-| `fileName` | `String` | required | Uploaded PDF file name. |
+| `fileData` | `byte[]` | required | PDF, DOC, DOCX or ODT bytes passed to `documents().upload(...)`. |
+| `fileName` | `String` | required | File name with the original extension. |
 | `signers` | `List<SignerEntry>` | at least one | Signers resolved in list order. |
 | `message` | `String` | optional | Assignment invitation message. |
 | `metadata` | `Map<String,Object>` | optional | Upload metadata multipart field. |
+| `teamId` | `String` | optional | Team for the initial upload. Omit for workspace visibility. |
 | `waitForReady` | `boolean` | `true` | Poll before signer and assignment creation. |
 | `expiresAt` | `String` | optional | ISO 8601 date or date-time at least one hour ahead; date-only ends at 23:59 UTC and a date-time without an offset is UTC. |
-| `copyReceivers` | `List<String>` | optional | Assignment copy recipients. |
+| `copyReceivers` | `List<String>` | optional | Workspace signer IDs for `copy_receiver_ids`. |
 | `accountId` | `String` | client default | Explicit workspace account ID. |
 
 `SignerEntry` fields are `name` (required), `email`, `whatsappPhoneNumber` (E.164), and `cpf`. Each

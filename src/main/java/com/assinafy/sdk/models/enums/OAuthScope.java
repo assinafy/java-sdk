@@ -7,7 +7,7 @@ package com.assinafy.sdk.models.enums;
  * integration needs — each one is another line the user reads before deciding. If a feature needs
  * more later, run the flow again requesting the larger set.
  *
- * <p>Billing and subscriptions, workspace membership, credential management and administration are
+ * <p>Billing, workspace membership, member credential visibility and workspace identity are
  * never reachable with an OAuth token, whatever its scopes.
  */
 public enum OAuthScope {
@@ -26,6 +26,12 @@ public enum OAuthScope {
 
     /** Create, update and delete templates, their pages, roles, fields and tags. */
     TEMPLATES_WRITE("templates:write"),
+
+    /** List teams in the authorized workspace. */
+    TEAMS_READ("teams:read"),
+
+    /** Manage teams and team membership, subject to the user's permissions. */
+    TEAMS_WRITE("teams:write"),
 
     /** Read the workspace's profile, theme and logo. */
     ACCOUNT_READ("account:read"),

@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-12
+
+### Added
+
+- `teams()` manages teams, membership, document and envelope filing, and the visibility of
+  existing credentials. OAuth applications can request `teams:read` and `teams:write`.
+- File documents under a team during upload, the signing workflow or template creation.
+  Documents and envelopes expose `getTeamId()`.
+- Workspace owners can read and update their identity with `getIdentity` and `updateIdentity`.
+  Workspace usage now includes the subscription type and features.
+- `signers().setLanguage(...)` saves the signer's preference. User and signer responses expose
+  `getLanguage()`. The `acceptLanguage(...)` client option selects the language of API messages.
+- `documents().delete(id, true)` refuses deletion when the document has an assignment.
+- Direct `collect` assignments can infer signers from placed fields. The SDK validates field
+  geometry and rejects duplicate or unplaced signer IDs before sending.
+
+### Fixed
+
+- Assignment creation and scheduled assignments send `copyReceivers(...)` as `copy_receiver_ids`
+  so the API includes the intended copy recipients. Pass existing workspace signer IDs.
+- Failed signing workflows use guarded document deletion and retain created signers if document
+  cleanup fails.
+
 ## [2.8.0] - 2026-12-08
 
 ### Added
@@ -351,7 +374,7 @@ reachable from the SDK rather than only described in the README.
   - `protectedResourceMetadata()` and `authorizationServerMetadata(...)` read the RFC 9728 and
     RFC 8414 documents, so endpoint URLs are discovered rather than hardcoded. The
     authorization-server document is rejected when its own `issuer` disagrees with where it was
-    fetched from (RFC 8414 §3.3).
+    fetched from (RFC 8414 `3.3).
   - `createCodeVerifier()` and `codeChallengeFor(String)` are public statics for callers minting
     PKCE themselves.
 - **`OAuthScope`**, the nine published permissions, and **`OAuthClient`**, which carries a
@@ -362,8 +385,8 @@ reachable from the SDK rather than only described in the README.
   and for an `?error=` authorization response, so a declined consent is a typed outcome rather than
   a generic HTTP failure.
 - **`OAuthTokens`, `OAuthUserInfo`, `OAuthAuthorizationRequest`, `OAuthProtectedResourceMetadata`,
-  and `OAuthAuthorizationServerMetadata`** model the flat, un-enveloped payloads that RFC 6749 §5.1,
-  OIDC Core §5.3.2 and RFC 8615 require.
+  and `OAuthAuthorizationServerMetadata`** model the flat, un-enveloped payloads that RFC 6749 `5.1,
+  OIDC Core `5.3.2 and RFC 8615 require.
 - **`SignerResource.startCertificateSignature(String)` and
   `completeCertificateSignature(String, String)`** drive the two-step Web PKI handshake that
   produces an ICP-Brasil A1/A3 signature. Signers whose verification method is

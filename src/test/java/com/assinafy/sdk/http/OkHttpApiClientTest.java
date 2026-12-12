@@ -56,7 +56,7 @@ class OkHttpApiClientTest {
             "/public/documents/doc/send-token", "/documents/hash/verify", "/oauth/token", "/oauth/revoke",
             "/signers/self?signer-access-code=code", "/sign?signer-access-code=code",
             "/signers/identity-verification?signer-access-code=code",
-            "/signers/stop-reminders?signer-access-code=code",
+            "/signers/stop-reminders?signer-access-code=code", "/signers/language?signer-access-code=code",
             "/embed/sessions/token/exchange", "/signers/downloads/token", "/signers/downloads/token/pades",
             "/signers/downloads/token/resend", "/sign/theme?signer-access-code=code",
             "/sign/logo?signer-access-code=code", "/sign/certified-copy?signer-access-code=code",
@@ -229,6 +229,33 @@ class OkHttpApiClientTest {
         withApiKey().postMultipart("/accounts/acc/documents", "c.pdf", "%PDF".getBytes(), "c.pdf", "{\"k\":\"v\"}");
         String body2 = server.takeRequest().getBody().utf8();
         assertThat(body2).contains("name=\"metadata\"");
+    }
+
+    @Test
+    void responseLanguageIsIndependentOfTheSignerPreferenceAndCredential() throws Exception {
+        var options = com.assinafy.sdk.AssinafyClientOptions.builder().baseUrl(baseUrl)
+                .acceptLanguage("en-US, pt-BR").build();
+        var client = com.assinafy.sdk.AssinafyClient.create("key", "account", options);
+        server.enqueue(response(200).body("{\"status\":200,\"data\":{\"language\":\"pt-BR\"}}").build());
+        assertThat(client.signers().setLanguage("code", "pt-BR")).isEqualTo("pt-BR");
+        var headers = server.takeRequest().getHeaders();
+        assertThat(headers.get("Accept-Language")).isEqualTo("en-US, pt-BR");
+        assertThat(headers.get("X-Api-Key")).isNull();
+        options.setAcceptLanguage("en\r\ninvalid");
+        assertThatThrownBy(() -> new com.assinafy.sdk.AssinafyClient(options))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void teamVisibilityTravelsOnTheInitialUpload() throws Exception {
+        server.enqueue(response(200).body("{\"status\":200,\"data\":{\"id\":\"d\",\"team_id\":\"team\"}}").build());
+        var documents = new com.assinafy.sdk.resources.DocumentResource(withApiKey(), "account");
+        var document = documents.upload(new byte[]{1}, "test.pdf", Map.of("key", "value"), null, "team");
+        assertThat(document.getTeamId()).isEqualTo("team");
+        var request = server.takeRequest();
+        assertThat(request.getTarget()).isEqualTo("/v1/accounts/account/documents");
+        assertThat(request.getBody().utf8()).contains("name=\"team_id\"\r\n\r\nteam\r\n", "name=\"metadata\"");
+        assertThat(server.getRequestCount()).isOne();
     }
 
     @Test

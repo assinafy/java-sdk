@@ -41,6 +41,7 @@ class ScheduledSendResourceTest {
     void schedulesAssignmentWithSharedValidationAndPreservesRequest() throws Exception {
         var http = new MockApiHttpClient().enqueue(200, RESPONSE);
         var request = assignment();
+        request.setCopyReceivers(List.of("copy"));
         Instant sendAt = Instant.now().plusSeconds(86400);
         request.setExpiresAt(sendAt.plusSeconds(10800).toString());
         var result = new ScheduledSendResource(http, "account").createAssignment("d/a", request, sendAt);
@@ -50,6 +51,8 @@ class ScheduledSendResourceTest {
         assertThat(http.lastCaptured().getMethod()).isEqualTo("POST");
         assertThat(http.lastCaptured().getPath()).isEqualTo("/documents/d%2Fa/scheduled-sends");
         var body = new ObjectMapper().readTree(http.lastCaptured().getJsonBody());
+        assertThat(body.get("copy_receiver_ids").get(0).asText()).isEqualTo("copy");
+        assertThat(body.has("copy_receivers")).isFalse();
         assertThat(body.get("send_at").asText()).isEqualTo(sendAt.toString());
         assertThat(body.get("expires_at").asText()).isEqualTo(request.getExpiresAt());
         assertThat(body.get("max_total_credits").decimalValue()).isEqualByComparingTo("1.25");
