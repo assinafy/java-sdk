@@ -30,6 +30,48 @@ class FieldResourceTest {
     }
 
     @Test
+    void choiceFieldPreservesLabelsAndExplicitDisplayReset() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        String json = """
+                {"type":"choice","name":"Plano","choices":["Mês","Ano"],"display":"radio","is_required":false}
+                """;
+        mock.enqueue(200, "{\"status\":200,\"data\":" + json + "}")
+                .enqueue(200, FIELD_RESPONSE).enqueue(200, FIELD_RESPONSE);
+        var field = resource.create(CreateFieldRequest.builder().name("Plano").type("choice")
+                .choices(List.of("Mês", "Ano")).display("radio").isRequired(false).build());
+        assertThat(mapper.readTree(mock.lastCaptured().getJsonBody())).isEqualTo(mapper.readTree(json));
+        assertThat(field.getChoices()).containsExactly("Mês", "Ano");
+        assertThat(field.getDisplay()).isEqualTo("radio");
+        resource.update("f/1", UpdateFieldRequest.builder().choices(List.of("€", "A & B")).display(null).build());
+        assertThat(mock.lastCaptured().getPath()).isEqualTo("/accounts/acc/fields/f%2F1");
+        assertThat(mapper.readTree(mock.lastCaptured().getJsonBody())).isEqualTo(
+                mapper.readTree("{\"choices\":[\"€\",\"A & B\"],\"display\":null}"));
+        resource.update("f/1", UpdateFieldRequest.builder().isRequired(true).build());
+        assertThat(mock.lastCaptured().getJsonBody()).isEqualTo("{\"is_required\":true}");
+    }
+
+    @Test
+    void rejectsInvalidChoiceFieldsWithoutSending() {
+        assertThatThrownBy(() -> resource.create(CreateFieldRequest.builder().name("Plan").type("choice").build()))
+                .isInstanceOf(ValidationException.class);
+        for (var choices : List.of(List.of("A"), List.of("A", "A"), java.util.Arrays.asList("A", null),
+                java.util.stream.IntStream.range(0, 21).mapToObj(Integer::toString).toList())) {
+            assertThatThrownBy(() -> resource.update("f", UpdateFieldRequest.builder().choices(choices).build()))
+                    .isInstanceOf(ValidationException.class);
+        }
+        for (String label : List.of("", " A", "A ", "A\nB", "A\u0000B", "<b>", "&amp;", "&#60;", "東京", "a".repeat(101))) {
+            assertThatThrownBy(() -> resource.create(CreateFieldRequest.builder().name("Plan").type("choice")
+                    .choices(List.of("Annual", label)).build())).isInstanceOf(ValidationException.class);
+        }
+        for (var request : List.of(UpdateFieldRequest.builder().display("list").build(),
+                UpdateFieldRequest.builder().name(" ").build(), UpdateFieldRequest.builder().type("initial").build(),
+                UpdateFieldRequest.builder().regex("a".repeat(256)).build())) {
+            assertThatThrownBy(() -> resource.update("f", request)).isInstanceOf(ValidationException.class);
+        }
+        assertThat(mock.capturedCount()).isZero();
+    }
+
+    @Test
     void createPostsToAccountFieldsEndpoint() {
         mock.enqueue(200, FIELD_RESPONSE);
         FieldDefinition field = resource.create(CreateFieldRequest.builder()

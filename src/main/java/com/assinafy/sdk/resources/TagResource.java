@@ -72,6 +72,9 @@ public class TagResource extends BaseResource {
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>search</code> (query, optional): Search term.</li>
+     * <li><code>expand</code> (optional): comma-separated in_use, documents_count,
+     * templates_count or default_for_templates_count via {@code ListParams.Builder.extra}.
+     * Usage and document counts require visibility across all teams.</li>
      * <li><code>page</code> (query, optional): Page number.</li>
      * <li><code>per-page</code> (query, optional): Records per page.</li>
      * </ul>

@@ -100,8 +100,8 @@ class OkHttpApiClientTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {
             "/documents/d/scheduled-sends", "/accounts/a/scheduled-sends",
-            "/accounts/a/scheduled-sends/s/cancel", "/accounts/a/scheduled-sends/s/send"})
-    void neverReplaysScheduledMutationsAfter503(String path) throws Exception {
+            "/documents/d/assignments/a/reset-expiration", "/accounts/a/scheduled-sends/s/cancel", "/accounts/a/scheduled-sends/s/send"})
+    void neverReplaysScheduleOrExpirationChangesAfter503(String path) throws Exception {
         server.enqueue(response(503).addHeader("Retry-After", "0").body("{}").build());
         server.enqueue(response(200).body("{}").build());
         var transport = withApiKey();

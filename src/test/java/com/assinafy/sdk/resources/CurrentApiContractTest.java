@@ -18,6 +18,17 @@ import static org.assertj.core.api.Assertions.*;
 
 class CurrentApiContractTest {
     @Test
+    void rejectsMalformedDownloadTokensBeforeSending() {
+        var http = new MockApiHttpClient();
+        var signers = new SignerResource(http);
+        for (String token : new String[]{null, "a".repeat(63), "1".repeat(65), "A".repeat(64), "z".repeat(64)}) {
+            assertThatThrownBy(() -> signers.downloadCertifiedCopy(token, true)).isInstanceOf(ValidationException.class);
+            assertThatThrownBy(() -> signers.downloadCertifiedCopy(token, false)).isInstanceOf(ValidationException.class);
+        }
+        assertThat(http.capturedCount()).isZero();
+    }
+
+    @Test
     void workspaceIdentityOnlySendsChangedFields() throws Exception {
         var http = new MockApiHttpClient()
                 .enqueue(200, "{\"status\":200,\"data\":{\"id\":null,\"address\":{\"line1\":null}}}")
@@ -149,7 +160,7 @@ class CurrentApiContractTest {
     @Test
     void binaryMockAlsoRejectsHeaderlessErrorEnvelopes() {
         var http = new MockApiHttpClient().enqueue(200, "{\"status\":403,\"message\":\"Forbidden\"}");
-        assertThatThrownBy(() -> new SignerResource(http).downloadCertifiedCopy("token", false))
+        assertThatThrownBy(() -> new SignerResource(http).downloadCertifiedCopy("a".repeat(64), false))
                 .isInstanceOf(com.assinafy.sdk.exceptions.AuthenticationException.class);
     }
     @Test
@@ -259,13 +270,14 @@ class CurrentApiContractTest {
         assertThat(http.lastCaptured().getAccept()).isEqualTo("*/*");
         assertThat(signer.resendCertifiedCopy("secret", "document").getNotificationMethod()).isEqualTo("Email");
         assertThat(http.lastCaptured().getJsonBody()).isEqualTo("{\"document_id\":\"document\"}");
-        signer.downloadCertifiedCopy("token/part", false);
+        String token = "af09".repeat(16);
+        signer.downloadCertifiedCopy(token, false);
         assertThat(http.lastCaptured().getAccept()).isEqualTo("*/*");
-        signer.downloadCertifiedCopy("token/part", true);
+        signer.downloadCertifiedCopy(token, true);
         assertThat(signer.resendCertifiedCopyFromToken("token/part").getAvailable()).isFalse();
         assertThat(http.getCaptured()).extracting(MockApiHttpClient.CapturedRequest::getPath).containsExactly(
                 "/sign/theme?signer-access-code=secret%2B%2F+", "/sign/logo?signer-access-code=secret",
-                "/sign/certified-copy?signer-access-code=secret", "/signers/downloads/token%2Fpart",
-                "/signers/downloads/token%2Fpart/pades", "/signers/downloads/token%2Fpart/resend");
+                "/sign/certified-copy?signer-access-code=secret", "/signers/downloads/" + token,
+                "/signers/downloads/" + token + "/pades", "/signers/downloads/token%2Fpart/resend");
     }
 }

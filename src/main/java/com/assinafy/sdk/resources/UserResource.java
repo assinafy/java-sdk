@@ -35,13 +35,13 @@ public class UserResource extends BaseResource {
     /**
      * {@code GET /users/self} — return the authenticated user profile:
      * {@code {id, name, email, telephone, government_id, is_email_verified,
-     * has_accepted_terms, created_at, to_be_deleted_at}}.
+     * has_accepted_terms, language, is_password_set, is_mfa_enabled, created_at, to_be_deleted_at}}.
      *
      * <p>Both {@code data: {user, accounts}} and direct user-data response shapes are normalized to
      * {@link AuthUser}.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/users/self</code>.
-     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> Use <code>X-Api-Key</code> for integrations.</p>
      * <p>Request body: none.</p>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
@@ -57,6 +57,8 @@ public class UserResource extends BaseResource {
      *     "language": "en",
      *     "is_email_verified": false,
      *     "has_accepted_terms": true,
+     *     "is_password_set": true,
+     *     "is_mfa_enabled": false,
      *     "created_at": "2023-03-03T11:51:34Z",
      *     "to_be_deleted_at": null
      *   }
@@ -65,6 +67,7 @@ public class UserResource extends BaseResource {
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: The current user.</li>
+     * <li>403: OAuth apps must use {@code oauth().userInfo()} instead.</li>
      * <li>401: Missing or invalid credentials.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>

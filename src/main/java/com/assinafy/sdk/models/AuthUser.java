@@ -39,6 +39,9 @@ public class AuthUser {
     @JsonProperty("is_password_set")
     private Boolean isPasswordSet;
 
+    @JsonProperty("is_mfa_enabled")
+    private Boolean isMfaEnabled;
+
     @JsonProperty("created_at")
     private String createdAt;
 
@@ -189,4 +192,13 @@ public class AuthUser {
      * @param toBeDeletedAt the scheduled-deletion timestamp
      */
     public void setToBeDeletedAt(String toBeDeletedAt) { this.toBeDeletedAt = toBeDeletedAt; }
+
+    /** {@return whether multi-factor authentication is enabled, or null when absent} */
+    public Boolean getIsMfaEnabled() { return isMfaEnabled; }
+
+    /**
+     * Sets the multi-factor authentication flag.
+     * @param isMfaEnabled whether multi-factor authentication is enabled, or null when absent
+     */
+    public void setIsMfaEnabled(Boolean isMfaEnabled) { this.isMfaEnabled = isMfaEnabled; }
 }

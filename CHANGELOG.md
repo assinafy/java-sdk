@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-14
+
+### Added
+
+- Create and update choice fields with `choices(...)` and `display(...)`. Choose a menu or radio buttons.
+- Read expanded tag usage and counts, assignment signer language, user MFA status and the
+  resource type on teams and workspace identities.
+
+### Fixed
+
+- Signing accepts checkbox booleans, numbers, exact choice labels and optional empty values.
+- The default transport no longer repeats expiration changes after a delivery failure.
+- Certified PDF and PAdES downloads validate the link token before making a request.
+
+Migration: Pass the 64 lowercase hexadecimal characters from the download link to
+`downloadCertifiedCopy`. Invalid tokens now raise `ValidationException` locally.
+The original team and identity constructors remain available. Record patterns must include
+the new trailing `resource` component.
+
 ## [2.9.0] - 2026-12-12
 
 ### Added

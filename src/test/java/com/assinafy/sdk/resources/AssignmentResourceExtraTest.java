@@ -31,6 +31,19 @@ class AssignmentResourceExtraTest {
     }
 
     @Test
+    void signingPreservesJsonTypesAndDistinguishesOmittedValuesFromNull() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        for (Object value : new Object[]{true, false, 0, 1.5, "Anual", null}) {
+            http.enqueue(200, "{\"status\":200,\"data\":{\"id\":\"a\"}}");
+            Map<String, Object> item = new java.util.HashMap<>(Map.of("itemId", "i", "fieldId", "f", "pageId", "p"));
+            item.put("value", value);
+            List<Map<String, Object>> items = List.of(item, Map.of("itemId", "j", "fieldId", "g", "pageId", "p"));
+            assignments.sign("d", "a", "secret", items);
+            assertThat(mapper.readTree(http.lastCaptured().getJsonBody())).isEqualTo(mapper.valueToTree(items));
+        }
+    }
+
+    @Test
     void signPostsItemsArrayWithAccessCode() {
         http.enqueue(200, "{\"status\":200,\"data\":[]}");
         assignments.sign("d1", "a1", "code1",
@@ -55,9 +68,11 @@ class AssignmentResourceExtraTest {
             assertThatThrownBy(() -> assignments.sign("d1", "a1", "code1", List.of(item)))
                     .isInstanceOf(com.assinafy.sdk.exceptions.ValidationException.class);
         }
-        assertThatThrownBy(() -> assignments.sign("d1", "a1", "code1",
-                List.of(Map.of("itemId", "i1", "fieldId", "f1", "pageId", "p1", "value", 1))))
-                .isInstanceOf(com.assinafy.sdk.exceptions.ValidationException.class);
+        for (Object invalid : List.of(List.of(), Map.of(), Double.NaN, Float.NEGATIVE_INFINITY)) {
+            assertThatThrownBy(() -> assignments.sign("d1", "a1", "code1",
+                    List.of(Map.of("itemId", "i1", "fieldId", "f1", "pageId", "p1", "value", invalid))))
+                    .isInstanceOf(ValidationException.class);
+        }
         assertThat(http.capturedCount()).isZero();
     }
 

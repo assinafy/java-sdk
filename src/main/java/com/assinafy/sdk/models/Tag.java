@@ -24,6 +24,18 @@ public class Tag {
     @JsonProperty("color")
     private String color;
 
+    @JsonProperty("in_use")
+    private Boolean inUse;
+
+    @JsonProperty("documents_count")
+    private Integer documentsCount;
+
+    @JsonProperty("templates_count")
+    private Integer templatesCount;
+
+    @JsonProperty("default_for_templates_count")
+    private Integer defaultForTemplatesCount;
+
     @JsonProperty("created_at")
     private String createdAt;
 
@@ -118,4 +130,40 @@ public class Tag {
      * @param updatedAt the last-update timestamp
      */
     public void setUpdatedAt(String updatedAt) { this.updatedAt = updatedAt; }
+
+    /** {@return whether a document, template or template default uses this tag, or null when omitted} */
+    public Boolean getInUse() { return inUse; }
+
+    /**
+     * Sets the usage flag.
+     * @param inUse whether a document, template or template default uses this tag, or null when omitted
+     */
+    public void setInUse(Boolean inUse) { this.inUse = inUse; }
+
+    /** {@return number of tagged documents, or null when omitted} */
+    public Integer getDocumentsCount() { return documentsCount; }
+
+    /**
+     * Sets the tagged document count.
+     * @param documentsCount number of tagged documents, or null when omitted
+     */
+    public void setDocumentsCount(Integer documentsCount) { this.documentsCount = documentsCount; }
+
+    /** {@return number of tagged templates, or null when omitted} */
+    public Integer getTemplatesCount() { return templatesCount; }
+
+    /**
+     * Sets the tagged template count.
+     * @param templatesCount number of tagged templates, or null when omitted
+     */
+    public void setTemplatesCount(Integer templatesCount) { this.templatesCount = templatesCount; }
+
+    /** {@return number of templates that apply this tag by default, or null when omitted} */
+    public Integer getDefaultForTemplatesCount() { return defaultForTemplatesCount; }
+
+    /**
+     * Sets the template default count.
+     * @param defaultForTemplatesCount number of templates that apply this tag by default, or null when omitted
+     */
+    public void setDefaultForTemplatesCount(Integer defaultForTemplatesCount) { this.defaultForTemplatesCount = defaultForTemplatesCount; }
 }

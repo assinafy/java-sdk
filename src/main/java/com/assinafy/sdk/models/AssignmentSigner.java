@@ -34,6 +34,9 @@ public class AssignmentSigner {
     @JsonProperty("has_accepted_terms")
     private Boolean hasAcceptedTerms;
 
+    @JsonProperty("language")
+    private String language;
+
     @JsonProperty("verification_method")
     private String verificationMethod;
 
@@ -255,4 +258,13 @@ public class AssignmentSigner {
     public void setNotificationHistory(List<NotificationHistoryEntry> notificationHistory) {
         this.notificationHistory = notificationHistory;
     }
+
+    /** {@return preferred language (pt-BR or en), or null when absent} */
+    public String getLanguage() { return language; }
+
+    /**
+     * Sets language.
+     * @param language preferred language (pt-BR or en), or null when absent
+     */
+    public void setLanguage(String language) { this.language = language; }
 }

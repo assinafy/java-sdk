@@ -51,6 +51,7 @@ public class OkHttpApiClient implements ApiHttpClient {
                     + "|/documents/[^/]+/assignments/[^/]+/signers/[^/]+/resend"
                     + "|/accounts/[^/]+/envelopes/[^/]+/signers/[^/]+/resend"
                     + "|/accounts/[^/]+/webhooks/endpoints/[^/]+/secret/rotate"
+                    + "|/documents/[^/]+/assignments/[^/]+/reset-expiration"
                     + "|/documents/[^/]+/scheduled-sends"
                     + "|/accounts/[^/]+/scheduled-sends(?:/[^/]+/(?:cancel|send))?");
 

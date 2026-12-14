@@ -12,6 +12,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ApiModelConformanceTest {
 
     @Test
+    void preservesExpandedUsageAndProfileFields() {
+        var tag = decode("""
+                {"in_use":true,"documents_count":3,"templates_count":0,"default_for_templates_count":1}
+                """, Tag.class);
+        assertThat(tag.getInUse()).isTrue();
+        assertThat(tag.getDocumentsCount()).isEqualTo(3);
+        assertThat(tag.getTemplatesCount()).isZero();
+        assertThat(tag.getDefaultForTemplatesCount()).isOne();
+        assertThat(decode("{}", Tag.class).getInUse()).isNull();
+        assertThat(decode("{\"is_mfa_enabled\":false}", AuthUser.class).getIsMfaEnabled()).isFalse();
+        assertThat(decode("{\"language\":\"pt-BR\"}", AssignmentSigner.class).getLanguage()).isEqualTo("pt-BR");
+        assertThat(decode("{\"resource\":\"team\"}", Team.class).resource()).isEqualTo("team");
+        assertThat(decode("{\"resource\":\"customer\"}", AccountIdentity.class).resource()).isEqualTo("customer");
+    }
+
+    @Test
     void deserializesDocumentedResourceAndListFields() {
         Workspace workspace = decode("""
                 {"resource":"account","id":"a1","primary_color":"112233",

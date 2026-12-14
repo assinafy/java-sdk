@@ -1,6 +1,6 @@
 # Assinafy Java SDK API reference
 
-This is the Java mapping of the official production OpenAPI document published at <https://api.assinafy.com.br/v1/docs/openapi.json>. It covers **158** of the **162** published operations across the numbered list, [teams, workspace identity and signer language](#teams-workspace-identity-and-signer-language) and [scheduling, watchers and delivery tracking](#scheduling-watchers-and-delivery-tracking). Additional routes appear under [Deployed extensions](#deployed-extensions). The four user-session operations (login and password management) are [not exposed](#not-exposed).
+This is the Java mapping of the official production OpenAPI document published at <https://api.assinafy.com.br/v1/docs/openapi.json>. It covers **159** of the **163** published operations across the numbered list, [teams, workspace identity and signer language](#teams-workspace-identity-and-signer-language) and [scheduling, watchers and delivery tracking](#scheduling-watchers-and-delivery-tracking). Additional routes appear under [Deployed extensions](#deployed-extensions). The four user-session operations (login and password management) are [not exposed](#not-exposed).
 
 ## Conventions
 
@@ -18,7 +18,7 @@ This is the Java mapping of the official production OpenAPI document published a
 - A `DigitalCertificate` signer requires a `virtual` assignment. Direct `collect` creation and estimation fail locally with `ValidationException.getErrors().get("code") == AssignmentResource.DIGITAL_CERTIFICATE_REQUIRES_VIRTUAL_METHOD` (`digital_certificate_requires_virtual_method`). For templates, the API derives the method from placed fields and rejects certificate signers when the result is `collect`.
 - Every rate-limited response carries `X-Rate-Limit-Limit`, `X-Rate-Limit-Remaining` and `X-Rate-Limit-Reset`, and a `429` adds `Retry-After` (seconds). `ApiException` (and so `RateLimitException`) returns them from `getRateLimitLimit()`, `getRateLimitRemaining()`, `getRateLimitReset()` and `getRetryAfter()`, each an `OptionalInt`.
 - Every method that takes a signer access code rejects a null or blank code with `ValidationException` and sends only that code — never the workspace API key or bearer token. Routes that also accept workspace credentials have separate `...AsWorkspace` methods.
-- The OAuth endpoints are the deliberate exception to the envelope rule. RFC 6749 `5.1/`5.2, OIDC Core `5.3.2 and RFC 8615 all require flat JSON, so `/oauth/token`, `/oauth/revoke`, `/oauth/userinfo` and the `.well-known` documents are neither wrapped nor unwrapped — the SDK decodes them as-is.
+- The OAuth endpoints are the deliberate exception to the envelope rule. RFC 6749 sections 5.1 and 5.2, OIDC Core section 5.3.2 and RFC 8615 all require flat JSON, so `/oauth/token`, `/oauth/revoke`, `/oauth/userinfo` and the `.well-known` documents are neither wrapped nor unwrapped — the SDK decodes them as-is.
 
 ## API operations
 
@@ -44,7 +44,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Account](#schema-account) | no | no |  |
 
-Documented statuses: `200` The account; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The account; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 2. Update account
 
@@ -74,7 +74,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Account](#schema-account) | no | no |  |
 
-Documented statuses: `200` The updated account; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The updated account; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 3. Delete account
 
@@ -103,7 +103,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no |  |
 
-Documented statuses: `200` Account deleted; `400` Deletion blocked by active restrictions. Each `restrictions` entry describes one blocker; resolve them individually, or retry with `force: true` to cancel blocking subscriptions/documents automatically.; `404` The requested resource does not exist.; `403` An OAuth application token, a deactivated membership or a role refuses it.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Account deleted; `400` Deletion blocked by active restrictions. Each `restrictions` entry describes one blocker; resolve them individually, or retry with `force: true` to cancel blocking subscriptions/documents automatically.; `404` The requested resource does not exist.; `403` An OAuth application token, a deactivated membership or a role refuses it.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 4. Get account theme
 
@@ -126,7 +126,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [AccountTheme](#schema-accounttheme) | no | no |  |
 
-Documented statuses: `200` The theme; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The theme; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 5. Get account usage
 
@@ -149,7 +149,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [AccountUsage](#schema-accountusage) | no | no |  |
 
-Documented statuses: `200` The usage; `403` Authenticated but not allowed to perform this action.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The usage; `403` Authenticated but not allowed to perform this action.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 6. Download account logo
 
@@ -167,7 +167,7 @@ Request body: none.
 Success `200` `image/*`: string (binary).
 
 
-Documented statuses: `200` The logo image; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The logo image; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 7. Upload account logo
 
@@ -195,7 +195,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope).
 | `status` | integer | no | no | HTTP status code, mirrored in the body. |
 | `message` | string | no | no | Human-readable message; empty on success. |
 
-Documented statuses: `200` Logo updated; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Logo updated; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 8. Delete account logo
 
@@ -217,7 +217,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope).
 | `status` | integer | no | no | HTTP status code, mirrored in the body. |
 | `message` | string | no | no | Human-readable message; empty on success. |
 
-Documented statuses: `200` Logo deleted; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Logo deleted; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 9. List my accounts
 
@@ -238,7 +238,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Account](#schema-account)> | no | no |  |
 
-Documented statuses: `200` The user's accounts; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The user's accounts; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 10. Create account
 
@@ -266,7 +266,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Account](#schema-account) | no | no |  |
 
-Documented statuses: `200` The created account; `400` One or more fields failed validation.; `403` Returns code `FreeWorkspaceLimit` when the owner has reached the free workspace limit.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The created account; `400` One or more fields failed validation.; `403` Returns code `FreeWorkspaceLimit` when the owner has reached the free workspace limit.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 11. List document activities
 
@@ -292,7 +292,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[DocumentActivity](#schema-documentactivity)> | no | no |  |
 
-Documented statuses: `200` Document activities; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The document is not in the workspace.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Document activities; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The document is not in the workspace.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 12. List assignments
 
@@ -318,7 +318,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Assignment](#schema-assignment)> | no | no |  |
 
-Documented statuses: `200` A page of assignments; `400` Neither `accountId` nor an OAuth token names the workspace.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The workspace does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` A page of assignments; `400` Neither `accountId` nor an OAuth token names the workspace.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The workspace does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 13. Create assignment (request signatures)
 
@@ -356,7 +356,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Assignment](#schema-assignment) | no | no |  |
 
-Documented statuses: `200` The created assignment; `400` The body cannot make an assignment: a signer, copy receiver, method, step, field, expiration or reminder is missing or invalid, the document is not ready or already has one, or the workspace lacks the documents or credits it needs (e.g. `At least one signer is required.`).; `409` The request sent `max_total_credits` and costs more now: the client estimates again and decides. Nothing was created or charged.; `403` The free workspace exceeds three signers (`FreePlanSignerLimit`), automatic reminders are unavailable, the plan lacks a verification or notification method sent (`PlanRestricted`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership or a role.; `404` The document is not in the workspace.; `401` Missing or invalid credentials.; `500` Unexpected server error. `503` The daily email limit could not be checked. No assignment was created or charged.
+Documented statuses: `200` The created assignment; `400` The body cannot make an assignment: a signer, copy receiver, method, step, field, expiration or reminder is missing or invalid, the document is not ready or already has one, or the workspace lacks the documents or credits it needs (e.g. `At least one signer is required.`).; `409` The request sent `max_total_credits` and costs more now: the client estimates again and decides. Nothing was created or charged.; `403` The free workspace exceeds three signers (`FreePlanSignerLimit`), automatic reminders are unavailable, the plan lacks a verification or notification method sent (`PlanRestricted`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership or a role.; `404` The document is not in the workspace.; `401` Missing or invalid credentials.; `500` Unexpected server error. `503` The daily email limit could not be checked. No assignment was created or charged. `429` Daily email allowance exhausted. Wait for `Retry-After` with `FreePlanEmailLimit` or reduce the batch if it exceeds the entire allowance.
 
 ### 14. Estimate assignment cost
 
@@ -389,7 +389,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [CostEstimate](#schema-costestimate) | no | no |  |
 
-Documented statuses: `200` Cost estimate and balances; `400` The body cannot make an assignment: the same checks of signers, methods and steps as creating it, and the document must be able to take one (e.g. `At least one signer is required.`).; `403` The free workspace exceeds three signers (`FreePlanSignerLimit`), the plan lacks a verification or notification method sent (`PlanRestricted`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership or a role.; `404` The document is not in the workspace.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Cost estimate and balances; `400` The body cannot make an assignment: the same checks of signers, methods and steps as creating it, and the document must be able to take one (e.g. `At least one signer is required.`).; `403` The free workspace exceeds three signers (`FreePlanSignerLimit`), the plan lacks a verification or notification method sent (`PlanRestricted`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership or a role.; `404` The document is not in the workspace.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 15. Resend signature request
 
@@ -414,7 +414,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | object{`is_sent`: boolean; `document_id`: string; `signer_id`: string} | no | no |  |
 
-Documented statuses: `200` Resend result; `400` The document is not pending signature or its deadline (`expires_at`) has passed, the signer is not part of the assignment, has already signed, or waits for an earlier signing step; the signer was reminded less than 2 minutes ago, or is being reminded now, or the workspace already reminded them 10 times in the 24 hours since the first of those reminders (one that may have gone out counts; the signer asking for their link again doesn't; for a document of an envelope, a reminder through the envelope or any of its documents counts); or the account lacks credits for the reminder.; `404` The assignment or signer was not found on this document.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Resend result; `400` The document is not pending signature or its deadline (`expires_at`) has passed, the signer is not part of the assignment, has already signed, or waits for an earlier signing step; the signer was reminded less than 2 minutes ago, or is being reminded now, or the workspace already reminded them 10 times in the 24 hours since the first of those reminders (one that may have gone out counts; the signer asking for their link again doesn't; for a document of an envelope, a reminder through the envelope or any of its documents counts); or the account lacks credits for the reminder.; `404` The assignment or signer was not found on this document.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `401` Missing or invalid credentials.; `500` Unexpected server error. `429` Daily email allowance exhausted. Wait for `Retry-After` with `FreePlanEmailLimit`. `503` The email limit check failed. No email went out, but the attempt counts toward both reminder limits.
 
 ### 16. Estimate resend cost
 
@@ -439,7 +439,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [ResendCostEstimate](#schema-resendcostestimate) | no | no |  |
 
-Documented statuses: `200` Cost estimate; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team.
+Documented statuses: `200` Cost estimate; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team. `403` Insufficient role, membership or OAuth access.
 
 ### 17. Reset assignment expiration
 
@@ -469,7 +469,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Assignment](#schema-assignment) | no | no |  |
 
-Documented statuses: `200` The updated assignment; `400` One or more fields failed validation.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The updated assignment; `400` One or more fields failed validation.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `503` The expiration was saved, but some signers may lack notice. Read the assignment before retrying.
 
 ### 18. Signer identity review
 
@@ -494,7 +494,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [SignerIdentityReview](#schema-signeridentityreview) | no | no |  |
 
-Documented statuses: `200` Identity review; `403` Authenticated but not allowed to perform this action.; `404` Assignment, signer or verification not found.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Identity review; `403` Authenticated but not allowed to perform this action.; `404` Assignment, signer or verification not found.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 19. Signer identity review image
 
@@ -521,7 +521,7 @@ Success `200` `image/png`: string (binary).
 Success `200` `application/pdf`: string (binary).
 
 
-Documented statuses: `200` The image bytes (`image/jpeg`, `image/png`) or the document PDF (`application/pdf`). Sent with `Cache-Control: no-store`.; `403` Authenticated but not allowed to perform this action.; `404` Assignment, signer or verification not found, the review is not open, or there is no such image.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The image bytes (`image/jpeg`, `image/png`) or the document PDF (`application/pdf`). Sent with `Cache-Control: no-store`.; `403` Authenticated but not allowed to perform this action.; `404` Assignment, signer or verification not found, the review is not open, or there is no such image.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 20. Decide signer identity review
 
@@ -553,7 +553,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [SignerIdentityReview](#schema-signeridentityreview) | no | no |  |
 
-Documented statuses: `200` Decided; `400` Invalid decision, the verification is not `InReview`, or the document is no longer awaiting signatures (for a document of an envelope, none of the signer's documents of it is).; `403` Authenticated but not allowed to perform this action.; `404` Assignment, signer or verification not found.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Decided; `400` Invalid decision, the verification is not `InReview`, or the document is no longer awaiting signatures (for a document of an envelope, none of the signer's documents of it is).; `403` Authenticated but not allowed to perform this action.; `404` Assignment, signer or verification not found.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 21. List contracts
 
@@ -592,7 +592,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[DocumentContract](#schema-documentcontract)> | no | no |  |
 
-Documented statuses: `200` A page of contracts; `400` [Contract validation errors](#contract-validation-errors); `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` A page of contracts; `400` [Contract validation errors](#contract-validation-errors); `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 22. Get a document's contract terms
 
@@ -616,7 +616,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [DocumentContract](#schema-documentcontract) or [DocumentContractAmendment](#schema-documentcontractamendment) | no | no |  |
 
-Documented statuses: `200` The contract terms, or the amendment; `404` The document is not in the workspace (`Document not found.`), or carries no contract terms (on a read: neither its own nor those of a contract it amends whose document still exists). Only the second has a `code`, `NoContractTerms`, so a document without terms can be told from one that is not there.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The contract terms, or the amendment; `404` The document is not in the workspace (`Document not found.`), or carries no contract terms (on a read: neither its own nor those of a contract it amends whose document still exists). Only the second has a `code`, `NoContractTerms`, so a document without terms can be told from one that is not there.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 23. Set a document's contract terms
 
@@ -661,7 +661,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [DocumentContract](#schema-documentcontract) or [DocumentContractAmendment](#schema-documentcontractamendment) | no | no |  |
 
-Documented statuses: `200` The contract terms as saved, or the amendment as linked; `400` [Contract validation errors](#contract-validation-errors); `403` Contract tracking is not available to the workspace (`PlanRestricted`): its current subscription lacks it (a custom contract that leaves it out, or an administrator's removal), or it is turned off for the whole service. It comes with every standard plan, the free plan too.; `409` The write sent the `updated_at` it read the contract (or the amendment link) with, and the contract changed since: by another user, an integration or the hourly run. Nothing was written. Read it again, check the change still applies, and send it with the new `updated_at`.; `404` The document is not in the workspace, the `parent_document_id` names a document outside it, or `parent_document_id: null` is sent for a document that is not an amendment.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The contract terms as saved, or the amendment as linked; `400` [Contract validation errors](#contract-validation-errors); `403` Contract tracking is not available to the workspace (`PlanRestricted`): its current subscription lacks it (a custom contract that leaves it out, or an administrator's removal), or it is turned off for the whole service. It comes with every standard plan, the free plan too.; `409` The write sent the `updated_at` it read the contract (or the amendment link) with, and the contract changed since: by another user, an integration or the hourly run. Nothing was written. Read it again, check the change still applies, and send it with the new `updated_at`.; `404` The document is not in the workspace, the `parent_document_id` names a document outside it, or `parent_document_id: null` is sent for a document that is not an amendment.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 24. List the contracts related to a document
 
@@ -686,7 +686,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [DocumentContract](#schema-documentcontract) | no | no |  |
 
-Documented statuses: `200` The root contract and its family; `404` The document is not in the workspace (`Document not found.`), or carries no contract terms (on a read: neither its own nor those of a contract it amends whose document still exists). Only the second has a `code`, `NoContractTerms`, so a document without terms can be told from one that is not there.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The root contract and its family; `404` The document is not in the workspace (`Document not found.`), or carries no contract terms (on a read: neither its own nor those of a contract it amends whose document still exists). Only the second has a `code`, `NoContractTerms`, so a document without terms can be told from one that is not there.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 25. Renew a contract
 
@@ -719,7 +719,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [DocumentContract](#schema-documentcontract) | no | no |  |
 
-Documented statuses: `200` The renewed contract; `400` [Contract validation errors](#contract-validation-errors); `403` Contract tracking is not available to the workspace (`PlanRestricted`): its current subscription lacks it (a custom contract that leaves it out, or an administrator's removal), or it is turned off for the whole service. It comes with every standard plan, the free plan too.; `409` The write sent the `updated_at` it read the contract (or the amendment link) with, and the contract changed since: by another user, an integration or the hourly run. Nothing was written. Read it again, check the change still applies, and send it with the new `updated_at`.; `404` The document is not in the workspace (`Document not found.`), or carries no contract terms (on a read: neither its own nor those of a contract it amends whose document still exists). Only the second has a `code`, `NoContractTerms`, so a document without terms can be told from one that is not there.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The renewed contract; `400` [Contract validation errors](#contract-validation-errors); `403` Contract tracking is not available to the workspace (`PlanRestricted`): its current subscription lacks it (a custom contract that leaves it out, or an administrator's removal), or it is turned off for the whole service. It comes with every standard plan, the free plan too.; `409` The write sent the `updated_at` it read the contract (or the amendment link) with, and the contract changed since: by another user, an integration or the hourly run. Nothing was written. Read it again, check the change still applies, and send it with the new `updated_at`.; `404` The document is not in the workspace (`Document not found.`), or carries no contract terms (on a read: neither its own nor those of a contract it amends whose document still exists). Only the second has a `code`, `NoContractTerms`, so a document without terms can be told from one that is not there.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 26. Terminate a contract
 
@@ -750,7 +750,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [DocumentContract](#schema-documentcontract) | no | no |  |
 
-Documented statuses: `200` The terminated contract; `400` [Contract validation errors](#contract-validation-errors); `403` Contract tracking is not available to the workspace (`PlanRestricted`): its current subscription lacks it (a custom contract that leaves it out, or an administrator's removal), or it is turned off for the whole service. It comes with every standard plan, the free plan too.; `409` The write sent the `updated_at` it read the contract (or the amendment link) with, and the contract changed since: by another user, an integration or the hourly run. Nothing was written. Read it again, check the change still applies, and send it with the new `updated_at`.; `404` The document is not in the workspace (`Document not found.`), or carries no contract terms (on a read: neither its own nor those of a contract it amends whose document still exists). Only the second has a `code`, `NoContractTerms`, so a document without terms can be told from one that is not there.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The terminated contract; `400` [Contract validation errors](#contract-validation-errors); `403` Contract tracking is not available to the workspace (`PlanRestricted`): its current subscription lacks it (a custom contract that leaves it out, or an administrator's removal), or it is turned off for the whole service. It comes with every standard plan, the free plan too.; `409` The write sent the `updated_at` it read the contract (or the amendment link) with, and the contract changed since: by another user, an integration or the hourly run. Nothing was written. Read it again, check the change still applies, and send it with the new `updated_at`.; `404` The document is not in the workspace (`Document not found.`), or carries no contract terms (on a read: neither its own nor those of a contract it amends whose document still exists). Only the second has a `code`, `NoContractTerms`, so a document without terms can be told from one that is not there.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 27. List documents
 
@@ -781,7 +781,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Document](#schema-document)> | no | no |  |
 
-Documented statuses: `200` A page of documents; `400` `envelope_id` refused as sent: not text, an entry of `errors`.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The workspace does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` A page of documents; `400` `envelope_id` refused as sent: not text, an entry of `errors`.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The workspace does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 28. Upload and create document
 
@@ -811,7 +811,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Document](#schema-document) | no | no |  |
 
-Documented statuses: `200` The created document; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The created document; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 29. Search documents (lightweight)
 
@@ -840,7 +840,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Document](#schema-document)> | no | no |  |
 
-Documented statuses: `200` Matching documents; `400` `envelope_id` refused as sent: not text, an entry of `errors`.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The workspace does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Matching documents; `400` `envelope_id` refused as sent: not text, an entry of `errors`.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The workspace does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 30. List document statuses
 
@@ -861,7 +861,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[DocumentStatus](#schema-documentstatus)> | no | no |  |
 
-Documented statuses: `200` Supported statuses; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Supported statuses; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 31. Get document
 
@@ -885,7 +885,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Document](#schema-document) | no | no |  |
 
-Documented statuses: `200` The document; `404` The requested resource does not exist.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `400` The signer's step has not started yet (sequential signing).; `410` With a signer's access code: the code is closed.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The document; `404` The requested resource does not exist.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `400` The signer's step has not started yet (sequential signing).; `410` With a signer's access code: the code is closed.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 32. Delete document
 
@@ -909,7 +909,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no |  |
 
-Documented statuses: `200` Document deleted; `404` The requested resource does not exist.; `409` The document belongs to an open envelope (`EnvelopeOpen`) or the guarded deletion found an assignment (`DocumentAssigned`).; `400` The document is certificated, or still being uploaded or processed.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Document deleted; `404` The requested resource does not exist.; `409` The document belongs to an open envelope (`EnvelopeOpen`) or the guarded deletion found an assignment (`DocumentAssigned`).; `400` The document is certificated, or still being uploaded or processed.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 33. Rename document
 
@@ -938,7 +938,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Document](#schema-document) | no | no |  |
 
-Documented statuses: `200` The updated document; `400` One or more fields failed validation.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The updated document; `400` One or more fields failed validation.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 34. Download document artifact
 
@@ -957,7 +957,7 @@ Request body: none.
 Success `200` `application/pdf`: string (binary).
 
 
-Documented statuses: `200` The artifact binary; `403` A signer access code asked for an artifact other than `original`; or, with a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The requested resource does not exist.; `410` The signer access code is closed: the signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago.; `400` The signer's step has not started yet (sequential signing).; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The artifact binary; `403` A signer access code asked for an artifact other than `original`; or, with a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The requested resource does not exist.; `410` The signer access code is closed: the signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago.; `400` The signer's step has not started yet (sequential signing).; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 35. Verify a signed document
 
@@ -980,7 +980,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [DocumentVerification](#schema-documentverification) | no | no |  |
 
-Documented statuses: `200` Verification result; `500` Unexpected server error..
+Documented statuses: `200` Verification result; `500` Unexpected server error.
 
 ### 36. List document tags
 
@@ -1004,7 +1004,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Tag](#schema-tag)> | no | no |  |
 
-Documented statuses: `200` Attached tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team.
+Documented statuses: `200` Attached tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team. `403` Insufficient role, membership or OAuth access.
 
 ### 37. Replace document tags
 
@@ -1034,7 +1034,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Tag](#schema-tag)> | no | no |  |
 
-Documented statuses: `200` Updated tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team.
+Documented statuses: `200` Updated tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team. `403` Insufficient role, membership or OAuth access.
 
 ### 38. Attach document tags
 
@@ -1064,7 +1064,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Tag](#schema-tag)> | no | no |  |
 
-Documented statuses: `200` Attached tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team.
+Documented statuses: `200` Attached tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team. `403` Insufficient role, membership or OAuth access.
 
 ### 39. Detach document tag
 
@@ -1089,7 +1089,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | object{`detached`: boolean} | no | no |  |
 
-Documented statuses: `200` Tag detached; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team.
+Documented statuses: `200` Tag detached; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team. `403` Insufficient role, membership or OAuth access.
 
 ### 40. List embed origins
 
@@ -1112,7 +1112,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[EmbedOrigin](#schema-embedorigin)> | no | no |  |
 
-Documented statuses: `200` The allowed origins; `403` Authenticated but not allowed to perform this action.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The allowed origins; `403` Authenticated but not allowed to perform this action.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 41. Add embed origin
 
@@ -1141,7 +1141,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [EmbedOrigin](#schema-embedorigin) | no | no |  |
 
-Documented statuses: `200` The origin added; `400` The origin is invalid or already registered, or the workspace has 10 origins.; `403` Authenticated but not allowed to perform this action.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The origin added; `400` The origin is invalid or already registered, or the workspace has 10 origins.; `403` Authenticated but not allowed to perform this action.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 42. Update embed origin
 
@@ -1171,7 +1171,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [EmbedOrigin](#schema-embedorigin) | no | no |  |
 
-Documented statuses: `200` The updated origin; `400` The origin is invalid or already registered.; `403` Authenticated but not allowed to perform this action.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The updated origin; `400` The origin is invalid or already registered.; `403` Authenticated but not allowed to perform this action.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 43. Remove embed origin
 
@@ -1195,7 +1195,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no |  |
 
-Documented statuses: `200` Origin removed; `403` Authenticated but not allowed to perform this action.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Origin removed; `403` Authenticated but not allowed to perform this action.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 44. Create an embed session
 
@@ -1220,7 +1220,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [EmbedSession](#schema-embedsession) | no | no |  |
 
-Documented statuses: `200` The embed session; `400` The request was rejected because of its current state or invalid input.; `403` Authenticated but not allowed to perform this action.; `404` The document, assignment or signer was not found.; `409` The signer can not sign right now (`already_signed`, `document_not_ready`, `document_unavailable`), or the workspace has no embed origin (`embed_origins_missing`).; `429` More than 30 sessions for this signer in the last hour.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The embed session; `400` The request was rejected because of its current state or invalid input.; `403` Authenticated but not allowed to perform this action.; `404` The document, assignment or signer was not found.; `409` The signer can not sign right now (`already_signed`, `document_not_ready`, `document_unavailable`), or the workspace has no embed origin (`embed_origins_missing`).; `429` More than 30 sessions for this signer in the last hour.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 45. Exchange an embed session
 
@@ -1249,7 +1249,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [EmbedSessionExchange](#schema-embedsessionexchange) | no | no |  |
 
-Documented statuses: `200` The signing session; `409` The signer or document can not sign right now (`already_signed`, `document_not_ready`, `document_unavailable`).; `410` Unknown, expired or already used token (`embed_session_invalid`).; `500` Unexpected server error..
+Documented statuses: `200` The signing session; `409` The signer or document can not sign right now (`already_signed`, `document_not_ready`, `document_unavailable`).; `410` Unknown, expired or already used token (`embed_session_invalid`).; `500` Unexpected server error.
 
 ### 46. List envelopes
 
@@ -1276,7 +1276,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[DocumentEnvelope](#schema-documentenvelope)> | no | no |  |
 
-Documented statuses: `200` The workspace's envelopes; `400` A filter refused as sent, an entry of `errors` each: `search` (not text), `status` (other than `open` or `closed`).; `403` An OAuth app's token lacks `documents:read` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The workspace does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The workspace's envelopes; `400` A filter refused as sent, an entry of `errors` each: `search` (not text), `status` (other than `open` or `closed`).; `403` An OAuth app's token lacks `documents:read` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The workspace does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 47. Create envelope
 
@@ -1312,7 +1312,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [DocumentEnvelope](#schema-documentenvelope) | no | no |  |
 
-Documented statuses: `200` The created envelope; `400` Refused as sent; nothing was created or charged. Each field at fault is an entry of `errors` (a list refused as a whole is not read item by item), an item of a list named by its index (`documents[1].signer_ids`): `name`; `message` (not text); `signers` and `documents` (missing, empty, not a list, or more than 20 signers or 20 documents; `documents` also when its documents hold more than 2,000 fields between them, a virtual document's being one per signer, or more than 100 copy receivers); `signers[i].id` (missing, listed twice, not a signer of the workspace, or on no document); `signers[i].verification_method` (not a code); `signers[i].notification_methods` (not a list of codes); `signers[i].step` (sent at all); `documents[i].id` (missing, listed twice, or a document that can't take the assignment: not found, not `metadata_ready`, or already assigned); `documents[i].method` (other than `virtual` or `collect`); `documents[i].entries` (missing for `collect`, or not a list of pages with fields naming their `signer_id`); `documents[i].expires_at` (not text, a number or null); `documents[i].signer_ids` (missing, not a list of ids, a signer not listed once in `signers`, for `collect` not exactly the signers on its fields, or a digital-certificate signer on a `collect` document or with another signer). A page or field the assignment doesn't find on a `collect` document, a method code the platform doesn't know, a verification and notification that don't pair, a signer without the e-mail or WhatsApp number their method needs, an `embedded` other than `true`, `false`, `1` or `0` (`null` reads as left out, as on an assignment) or set for a signer verified other than by Bypass, Email or WhatsApp, a balance too low for the envelope, an `expires_at` or `copy_receiver_ids` the assignment refuses, and a document another request assigned or put back into processing meanwhile answer `400` with `message` only, as on an assignment.; `403` The workspace's plan lacks the Envelopes feature, or a signer's method or embedded signing the plan lacks (`PlanRestricted`); a free workspace exceeds three signers (`FreePlanSignerLimit`); or an OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `409` The envelope costs more than `max_total_credits` (`CreditCeilingExceeded`), or another request with this `Idempotency-Key` is still running (`IdempotencyKeyInUse`).; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The created envelope; `400` Refused as sent; nothing was created or charged. Each field at fault is an entry of `errors` (a list refused as a whole is not read item by item), an item of a list named by its index (`documents[1].signer_ids`): `name`; `message` (not text); `signers` and `documents` (missing, empty, not a list, or more than 20 signers or 20 documents; `documents` also when its documents hold more than 2,000 fields between them, a virtual document's being one per signer, or more than 100 copy receivers); `signers[i].id` (missing, listed twice, not a signer of the workspace, or on no document); `signers[i].verification_method` (not a code); `signers[i].notification_methods` (not a list of codes); `signers[i].step` (sent at all); `documents[i].id` (missing, listed twice, or a document that can't take the assignment: not found, not `metadata_ready`, or already assigned); `documents[i].method` (other than `virtual` or `collect`); `documents[i].entries` (missing for `collect`, or not a list of pages with fields naming their `signer_id`); `documents[i].expires_at` (not text, a number or null); `documents[i].signer_ids` (missing, not a list of ids, a signer not listed once in `signers`, for `collect` not exactly the signers on its fields, or a digital-certificate signer on a `collect` document or with another signer). A page or field the assignment doesn't find on a `collect` document, a method code the platform doesn't know, a verification and notification that don't pair, a signer without the e-mail or WhatsApp number their method needs, an `embedded` other than `true`, `false`, `1` or `0` (`null` reads as left out, as on an assignment) or set for a signer verified other than by Bypass, Email or WhatsApp, a balance too low for the envelope, an `expires_at` or `copy_receiver_ids` the assignment refuses, and a document another request assigned or put back into processing meanwhile answer `400` with `message` only, as on an assignment.; `403` The workspace's plan lacks the Envelopes feature, or a signer's method or embedded signing the plan lacks (`PlanRestricted`); a free workspace exceeds three signers (`FreePlanSignerLimit`); or an OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `409` The envelope costs more than `max_total_credits` (`CreditCeilingExceeded`), or another request with this `Idempotency-Key` is still running (`IdempotencyKeyInUse`).; `401` Missing or invalid credentials.; `500` Unexpected server error. `429` Daily email allowance exhausted. Wait for `Retry-After` with `FreePlanEmailLimit` or reduce the batch if it exceeds the entire allowance. `503` The email limit check failed. Nothing was saved or charged.
 
 ### 48. Estimate envelope cost
 
@@ -1347,7 +1347,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [CostEstimate](#schema-costestimate) | no | no |  |
 
-Documented statuses: `200` Cost estimate and balances; `400` Refused on the same fields as creation, in `errors`, and with `message` alone for a method the platform does not know or a pairing it refuses. What creation checks while it creates each document (a signer's missing contact, a page or field not found, the balance) is not checked here: `has_sufficient_resources` says what the balance allows.; `403` The workspace's plan lacks the Envelopes feature, or a signer's method or embedded signing the plan lacks (`PlanRestricted`); a free workspace exceeds three signers (`FreePlanSignerLimit`); or an OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The workspace does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Cost estimate and balances; `400` Refused on the same fields as creation, in `errors`, and with `message` alone for a method the platform does not know or a pairing it refuses. What creation checks while it creates each document (a signer's missing contact, a page or field not found, the balance) is not checked here: `has_sufficient_resources` says what the balance allows.; `403` The workspace's plan lacks the Envelopes feature, or a signer's method or embedded signing the plan lacks (`PlanRestricted`); a free workspace exceeds three signers (`FreePlanSignerLimit`); or an OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The workspace does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 49. Get envelope
 
@@ -1371,7 +1371,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [DocumentEnvelope](#schema-documentenvelope) | no | no |  |
 
-Documented statuses: `200` The envelope; `403` An OAuth app's token lacks `documents:read` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The envelope; `403` An OAuth app's token lacks `documents:read` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 50. Delete envelope
 
@@ -1395,7 +1395,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no |  |
 
-Documented statuses: `200` Envelope deleted; `403` An OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `409` A document of the envelope is still open (`EnvelopeOpen`).; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Envelope deleted; `403` An OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `409` A document of the envelope is still open (`EnvelopeOpen`).; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 51. Update envelope
 
@@ -1427,7 +1427,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [DocumentEnvelope](#schema-documentenvelope) | no | no |  |
 
-Documented statuses: `200` The envelope as changed; `400` Refused as sent; nothing changed. Each field at fault is an entry of `errors`: `name` (empty, not text, over 255 characters, or holding `<`), `message` (not text), `document_ids` (empty, or not a list of every document of the envelope, each once).; `403` An OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The envelope as changed; `400` Refused as sent; nothing changed. Each field at fault is an entry of `errors`: `name` (empty, not text, over 255 characters, or holding `<`), `message` (not text), `document_ids` (empty, or not a list of every document of the envelope, each once).; `403` An OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 52. List envelope activities
 
@@ -1454,7 +1454,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[EnvelopeActivity](#schema-envelopeactivity)> | no | no |  |
 
-Documented statuses: `200` The envelope's activities; `403` An OAuth app's token lacks `documents:read` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The envelope's activities; `403` An OAuth app's token lacks `documents:read` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 53. Download envelope artifacts
 
@@ -1474,7 +1474,7 @@ Request body: none.
 Success `200` `application/zip`: string (binary).
 
 
-Documented statuses: `200` The zip; `403` An OAuth app's token lacks `documents:read` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The zip; `403` An OAuth app's token lacks `documents:read` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 54. Cancel envelope
 
@@ -1498,7 +1498,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<object{`id!`: string; `status!`: string; `cancelled!`: boolean}> | no | no |  |
 
-Documented statuses: `200` What happened to each document, in the envelope's order; `403` An OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` What happened to each document, in the envelope's order; `403` An OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 55. Remind envelope signer
 
@@ -1523,7 +1523,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | object{`is_sent!`: boolean; `envelope_id!`: string; `signer_id!`: string} | no | no |  |
 
-Documented statuses: `200` Reminder result; `400` The signer has nothing left to sign in the envelope: every document of theirs is signed, closed or past its deadline; the signer was reminded less than 2 minutes ago, or is being reminded now, or the workspace already reminded them 10 times in the 24 hours since the first of those reminders (one that may have gone out counts; the signer asking for their link again doesn't; a reminder through any document of the envelope counts); or the account lacks credits for the reminder.; `403` An OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The envelope was not found, or the signer is not one of its signers.; `409` The envelope is closed: every document of it is signed, declined, cancelled, expired or failed (`EnvelopeClosed`).; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Reminder result; `400` The signer has nothing left to sign in the envelope: every document of theirs is signed, closed or past its deadline; the signer was reminded less than 2 minutes ago, or is being reminded now, or the workspace already reminded them 10 times in the 24 hours since the first of those reminders (one that may have gone out counts; the signer asking for their link again doesn't; a reminder through any document of the envelope counts); or the account lacks credits for the reminder.; `403` An OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The envelope was not found, or the signer is not one of its signers.; `409` The envelope is closed: every document of it is signed, declined, cancelled, expired or failed (`EnvelopeClosed`).; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 56. Add document to envelope
 
@@ -1559,7 +1559,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [DocumentEnvelope](#schema-documentenvelope) | no | no |  |
 
-Documented statuses: `200` The envelope with the document added; `400` Refused as sent; nothing was created or charged. Each field at fault is an entry of `errors`: `id` (missing, or a document that can't take the assignment: not found, not `metadata_ready`, or already assigned); `method` (other than `virtual` or `collect`); `entries` (missing for `collect`, or not a list of pages with fields naming their `signer_id`); `signer_ids` (missing, not a list of ids, listed twice, not a signer of the envelope's documents, for `collect` not exactly the signers on its fields, or a digital-certificate signer on a `collect` document or with another signer); `expires_at` (not text, a number or null); a null `field` when the envelope already has 20 documents or has had 60 in all, ones taken out included, or would hold more than 2,000 fields (a virtual document's being one per signer) or more than 100 copy receivers with this one. A page or field the assignment doesn't find on a `collect` document, a balance too low, an `expires_at` or `copy_receiver_ids` the assignment refuses, and a document another request assigned or put back into processing meanwhile answer `400` with `message` only, as on an assignment.; `403` The workspace's plan lacks the Envelopes feature, or a signer's method or embedded signing the plan lacks (`PlanRestricted`); a free workspace exceeds three signers (`FreePlanSignerLimit`); or an OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `409` Every document of the envelope is closed (`EnvelopeClosed`), or the document costs more than `max_total_credits` on its own (`CreditCeilingExceeded`).; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The envelope with the document added; `400` Refused as sent; nothing was created or charged. Each field at fault is an entry of `errors`: `id` (missing, or a document that can't take the assignment: not found, not `metadata_ready`, or already assigned); `method` (other than `virtual` or `collect`); `entries` (missing for `collect`, or not a list of pages with fields naming their `signer_id`); `signer_ids` (missing, not a list of ids, listed twice, not a signer of the envelope's documents, for `collect` not exactly the signers on its fields, or a digital-certificate signer on a `collect` document or with another signer); `expires_at` (not text, a number or null); a null `field` when the envelope already has 20 documents or has had 60 in all, ones taken out included, or would hold more than 2,000 fields (a virtual document's being one per signer) or more than 100 copy receivers with this one. A page or field the assignment doesn't find on a `collect` document, a balance too low, an `expires_at` or `copy_receiver_ids` the assignment refuses, and a document another request assigned or put back into processing meanwhile answer `400` with `message` only, as on an assignment.; `403` The workspace's plan lacks the Envelopes feature, or a signer's method or embedded signing the plan lacks (`PlanRestricted`); a free workspace exceeds three signers (`FreePlanSignerLimit`); or an OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `409` Every document of the envelope is closed (`EnvelopeClosed`), or the document costs more than `max_total_credits` on its own (`CreditCeilingExceeded`).; `401` Missing or invalid credentials.; `500` Unexpected server error. `429` Daily email allowance exhausted. Wait for `Retry-After` with `FreePlanEmailLimit` or reduce the batch if it exceeds the entire allowance. `503` The email limit check failed. Nothing was saved or charged.
 
 ### 57. Take document out of envelope
 
@@ -1584,7 +1584,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [DocumentEnvelope](#schema-documentenvelope) | no | no |  |
 
-Documented statuses: `200` The envelope without the document; `403` An OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `409` The document is closed, signed by every signer (its certification queued) or being certificated, and can no longer be cancelled (`DocumentClosed`).; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The envelope without the document; `403` An OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The requested resource does not exist.; `409` The document is closed, signed by every signer (its certification queued) or being certificated, and can no longer be cancelled (`DocumentClosed`).; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 58. List fields
 
@@ -1609,7 +1609,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Field](#schema-field)> | no | no |  |
 
-Documented statuses: `200` Field definitions; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Field definitions; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Requires an active membership and access to read documents in this workspace. `404` Workspace unavailable.
 
 ### 59. Create field
 
@@ -1624,14 +1624,19 @@ Documented statuses: `200` Field definitions; `401` Missing or invalid credentia
 
 Request body: **required**.
 
-`application/json`: object{`name!`: string; `type!`: string; `regex`: string or null; `is_required`: boolean}.
+`application/json` object
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `name` | string | yes | no |  |
-| `type` | string | yes | no |  |
-| `regex` | string or null | no | yes |  |
-| `is_required` | boolean | no | no |  |
+| `name` | string | yes | no | Nonblank, up to 255 characters. |
+| `type` | string | yes | no | Use a type from `fields().listTypes()`. Standard types are reserved. |
+| `choices` | string array | for `choice` | no | See [choice labels](#schema-field). Ignored for other types. |
+| `display` | string | no | yes | `menu` for a dropdown or `radio` for buttons. Explicit null selects the menu. |
+| `regex` | string | no | yes | Validation expression up to 255 characters. |
+| `is_required` | boolean | no | no | A required checkbox must be checked. |
+| `is_active` | boolean | no | no | Controls availability for new placements. |
+
+Both boolean flags default to true. For example, `{"name":"Plan","type":"choice","choices":["Monthly","Annual"],"display":"radio"}`.
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [Field](#schema-field)}.
 
@@ -1641,7 +1646,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Field](#schema-field) | no | no |  |
 
-Documented statuses: `200` The created field; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The created field; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `404` Workspace unavailable.
 
 ### 60. Get field
 
@@ -1665,7 +1670,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Field](#schema-field) | no | no |  |
 
-Documented statuses: `200` The field; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The field; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Requires an active membership and access to read documents in this workspace.
 
 ### 61. Update field
 
@@ -1681,13 +1686,19 @@ Documented statuses: `200` The field; `404` The requested resource does not exis
 
 Request body: **required**.
 
-`application/json`: object{`name`: string; `regex`: string or null; `is_active`: boolean}.
+`application/json` object
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `name` | string | no | no |  |
-| `regex` | string or null | no | yes |  |
-| `is_active` | boolean | no | no |  |
+| `name` | string | no | no | Nonblank, up to 255 characters. |
+| `type` | string | no | no | Use a type from `fields().listTypes()`. Standard types are reserved. |
+| `choices` | string array | no | no | See [choice labels](#schema-field). Ignored for other types. |
+| `display` | string | no | yes | `menu` for a dropdown or `radio` for buttons. Explicit null selects the menu. |
+| `regex` | string | no | yes | Validation expression up to 255 characters. |
+| `is_required` | boolean | no | no | A required checkbox must be checked. |
+| `is_active` | boolean | no | no | Controls availability for new placements. |
+
+Send only changed attributes. For example, `{"display":null}` restores the menu and leaves the labels intact. Standard fields cannot be edited. Other predefined fields accept only `is_active`. A field in use cannot change to or from `choice` or `checkbox`.
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [Field](#schema-field)}.
 
@@ -1697,7 +1708,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Field](#schema-field) | no | no |  |
 
-Documented statuses: `200` The updated field; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The updated field; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `400` Invalid field properties, a protected standard field or an incompatible type change on a placed field. `403` Insufficient role, membership or OAuth access.
 
 ### 62. Delete field
 
@@ -1721,7 +1732,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no |  |
 
-Documented statuses: `200` Field deleted; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Field deleted; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 63. Validate field value
 
@@ -1741,7 +1752,7 @@ Request body: **required**.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `value` | any | yes | no | The input value to validate. |
+| `value` | any | yes | yes | Exact choice label, checkbox boolean or other field value. Null is empty. Numeric zero is a value. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [FieldValidation](#schema-fieldvalidation)}.
 
@@ -1751,7 +1762,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [FieldValidation](#schema-fieldvalidation) | no | no |  |
 
-Documented statuses: `200` Validation result; `400` `value` is missing, or the signer's step has not started yet (sequential signing).; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The field is not one of the workspace, or the workspace does not exist.; `410` With a signer's access code: the code is closed.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Validation result; `400` `value` is missing, or the signer's step has not started yet (sequential signing).; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The field is not one of the workspace, or the workspace does not exist.; `410` With a signer's access code: the code is closed.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 64. Validate multiple field values
 
@@ -1777,7 +1788,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[FieldValidationResult](#schema-fieldvalidationresult)> | no | no |  |
 
-Documented statuses: `200` Validation results; `400` `value` is missing, or the signer's step has not started yet (sequential signing).; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The field is not one of the workspace, or the workspace does not exist.; `410` With a signer's access code: the code is closed.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Validation results; `400` `value` is missing, or the signer's step has not started yet (sequential signing).; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The field is not one of the workspace, or the workspace does not exist.; `410` With a signer's access code: the code is closed.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 65. List field types
 
@@ -1798,7 +1809,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[FieldType](#schema-fieldtype)> | no | no |  |
 
-Documented statuses: `200` Field types; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Field types; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Requires an active membership and access to read documents in this workspace.
 
 ### 66. Get the workspace notification policy
 
@@ -1821,7 +1832,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [NotificationPolicy](#schema-notificationpolicy) | no | no |  |
 
-Documented statuses: `200` The policy; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The policy; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 67. Update the workspace notification policy
 
@@ -1851,13 +1862,13 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [NotificationPolicy](#schema-notificationpolicy) | no | no |  |
 
-Documented statuses: `200` The updated policy; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The updated policy; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 68. Get my notification preferences
 
 - **Java:** `client.users()` — `UserResource: public NotificationPreferences getNotificationPreferences()`
 - **HTTP:** `GET /v1/users/self/notification-preferences`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. Third-party OAuth tokens are refused.
 - **Contract notes:** Which owner-facing document notifications the authenticated user receives by e-mail. All thirteen keys are always returned; everything defaults to `true`. Account and security e-mail (welcome, password reset, invitations, account deletion) is not configurable and never appears here. Not available to third-party OAuth applications (`403`), whatever their scopes: these are the user's personal settings. Assinafy's own apps can reach it.
 
 Parameters: none.
@@ -1872,13 +1883,13 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [NotificationPreferences](#schema-notificationpreferences) | no | no |  |
 
-Documented statuses: `200` The current preferences; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The current preferences; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Personal settings are unavailable to third-party OAuth clients and restricted accounts.
 
 ### 69. Update my notification preferences
 
 - **Java:** `client.users()` — `UserResource: public NotificationPreferences updateNotificationPreferences(Map<String, Boolean> changes)`
 - **HTTP:** `PUT /v1/users/self/notification-preferences`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. Third-party OAuth tokens are refused.
 - **Contract notes:** Merges the supplied map into the authenticated user's preferences. Send only the keys you want to change — omitted keys keep their current value. Setting a key to `false` stops that e-mail for this user in every account they belong to. Returns the full map. An unknown code, a non-boolean value, or an empty body is rejected with 400 and nothing is written. Not available to third-party OAuth applications (`403`), whatever their scopes: these are the user's personal settings. Assinafy's own apps can reach it.
 
 Parameters: none.
@@ -1911,14 +1922,14 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [NotificationPreferences](#schema-notificationpreferences) | no | no |  |
 
-Documented statuses: `200` The updated preferences; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The updated preferences; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Personal settings are unavailable to third-party OAuth clients and restricted accounts.
 
 ### 70. Exchange a code, refresh token, or subject token for an access token
 
 - **Java:** `client.oauth()` — `OAuthResource: public OAuthTokens exchangeCode(OAuthClient client, String code, String codeVerifier, String redirectUri)`; `client.oauth()` — `OAuthResource: public OAuthTokens refreshToken(OAuthClient client, String refreshToken)`
 - **HTTP:** `POST /v1/oauth/token`
 - **Auth:** Public; any path/body token is still required
-- **Contract notes:** Implements the RFC 6749 `5.1/`5.2 token-endpoint body contract in both directions: a successful exchange returns a flat JSON object with `access_token` at the top level, and a failure returns a flat `{error, error_description}` object — neither is wrapped in this API's usual response envelope, since no standard OAuth client library (or MCP connector) would find `access_token` or `error` inside a `data` key.      * The third grant, `urn:ietf:params:oauth:grant-type:token-exchange` (RFC 8693), is restricted to a confidential internal-service client (see `/oauth/introspect`) and trades a front-end resource's access token (the `subject_token`) for one minted for THIS API — the crossing an MCP server makes after a user consents, since its own token can never be forwarded here directly. The issued token is never wider than the subject: `scope`, when sent, must be a subset of the subject's own scopes, and `resource` must equal this API's own resource identifier exactly. No refresh token is issued; the caller re-exchanges from the user's own token instead of holding unattended API access.  Replaying a refresh token already rotated ends the whole authorization. For Assinafy's own apps it ends that device's session.
+- **Contract notes:** Implements the RFC 6749 sections 5.1 and 5.2 token-endpoint body contract in both directions: a successful exchange returns a flat JSON object with `access_token` at the top level, and a failure returns a flat `{error, error_description}` object — neither is wrapped in this API's usual response envelope, since no standard OAuth client library (or MCP connector) would find `access_token` or `error` inside a `data` key.      * The third grant, `urn:ietf:params:oauth:grant-type:token-exchange` (RFC 8693), is restricted to a confidential internal-service client (see `/oauth/introspect`) and trades a front-end resource's access token (the `subject_token`) for one minted for THIS API — the crossing an MCP server makes after a user consents, since its own token can never be forwarded here directly. The issued token is never wider than the subject: `scope`, when sent, must be a subset of the subject's own scopes, and `resource` must equal this API's own resource identifier exactly. No refresh token is issued; the caller re-exchanges from the user's own token instead of holding unattended API access.  Replaying a refresh token already rotated ends the whole authorization. For Assinafy's own apps it ends that device's session.
 
 Parameters: none.
 
@@ -1968,7 +1979,7 @@ Success `200` `application/json`: object{`access_token`: string; `issued_token_t
 | `scope` | string | no | no | The scope of the ACCESS token. `offline_access` is a request-time signal rather than a permission, so it never appears here even when it was requested. |
 | `id_token` | string or null | no | yes | A signed OIDC id_token (RS256). Present only when the openid scope was granted. |
 
-Documented statuses: `200` The token response; `400` `invalid_grant` (bad, expired, replayed, or wrong-client authorization code; a `code_verifier` outside the RFC 7636 grammar of 43-128 unreserved characters; redirect_uri mismatch; a refresh token whose authorization no longer includes `offline_access`; for token-exchange, a `subject_token` that is unusable, itself an exchanged token, not visible to service clients, or expired), `invalid_target` (a `resource` this server does not issue tokens for, one disagreeing with the authorized value, or — for token-exchange — one other than this API's own resource identifier), `invalid_scope` (token-exchange only: the requested `scope` is not a subset of the subject token's own scopes), `invalid_request` (token-exchange only: an unsupported `subject_token_type`/`requested_token_type`), or `unsupported_grant_type`; `401` `invalid_client` — unknown/disabled client or failed client authentication. The description never reveals whether client_id exists.; `429` Rate limit exceeded; wait the `Retry-After` seconds. Limited per caller IP.; `500` Unexpected server error..
+Documented statuses: `200` The token response; `400` `invalid_grant` (bad, expired, replayed, or wrong-client authorization code; a `code_verifier` outside the RFC 7636 grammar of 43-128 unreserved characters; redirect_uri mismatch; a refresh token whose authorization no longer includes `offline_access`; for token-exchange, a `subject_token` that is unusable, itself an exchanged token, not visible to service clients, or expired), `invalid_target` (a `resource` this server does not issue tokens for, one disagreeing with the authorized value, or — for token-exchange — one other than this API's own resource identifier), `invalid_scope` (token-exchange only: the requested `scope` is not a subset of the subject token's own scopes), `invalid_request` (token-exchange only: an unsupported `subject_token_type`/`requested_token_type`), or `unsupported_grant_type`; `401` `invalid_client` — unknown/disabled client or failed client authentication. The description never reveals whether client_id exists.; `429` Rate limit exceeded; wait the `Retry-After` seconds. Limited per caller IP.; `500` Unexpected server error.
 
 ### 71. Revoke a token
 
@@ -1999,7 +2010,7 @@ Request body: **required**.
 | `client_id` | string | yes | no |  |
 | `client_secret` | string | no | no |  |
 
-Documented statuses: `200` Revoked; `401` `invalid_client` — the only case that is not reported as success. Every token outcome (revoked, already revoked, unknown, malformed) always returns 200; only failed client authentication returns 401.; `500` Unexpected server error..
+Documented statuses: `200` Revoked; `401` `invalid_client` — the only case that is not reported as success. Every token outcome (revoked, already revoked, unknown, malformed) always returns 200; only failed client authentication returns 401.; `500` Unexpected server error.
 
 ### 72. OpenID Connect userinfo
 
@@ -2021,7 +2032,7 @@ Success `200` `application/json`: object{`sub`: string; `name`: string or null; 
 | `email` | string or null (email) | no | yes |  |
 | `email_verified` | boolean or null | no | yes |  |
 
-Documented statuses: `200` The user's claims; `403` Authenticated but not allowed to perform this action.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The user's claims; `403` Authenticated but not allowed to perform this action.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 73. Download document thumbnail
 
@@ -2040,7 +2051,7 @@ Request body: none.
 Success `200` `image/*`: string (binary).
 
 
-Documented statuses: `200` The thumbnail image; `404` The requested resource does not exist.; `503` With `artifact=certificated`: another request was still rendering the page after 30 seconds, or the API was already rendering as many pages as it allows at once. Try again after the `Retry-After` seconds.; `304` Not modified: the `If-None-Match` or `If-Modified-Since` sent matches the page. No body.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `400` The signer's step has not started yet (sequential signing).; `410` With a signer's access code: the code is closed.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The thumbnail image; `404` The requested resource does not exist.; `503` With `artifact=certificated`: another request was still rendering the page after 30 seconds, or the API was already rendering as many pages as it allows at once. Try again after the `Retry-After` seconds.; `304` Not modified: the `If-None-Match` or `If-Modified-Since` sent matches the page. No body.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `400` The signer's step has not started yet (sequential signing).; `410` With a signer's access code: the code is closed.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 74. Download document page
 
@@ -2060,7 +2071,7 @@ Request body: none.
 Success `200` `image/*`: string (binary).
 
 
-Documented statuses: `200` The page image; `404` The requested resource does not exist.; `503` With `artifact=certificated`: another request was still rendering the page after 30 seconds, or the API was already rendering as many pages as it allows at once. Try again after the `Retry-After` seconds.; `304` Not modified: the `If-None-Match` or `If-Modified-Since` sent matches the page. No body.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `400` The signer's step has not started yet (sequential signing).; `410` With a signer's access code: the code is closed.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The page image; `404` The requested resource does not exist.; `503` With `artifact=certificated`: another request was still rendering the page after 30 seconds, or the API was already rendering as many pages as it allows at once. Try again after the `Retry-After` seconds.; `304` Not modified: the `If-None-Match` or `If-Modified-Since` sent matches the page. No body.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `400` The signer's step has not started yet (sequential signing).; `410` With a signer's access code: the code is closed.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 75. View public document
 
@@ -2083,7 +2094,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Document](#schema-document) | no | no |  |
 
-Documented statuses: `200` The public document; `404` The requested resource does not exist.; `500` Unexpected server error..
+Documented statuses: `200` The public document; `404` The requested resource does not exist.; `500` Unexpected server error.
 
 ### 76. Send access token for public document
 
@@ -2113,13 +2124,13 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | object{`document`: object{`resource`: string; `id`: string; `name`: string; `page_count`: integer; `created_by`: string}; `channel`: string; `recipient`: string} | no | no |  |
 
-Documented statuses: `200` Token sent; `400` The document is not pending signature, or its deadline has passed; `channel` or `recipient` is missing or not text; `channel` is not `email`; or the signer already signed, their step has not started (sequential signing), or they are not notified by e-mail.; `404` The document doesn't exist, or `recipient` is not one of its signers.; `429` The signer was sent their invitation through this route less than two minutes ago; `Retry-After` gives the seconds left.; `500` Unexpected server error..
+Documented statuses: `200` Token sent; `400` The document is not pending signature, or its deadline has passed; `channel` or `recipient` is missing or not text; `channel` is not `email`; or the signer already signed, their step has not started (sequential signing), or they are not notified by e-mail.; `404` The document doesn't exist, or `recipient` is not one of its signers.; `429` The signer was sent their invitation through this route less than two minutes ago; `Retry-After` gives the seconds left.; `500` Unexpected server error.
 
 ### 77. Get my push notification preferences
 
 - **Java:** `client.users()` — `UserResource: public PushPreferences getPushPreferences()`
 - **HTTP:** `GET /v1/users/self/push-preferences`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. Third-party OAuth tokens are refused.
 - **Contract notes:** Which document alerts the authenticated user receives as push notifications on their phones, separate from the e-mail preferences. Every key is always returned; everything defaults to `true`. New keys may be added. Not available to third-party OAuth applications (`403`), whatever their scopes: these are the user's personal settings. Assinafy's own apps can reach it.
 
 Parameters: none.
@@ -2134,13 +2145,13 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [PushPreferences](#schema-pushpreferences) | no | no |  |
 
-Documented statuses: `200` The current preferences; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The current preferences; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Personal settings are unavailable to third-party OAuth clients and restricted accounts.
 
 ### 78. Update my push notification preferences
 
 - **Java:** `client.users()` — `UserResource: public PushPreferences updatePushPreferences(Map<String, Boolean> changes)`
 - **HTTP:** `PUT /v1/users/self/push-preferences`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. Third-party OAuth tokens are refused.
 - **Contract notes:** Merges the supplied map into the authenticated user's push preferences. Send only the keys you want to change — omitted keys keep their current value. Setting a key to `false` stops that push for this user in every account they belong to; e-mail is not affected. Returns the full map. An unknown code, a non-boolean value, or an empty body is rejected with 400 and nothing is written. Not available to third-party OAuth applications (`403`), whatever their scopes: these are the user's personal settings. Assinafy's own apps can reach it.
 
 Parameters: none.
@@ -2168,7 +2179,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [PushPreferences](#schema-pushpreferences) | no | no |  |
 
-Documented statuses: `200` The updated preferences; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The updated preferences; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Personal settings are unavailable to third-party OAuth clients and restricted accounts.
 
 ### 79. List signers
 
@@ -2194,7 +2205,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Signer](#schema-signer)> | no | no |  |
 
-Documented statuses: `200` A page of signers; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` A page of signers; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 80. Create signer
 
@@ -2226,7 +2237,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Signer](#schema-signer) | no | no |  |
 
-Documented statuses: `200` The created signer; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The created signer; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 81. Get signer
 
@@ -2250,7 +2261,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Signer](#schema-signer) | no | no |  |
 
-Documented statuses: `200` The signer; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The signer; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 82. Update signer
 
@@ -2283,7 +2294,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Signer](#schema-signer) | no | no |  |
 
-Documented statuses: `200` The updated signer; `400` A field is invalid (with `errors`, e.g. `Full Name cannot be blank.`), or the change would replace an e-mail or WhatsApp number the signer has verified on an active document.; `404` The requested resource does not exist.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The updated signer; `400` A field is invalid (with `errors`, e.g. `Full Name cannot be blank.`), or the change would replace an e-mail or WhatsApp number the signer has verified on an active document.; `404` The requested resource does not exist.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 83. Delete signer
 
@@ -2307,7 +2318,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no |  |
 
-Documented statuses: `200` Signer deleted; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Signer deleted; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 84. Get current signer
 
@@ -2328,7 +2339,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [SignerSelf](#schema-signerself) | no | no |  |
 
-Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` The signer; `400` The signer's step has not started yet (sequential signing).; `403` Called with an OAuth application token instead of the access code.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` The signer; `400` The signer's step has not started yet (sequential signing).; `403` Called with an OAuth application token instead of the access code.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 85. Workspace brand for the signing page
 
@@ -2349,7 +2360,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [AccountTheme](#schema-accounttheme) | no | no |  |
 
-Documented statuses: `200` The brand; `400` The signer's step has not started yet (sequential signing).; `401` The access code is missing or unknown.; `500` Unexpected server error..
+Documented statuses: `200` The brand; `400` The signer's step has not started yet (sequential signing).; `401` The access code is missing or unknown.; `500` Unexpected server error.
 
 ### 86. Workspace logo for the signing page
 
@@ -2365,7 +2376,7 @@ Request body: none.
 Success `200` `image/*`: string (binary).
 
 
-Documented statuses: `200` The logo image; `400` The signer's step has not started yet (sequential signing).; `401` The access code is missing or unknown.; `404` The workspace has no logo.; `500` Unexpected server error..
+Documented statuses: `200` The logo image; `400` The signer's step has not started yet (sequential signing).; `401` The access code is missing or unknown.; `404` The workspace has no logo.; `500` Unexpected server error.
 
 ### 87. Identity document verification status
 
@@ -2386,7 +2397,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | object{`can_start`: boolean; `status`: string or null; `url`: string or null; `expires_at`: string or null (date-time); `completed_at`: string or null (date-time)} | no | no |  |
 
-Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Verification state; `400` The signer's step has not started yet (sequential signing).; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Verification state; `400` The signer's step has not started yet (sequential signing).; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 88. Start identity document verification
 
@@ -2413,7 +2424,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | object{`id`: string; `url`: string; `expires_at`: string or null (date-time)} | no | no |  |
 
-Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Session created; `400` Consent missing, this signer already has a verification session that is not Expired (with the code of a document of an envelope, on any of their documents of it) or can no longer verify (with the code of a document of an envelope, also once no document of it, not taken out, awaits their signature), another start of the signer's envelope check is still running (`Identity verification is already being started for this signer. Try again shortly.`), the signer has no full name, or the signer's step has not started yet (sequential signing).; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Session created; `400` Consent missing, this signer already has a verification session that is not Expired (with the code of a document of an envelope, on any of their documents of it) or can no longer verify (with the code of a document of an envelope, also once no document of it, not taken out, awaits their signature), another start of the signer's envelope check is still running (`Identity verification is already being started for this signer. Try again shortly.`), the signer has no full name, or the signer's step has not started yet (sequential signing).; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 89. Get signer's document
 
@@ -2437,7 +2448,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [SigningDocument](#schema-signingdocument) | no | no |  |
 
-Documented statuses: `200` The document with the signer's items; `404` The signer is not the code's, or the document was deleted.; `400` The signer's step has not started yet (sequential signing).; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The document with the signer's items; `404` The signer is not the code's, or the document was deleted.; `400` The signer's step has not started yet (sequential signing).; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 90. View document to sign
 
@@ -2462,7 +2473,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [SigningDocument](#schema-signingdocument) | no | no |  |
 
-Documented statuses: `200` The document with the signer's assignment; `400` A digital-certificate signer has not yet confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`), the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), the signer's step has not started yet (sequential signing), or, with the code of a document of an envelope, `document_id` is no document id.; `404` `document_id` names a document outside the code's envelope, or one the signer is not on; or the workspace deleted the document while the code is still open.; `409` `DocumentNotReady`: the document is still being prepared, retry with backoff. `DocumentClosed`: it closed (declined, cancelled, expired or failed) and won't open again, don't retry; the message names its status.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The document with the signer's assignment; `400` A digital-certificate signer has not yet confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`), the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), the signer's step has not started yet (sequential signing), or, with the code of a document of an envelope, `document_id` is no document id.; `404` `document_id` names a document outside the code's envelope, or one the signer is not on; or the workspace deleted the document while the code is still open.; `409` `DocumentNotReady`: the document is still being prepared, retry with backoff. `DocumentClosed`: it closed (declined, cancelled, expired or failed) and won't open again, don't retry; the message names its status.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 91. Sign assignment items
 
@@ -2478,7 +2489,15 @@ Documented statuses: `200` The document with the signer's assignment; `400` A di
 
 Request body: **required**.
 
-`application/json`: array<object{`itemId!`: string; `fieldId!`: string; `pageId!`: string; `value!`: string}>.
+`application/json`: array<object{`itemId!`: string; `fieldId!`: string; `pageId!`: string; `value`: string, number, boolean or null}>.
+
+Send a JSON boolean for `checkbox` and the exact offered label for `choice`. A required
+checkbox must be true. A `number` item also accepts a JSON number. Null or an omitted
+`value` leaves an optional item empty. Images come from the stored signature and initials.
+The server supplies the signature date. A virtual assignment takes `[]`.
+
+For example, `[{"itemId":"i","fieldId":"f","pageId":"p","value":true}]` returns the
+signer's view of the [assignment](#schema-assignment) in `data`.
 
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: object}.
@@ -2489,7 +2508,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | object | no | no |  |
 
-Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Signing result: the assignment as the signer reads it in their list of documents, with no `signing_urls`, only their own `items`, and the other parties' contact details and ID number null.; `400` Signer data must be confirmed before signing (virtual assignments; `SignerDataUnconfirmed`), the signer's code was not verified (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), a digital-certificate signer has not accepted the terms (`TermsNotAccepted`), the signer has no stored `signature` or `initial` image (collect assignments), the signer must sign with a digital certificate through the digital certificate endpoints (`DigitalCertificateRequired`), an entry names a page, field or item that is not one of this signer's, the entries leave out a field the signer must give (named in the message), or the signer's step has not started yet (sequential signing). Nothing is signed when an entry is refused.; `404` The assignment is not the one of the signer's request: the access code's own or, with the code of a document of an envelope, the one on the document the route names; or the route names a document outside the code's envelope, or one the signer is not on.; `409` `DocumentNotReady`: the document can't be signed now: still being prepared (retry with backoff), held for an identity review, or being certificated. `DocumentClosed`: it closed (declined, cancelled, expired or failed, or certificated) and won't open again, don't retry; the message names its status.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Signing result: the assignment as the signer reads it in their list of documents, with no `signing_urls`, only their own `items`, and the other parties' contact details and ID number null.; `400` Signer data must be confirmed before signing (virtual assignments; `SignerDataUnconfirmed`), the signer's code was not verified (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), a digital-certificate signer has not accepted the terms (`TermsNotAccepted`), the signer has no stored `signature` or `initial` image (collect assignments), the signer must sign with a digital certificate through the digital certificate endpoints (`DigitalCertificateRequired`), an entry names a page, field or item that is not one of this signer's, the entries leave out a field the signer must give (named in the message), or the signer's step has not started yet (sequential signing). Nothing is signed when an entry is refused.; `404` The assignment is not the one of the signer's request: the access code's own or, with the code of a document of an envelope, the one on the document the route names; or the route names a document outside the code's envelope, or one the signer is not on.; `409` `DocumentNotReady`: the document can't be signed now: still being prepared (retry with backoff), held for an identity review, or being certificated. `DocumentClosed`: it closed (declined, cancelled, expired or failed, or certificated) and won't open again, don't retry; the message names its status.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 92. Reject (decline) assignment
 
@@ -2519,7 +2538,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no | Empty array. |
 
-Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Assignment declined; `400` `decline_reason` is missing or longer than 2000 characters, the assignment or the document is no longer pending, the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), a digital-certificate signer has not confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`), or the signer's step has not started yet (sequential signing).; `404` The assignment is not the one of the signer's request: the access code's own or, with the code of a document of an envelope, the one on the document the route names; or the route names a document outside the code's envelope, or one the signer is not on.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Assignment declined; `400` `decline_reason` is missing or longer than 2000 characters, the assignment or the document is no longer pending, the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), a digital-certificate signer has not confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`), or the signer's step has not started yet (sequential signing).; `404` The assignment is not the one of the signer's request: the access code's own or, with the code of a document of an envelope, the one on the document the route names; or the route names a document outside the code's envelope, or one the signer is not on.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 93. Sign multiple documents
 
@@ -2546,7 +2565,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no | Empty array. |
 
-Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Signing result; `400` A listed document is not a virtual document of this signer, is not pending signature, waits for an earlier signing step, or, for the code of a document of an envelope, is not part of that envelope; the signer must first confirm their data (`SignerDataUnconfirmed`); the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`); a digital-certificate signer has not accepted the terms (`TermsNotAccepted`); or the signer signs with a digital certificate (`DigitalCertificateRequired`).; `404` A listed document ID does not exist in the workspace. The message names the unknown IDs.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Signing result; `400` A listed document is not a virtual document of this signer, is not pending signature, waits for an earlier signing step, or, for the code of a document of an envelope, is not part of that envelope; the signer must first confirm their data (`SignerDataUnconfirmed`); the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`); a digital-certificate signer has not accepted the terms (`TermsNotAccepted`); or the signer signs with a digital certificate (`DigitalCertificateRequired`).; `404` A listed document ID does not exist in the workspace. The message names the unknown IDs.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 94. Decline multiple documents
 
@@ -2574,7 +2593,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no | Empty array. |
 
-Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Decline result; `400` A listed document is not this signer's, is not pending signature, waits for an earlier signing step, or, for the code of a document of an envelope, is not part of that envelope; or the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), a digital-certificate signer has not confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`). Nothing is declined.; `404` A listed document ID does not exist in the workspace. The message names the unknown IDs.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Decline result; `400` A listed document is not this signer's, is not pending signature, waits for an earlier signing step, or, for the code of a document of an envelope, is not part of that envelope; or the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), a digital-certificate signer has not confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`). Nothing is declined.; `404` A listed document ID does not exist in the workspace. The message names the unknown IDs.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 95. Verify signer code (OTP)
 
@@ -2601,7 +2620,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no |  |
 
-Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Code verified. `data` is an empty list.; `400` The code is wrong, or the signer's step has not started yet (sequential signing).; `429` Too many wrong codes. Try again once 15 minutes have passed since the first one.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Code verified. `data` is an empty list.; `400` The code is wrong, or the signer's step has not started yet (sequential signing).; `429` Too many wrong codes. Try again once 15 minutes have passed since the first one.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 96. Confirm signer data
 
@@ -2632,7 +2651,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no |  |
 
-Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `404` The route names a document the code doesn't reach: outside the code's envelope, or one the signer is not on.; `200` Data confirmed. `data` is an empty list.; `400` An e-mail or WhatsApp number the signer's methods need is missing, invalid or not theirs, or the signer's step has not started yet (sequential signing). A newly supplied undeliverable e-mail returns code `InvalidEmail`.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `404` The route names a document the code doesn't reach: outside the code's envelope, or one the signer is not on.; `200` Data confirmed. `data` is an empty list.; `400` An e-mail or WhatsApp number the signer's methods need is missing, invalid or not theirs, or the signer's step has not started yet (sequential signing). A newly supplied undeliverable e-mail returns code `InvalidEmail`.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 97. Accept terms (signer)
 
@@ -2653,7 +2672,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | object{`full_name!`: string; `email!`: string or null (email); `has_accepted_terms!`: boolean} | no | no |  |
 
-Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Terms accepted; `400` The signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), a digital-certificate signer has not confirmed their data (`SignerDataUnconfirmed`), or the signer's step has not started yet (sequential signing).; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Terms accepted; `400` The signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), a digital-certificate signer has not confirmed their data (`SignerDataUnconfirmed`), or the signer's step has not started yet (sequential signing).; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 98. Upload signature image
 
@@ -2680,7 +2699,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no |  |
 
-Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Signature stored. `data` is an empty list.; `400` The image is not a PNG or JPEG file (`code` `SignatureImageInvalid`), or it is blank (`SignatureImageBlank`); the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), a digital-certificate signer has not confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`); or the signer's step has not started yet (sequential signing).; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Signature stored. `data` is an empty list.; `400` The image is not a PNG or JPEG file (`code` `SignatureImageInvalid`), or it is blank (`SignatureImageBlank`); the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), a digital-certificate signer has not confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`); or the signer's step has not started yet (sequential signing).; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 99. Download signature image
 
@@ -2698,7 +2717,7 @@ Request body: none.
 Success `200` `image/*`: string (binary).
 
 
-Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` The signature image; `404` The requested resource does not exist.; `400` The signer's step has not started yet (sequential signing), or the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), a digital-certificate signer has not confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`).; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` The signature image; `404` The requested resource does not exist.; `400` The signer's step has not started yet (sequential signing), or the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), a digital-certificate signer has not confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`).; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 100. List signer's documents
 
@@ -2724,7 +2743,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Document](#schema-document)> | no | no |  |
 
-Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` The signer's documents; `403` The access code belongs to another signer; or, with a user's token or key, a role, a membership or an OAuth scope refuses it.; `404` The signer is not in the caller's workspace.; `400` With a signer access code, the signer's step has not started yet (sequential signing), the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), or a digital-certificate signer has not yet confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`); or `envelope_id` is not text, an entry of `errors`.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` The signer's documents; `403` The access code belongs to another signer; or, with a user's token or key, a role, a membership or an OAuth scope refuses it.; `404` The signer is not in the caller's workspace.; `400` With a signer access code, the signer's step has not started yet (sequential signing), the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), or a digital-certificate signer has not yet confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`); or `envelope_id` is not text, an entry of `errors`.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 101. Search signer's documents
 
@@ -2749,7 +2768,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Document](#schema-document)> | no | no |  |
 
-Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Matching documents; `403` The access code belongs to another signer; or, with a user's token or key, a role, a membership or an OAuth scope refuses it.; `404` The signer is not in the caller's workspace.; `400` With a signer access code, the signer's step has not started yet (sequential signing), the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), or a digital-certificate signer has not yet confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`); or `envelope_id` is not text, an entry of `errors`.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Matching documents; `403` The access code belongs to another signer; or, with a user's token or key, a role, a membership or an OAuth scope refuses it.; `404` The signer is not in the caller's workspace.; `400` With a signer access code, the signer's step has not started yet (sequential signing), the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), or a digital-certificate signer has not yet confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`); or `envelope_id` is not text, an entry of `errors`.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 102. Download the document to sign
 
@@ -2769,7 +2788,7 @@ Request body: none.
 Success `200` `application/pdf`: string (binary).
 
 
-Documented statuses: `200` The artifact binary; `302` No access code: redirected to the expired-link page.; `403` An artifact other than `original`.; `404` The signer or the document is not the code's, or the code doesn't reach the document.; `410` The signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago; the code no longer opens the document.; `400` The signer's step has not started yet (sequential signing).; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The artifact binary; `302` No access code: redirected to the expired-link page.; `403` An artifact other than `original`.; `404` The signer or the document is not the code's, or the code doesn't reach the document.; `410` The signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago; the code no longer opens the document.; `400` The signer's step has not started yet (sequential signing).; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 103. Send the certified copy again
 
@@ -2801,20 +2820,20 @@ Documented statuses: `200` Sent; `404` `document_id` names a document outside th
 ### 104. Download the certified copy from a sent link
 
 - **Java:** `client.signers()` — `SignerResource: public byte[] downloadCertifiedCopy(String token, boolean pades)`
-- **HTTP:** `GET /v1/signers/downloads/{token}`
+- **HTTP:** `GET /v1/signers/downloads/{token}` with `pades=false` or `GET /v1/signers/downloads/{token}/pades` with `pades=true`
 - **Auth:** Public; any path/body token is still required
 - **Contract notes:** The link in the completion and re-send messages. Valid 7 days in the completion message and 30 minutes when re-sent. Add `/pades` for the PAdES version on documents that have one. An expired or unknown link is redirected (`302`) to the expired-link page; for a known link the redirect carries `?token=`, with which the page can ask for a new one (`POST /v1/signers/downloads/{token}/resend`).
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
-| `token` | path | string | yes | The link token. |
+| `token` | path | string | yes | Exactly 64 lowercase hexadecimal characters. |
 
 Request body: none.
 
-Success `200` `application/pdf`: string (binary).
+Success `200` returns the certified PDF or PAdES PDF as `byte[]` with media type `application/pdf`.
 
 
-Documented statuses: `200` The certified PDF; `302` Expired or unknown link: redirected to the expired-link page.; `404` `/pades` on a document that has no PAdES version.; `500` Unexpected server error..
+Documented statuses: `200` The certified PDF; `302` Expired, unknown or pending certification. The SDK raises `ApiException` without following the redirect.; `404` Missing certified PDF or no PAdES version.; `500` Unexpected server error.
 
 ### 105. Send the certified copy again from an expired link
 
@@ -2837,7 +2856,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | object{`available`: boolean; `notification_method`: string enum[Email, Whatsapp]; `resends_left`: integer or null; `sent_to`: string} | no | no |  |
 
-Documented statuses: `200` Sent; `404` Unknown link.; `409` Nothing can be sent from here (copy receiver, Bypass signer, no recorded contact, or the document is not certified): ask the sender.; `429` E-mail: asked again within 2 minutes or more than 10 times in 24 hours. WhatsApp: already re-sent once.; `500` Unexpected server error..
+Documented statuses: `200` Sent; `404` Unknown link.; `409` Nothing can be sent from here (copy receiver, Bypass signer, no recorded contact, or the document is not certified): ask the sender.; `429` E-mail: asked again within 2 minutes or more than 10 times in 24 hours. WhatsApp: already re-sent once.; `500` Unexpected server error.
 
 ### 106. Account document KPIs
 
@@ -2886,7 +2905,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[DocumentStatsRow](#schema-documentstatsrow)> | no | no |  |
 
-Documented statuses: `200` KPI series; `400` Invalid month; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` KPI series; `400` Invalid month; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 108. List tags
 
@@ -2899,6 +2918,7 @@ Documented statuses: `200` KPI series; `400` Invalid month; `401` Missing or inv
 |---|---|---|---:|---|
 | `accountId` | path | string | yes | Workspace account ID. |
 | `search` | query | string | no | Search term. |
+| `expand` | query | string | no | Comma-separated [usage fields](#schema-tag). Use `ListParams.builder().extra("expand", "in_use,documents_count").build()`. |
 
 Request body: none.
 
@@ -2910,7 +2930,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Tag](#schema-tag)> | no | no |  |
 
-Documented statuses: `200` The workspace tags; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The workspace tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 109. Create tag
 
@@ -2940,7 +2960,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Tag](#schema-tag) | no | no |  |
 
-Documented statuses: `200` The created tag; `400` One or more fields failed validation.; `409` A tag with the same name already exists.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The created tag; `400` One or more fields failed validation.; `409` A tag with the same name already exists.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 110. Update tag
 
@@ -2971,7 +2991,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Tag](#schema-tag) | no | no |  |
 
-Documented statuses: `200` The updated tag; `400` One or more fields failed validation.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The updated tag; `400` One or more fields failed validation.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 111. Delete tag
 
@@ -3022,7 +3042,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Template](#schema-template)> | no | no |  |
 
-Documented statuses: `200` A page of templates (default_document_tags omitted in the list); `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` A page of templates (default_document_tags omitted in the list); `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 113. Create document from template
 
@@ -3061,7 +3081,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Document](#schema-document) | no | no |  |
 
-Documented statuses: `200` The created document; `400` The roles, signers, methods or editor fields sent cannot make a document, or the workspace lacks the documents or credits it needs (e.g. `Signer id or email is required.`). A field error comes with `errors`; a refused CPF is named in `message`.; `404` The requested resource does not exist.; `409` The request costs more than `max_total_credits` (`CreditCeilingExceeded`), or another request with this `Idempotency-Key` is still running (`IdempotencyKeyInUse`).; `403` The free workspace exceeds three signers (`FreePlanSignerLimit`), the plan lacks a verification or notification method sent (`PlanRestricted`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership or a role.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The created document; `400` The roles, signers, methods or editor fields sent cannot make a document, or the workspace lacks the documents or credits it needs (e.g. `Signer id or email is required.`). A field error comes with `errors`; a refused CPF is named in `message`.; `404` The requested resource does not exist.; `409` The request costs more than `max_total_credits` (`CreditCeilingExceeded`), or another request with this `Idempotency-Key` is still running (`IdempotencyKeyInUse`).; `403` The free workspace exceeds three signers (`FreePlanSignerLimit`), the plan lacks a verification or notification method sent (`PlanRestricted`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership or a role.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 114. Estimate document-from-template cost
 
@@ -3092,13 +3112,13 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [CostEstimate](#schema-costestimate) | no | no |  |
 
-Documented statuses: `200` Cost estimate; `400` The roles, signers or methods sent cannot make a document (the same rules as creating it).; `403` The free workspace exceeds three signers (`FreePlanSignerLimit`), the plan lacks a verification or notification method sent (`PlanRestricted`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership or a role.; `404` The template is not in the workspace, or the workspace does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Cost estimate; `400` The roles, signers or methods sent cannot make a document (the same rules as creating it).; `403` The free workspace exceeds three signers (`FreePlanSignerLimit`), the plan lacks a verification or notification method sent (`PlanRestricted`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership or a role.; `404` The template is not in the workspace, or the workspace does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 115. Get the authenticated user
 
 - **Java:** `client.users()` — `UserResource: public AuthUser get()`
 - **HTTP:** `GET /v1/users/self`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. Third-party OAuth tokens are refused.
 - **Contract notes:** Returns the profile of the user owning the access token. Not available to OAuth access tokens (`403`); an OAuth app reads the user's identity from `GET /v1/oauth/userinfo`.
 
 Parameters: none.
@@ -3113,7 +3133,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [AuthUser](#schema-authuser) | no | no |  |
 
-Documented statuses: `200` The current user; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The current user; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 116. Get webhook subscription
 
@@ -3136,7 +3156,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [WebhookSubscription](#schema-webhooksubscription) | no | no |  |
 
-Documented statuses: `200` The subscription; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The subscription; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 117. Update webhook subscription
 
@@ -3168,7 +3188,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [WebhookSubscription](#schema-webhooksubscription) | no | no |  |
 
-Documented statuses: `200` The updated subscription; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The updated subscription; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 118. Inactivate webhook subscription
 
@@ -3191,7 +3211,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [WebhookSubscription](#schema-webhooksubscription) | no | no |  |
 
-Documented statuses: `200` The inactivated subscription; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The inactivated subscription; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 119. List webhook event types
 
@@ -3212,7 +3232,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[WebhookEventType](#schema-webhookeventtype)> | no | no |  |
 
-Documented statuses: `200` Event types; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Event types; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 120. List webhook deliveries
 
@@ -3266,7 +3286,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [WebhookDispatch](#schema-webhookdispatch) | no | no |  |
 
-Documented statuses: `200` The new dispatch entry; `400` The webhook subscription is inactive or the event type is not subscribed; a failed `webhook_test` entry is never retried: send another test.; `404` The webhook entry was not found or does not belong to this account.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The new dispatch entry; `400` The webhook subscription is inactive or the event type is not subscribed; a failed `webhook_test` entry is never retried: send another test.; `404` The webhook entry was not found or does not belong to this account.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 122. List webhook endpoints
 
@@ -3290,7 +3310,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[WebhookEndpoint](#schema-webhookendpoint)> | no | no |  |
 
-Documented statuses: `200` The endpoints; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The endpoints; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 123. Create webhook endpoint
 
@@ -3324,7 +3344,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [WebhookEndpoint](#schema-webhookendpoint) + object{`secret`: string} | no | no |  |
 
-Documented statuses: `200` The created endpoint; `400` One or more fields failed validation.; `403` The account already has as many endpoints as its plan allows.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The created endpoint; `400` One or more fields failed validation.; `403` The account already has as many endpoints as its plan allows.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 124. Delete webhook endpoint by URL
 
@@ -3348,7 +3368,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no |  |
 
-Documented statuses: `200` Endpoint deleted; `400` `url` is missing.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Endpoint deleted; `400` `url` is missing.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 125. Get webhook endpoint
 
@@ -3372,7 +3392,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [WebhookEndpoint](#schema-webhookendpoint) | no | no |  |
 
-Documented statuses: `200` The endpoint; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The endpoint; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 126. Update webhook endpoint
 
@@ -3407,7 +3427,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [WebhookEndpoint](#schema-webhookendpoint) + object{`secret`: string} | no | no |  |
 
-Documented statuses: `200` The updated endpoint; `400` One or more fields failed validation.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The updated endpoint; `400` One or more fields failed validation.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 127. Delete webhook endpoint
 
@@ -3431,7 +3451,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no |  |
 
-Documented statuses: `200` Endpoint deleted; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` Endpoint deleted; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 128. Get webhook endpoint signing secret
 
@@ -3455,7 +3475,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [WebhookEndpointSecret](#schema-webhookendpointsecret) | no | no |  |
 
-Documented statuses: `200` The secret; `400` Signing is not enabled for this endpoint.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The secret; `400` Signing is not enabled for this endpoint.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 129. Rotate webhook endpoint signing secret
 
@@ -3485,7 +3505,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [WebhookEndpointSecret](#schema-webhookendpointsecret) + object{`previous_secret_expires_at`: string (date-time)} | no | no |  |
 
-Documented statuses: `200` The new secret; `400` Signing is not enabled for this endpoint, or `keep_previous` is not a boolean.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The new secret; `400` Signing is not enabled for this endpoint, or `keep_previous` is not a boolean.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 130. Send a test delivery
 
@@ -3509,7 +3529,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [WebhookDispatch](#schema-webhookdispatch) | no | no |  |
 
-Documented statuses: `200` The entry of the test delivery; `404` The requested resource does not exist.; `429` Rate limit exceeded.; `401` Missing or invalid credentials.; `500` Unexpected server error..
+Documented statuses: `200` The entry of the test delivery; `404` The requested resource does not exist.; `429` Rate limit exceeded.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 131. OAuth 2.0 protected resource metadata
 
@@ -3531,7 +3551,7 @@ Success `200` `application/json`: object{`resource`: string (uri); `authorizatio
 | `scopes_supported` | array<string> | no | no |  |
 | `bearer_methods_supported` | array<string> | no | no |  |
 
-Documented statuses: `200` The protected resource metadata; `500` Unexpected server error..
+Documented statuses: `200` The protected resource metadata; `500` Unexpected server error.
 
 ### 132. List WhatsApp notifications
 
@@ -3555,7 +3575,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[WhatsappNotification](#schema-whatsappnotification)> | no | no |  |
 
-Documented statuses: `200` WhatsApp notifications; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team.
+Documented statuses: `200` WhatsApp notifications; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team. `403` Insufficient role, membership or OAuth access.
 
 ### 133. Cancel document
 
@@ -3621,6 +3641,7 @@ sends stay scheduled.
 
 | JSON field | Type | Meaning |
 |---|---|---|
+| `resource` | string | Resource type on single-team responses |
 | `id` | string | Team ID |
 | `name` | string | Display name |
 | `visibility` | string | `team` lets team members see filed documents. `sender` limits access to the sender. Owners always have access. |
@@ -3683,6 +3704,7 @@ update can send `{"address":{"line2":"Sala 2"},"email":"owner@example.invalid"}`
 
 | JSON field | First save | Meaning |
 |---|---|---|
+| `resource` | Response only | Resource type when present |
 | `id` | Response only | Identity ID |
 | `name` | Required | Personal or trading name |
 | `taxpayer_id` | Required | CPF or CNPJ. A CNPJ may use letters in the first twelve positions. |
@@ -3797,6 +3819,8 @@ Standard error wrapper. `status` mirrors the HTTP status code.
 | `government_id` | string or null | no | yes |  |
 | `is_email_verified` | boolean | no | no |  |
 | `has_accepted_terms` | boolean | no | no |  |
+| `is_password_set` | boolean | no | no | A password is configured. |
+| `is_mfa_enabled` | boolean | no | no | Multi-factor authentication is enabled. |
 | `created_at` | string (date-time) | no | no |  |
 | `to_be_deleted_at` | string or null (date-time) | no | yes |  |
 
@@ -3824,6 +3848,7 @@ The current signer, as returned by `GET /v1/signers/self`. Extends Signer with t
 | `resource` | string | no | no | Present in single-resource responses. |
 | `id` | string | no | no |  |
 | `full_name` | string | no | no |  |
+| `language` | string or null | no | yes | Preferred language, `pt-BR` or `en`. |
 | `email` | string or null (email) | no | yes |  |
 | `whatsapp_phone_number` | string or null | no | yes | E.164 format; normalized on save. |
 | `government_id` | string or null | no | yes | Signer's normalized CPF (11 digits) or CNPJ (14 characters; may be alphanumeric). |
@@ -3906,6 +3931,7 @@ The document as its signer reads it with the access code: the document with `cur
 | `resource` | string | no | no | Present in single-resource responses. |
 | `id` | string | yes | no |  |
 | `account_id` | string | no | no |  |
+| `team_id` | string or null | no | yes | Team restriction, if present. |
 | `template_id` | string or null | no | yes |  |
 | `name` | string | yes | no |  |
 | `status` | string | yes | no | Status code — see GET /v1/documents/statuses. |
@@ -3948,14 +3974,19 @@ A workspace account (organization).
 
 ### Schema: Field
 
-A reusable field definition.
+A reusable field definition. A `choice` takes 2–20 distinct labels, each 1–100 Windows-1252 characters.
+Exclude surrounding whitespace, control characters, angle brackets and HTML entities.
+An assignment keeps the labels offered when it was created. Its display follows the current definition.
+With signer access, validation checks the options offered to that signer. Signing checks each item separately.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
 | `resource` | string | no | no |  |
 | `id` | string | no | no |  |
 | `name` | string | no | no |  |
-| `type` | string | no | no |  |
+| `type` | string | no | no | Includes `choice` and `checkbox`. |
+| `choices` | string array | no | no | Exact options for a choice field. |
+| `display` | string | no | no | `menu` or `radio` for a choice field. |
 | `regex` | string or null | no | yes |  |
 | `is_pre_defined` | boolean | no | no |  |
 | `is_active` | boolean | no | no |  |
@@ -3976,6 +4007,13 @@ A workspace-scoped label. Names are unique per workspace (case-insensitive).
 | `color` | string or null | no | yes | 6-char hex without leading #. |
 | `created_at` | string (date-time) | no | no |  |
 | `updated_at` | string (date-time) | no | no |  |
+| `in_use` | boolean | no | no | True for use on documents, templates or template defaults. |
+| `documents_count` | integer | no | no | Documents carrying this tag. |
+| `templates_count` | integer | no | no | Templates carrying this tag. |
+| `default_for_templates_count` | integer | no | no | Templates applying the tag by default. |
+
+Request each usage field with `expand`. Omitted values decode to null. Requesting `in_use`
+or `documents_count` requires visibility across all teams, otherwise the API returns 403.
 
 ### Schema: DocumentContract
 
@@ -4068,6 +4106,7 @@ A signer within an assignment: the base Signer plus per-assignment verification/
 | `resource` | string | no | no | Present in single-resource responses. |
 | `id` | string | no | no |  |
 | `full_name` | string | no | no |  |
+| `language` | string or null | no | yes | Preferred language, `pt-BR` or `en`. |
 | `email` | string or null (email) | no | yes |  |
 | `whatsapp_phone_number` | string or null | no | yes | E.164 format; normalized on save. |
 | `government_id` | string or null | no | yes | Signer's normalized CPF (11 digits) or CNPJ (14 characters; may be alphanumeric). |
@@ -4741,6 +4780,19 @@ Statuses: `200` Signature completed; `400` Invalid signed token or signing state
 
 ## Java convenience APIs
 
+### Marketplace OAuth and local validation
+
+| Java method | Input and behavior | Result |
+|---|---|---|
+| `oauth().authorizationServerMetadata()` or `authorizationServerMetadata(String issuer)` | Discover the issuer or pass its HTTPS URL. Public `GET /.well-known/oauth-authorization-server` on the issuer, no body. | Flat JSON in `OAuthAuthorizationServerMetadata`. Includes `issuer`, `authorization_endpoint`, `token_endpoint`, `revocation_endpoint`, `userinfo_endpoint`, `jwks_uri`, `scopes_supported`, `response_types_supported`, `grant_types_supported`, `code_challenge_methods_supported`, `token_endpoint_auth_methods_supported`, `authorization_response_iss_parameter_supported` and `client_id_metadata_document_supported`. |
+| `oauth().createAuthorizationUrl(AuthorizationUrlRequest)` | Supply `clientId`, `redirectUri` and `scopes`. Optional overrides include `issuer`, `authorizationEndpoint`, `state`, `codeVerifier`, `nonce`, `nonceSuppressed` and `prompt`. Missing endpoints trigger discovery. | `OAuthAuthorizationRequest` holds `url`, `state`, `codeVerifier`, `issuer` and optional `nonce`. Store it server-side for one attempt. |
+| `oauth().readAuthorizationCallback(String, OAuthAuthorizationRequest)` or the `Map<String,String>` overload | Pass the callback URL or raw query and stored request. Reject duplicate parameters before using a map. Check `state` and `iss`. | The authorization code for `exchangeCode(...)`. Invalid callbacks or provider refusals raise an exception. |
+| `OAuthResource.createCodeVerifier()` and `OAuthResource.codeChallengeFor(String)` | Local PKCE helpers. Supply a verifier of 43–128 unreserved characters to the second method. | A random verifier and its S256 challenge, respectively. |
+| `BaseResource.requireEmail(String)`, `requireWhatsappPhoneNumber(String)` and `requireExpiration(String)` | Local syntax, E.164 and deadline checks. | Validated input or `ValidationException`. |
+| `BaseResource.validateCopyReceivers(List<String>)` | Local check of workspace signer IDs. | Void on success or `ValidationException`. |
+
+### Signing and workspace helpers
+
 - `DocumentResource: public Document get(String documentId)` aliases `details`. `public Document waitUntilReady(String documentId)`, `public Document waitUntilReady(String documentId, long maxWaitMs, long pollIntervalMs)`, `public boolean isFullySigned(String documentId)`, and `public SigningProgress getSigningProgress(String documentId)` compose documented document reads locally.
 - `DocumentResource.download(String)` supplies the `certificated` artifact default. `SignerResource.downloadDocument(signerId, documentId, artifactName, signerAccessCode)` downloads only the `original` artifact and sends only the access code; any other artifact name fails locally with `ValidationException`.
 - `DocumentResource.upload(byte[], String, Map<String,Object>, String)` sends multipart `file`, `name`, and optional `metadata` parts.
@@ -4757,7 +4809,7 @@ Statuses: `200` Signature completed; `400` Invalid signed token or signing state
 - Contract set requests fail locally with `ValidationException`, before anything is sent, when they carry terms their `relation_type` cannot change: a `renewal` changes only `end_date` and `value`, a `termination` only `end_date`.
 - `ListParams` page size (`per-page`) is 20 by default and at most 50; a larger value returns 50 a page.
 - `AssignmentResource.resetExpiration(..., null)` sends `{"expires_at": null}`, which removes the expiration.
-- `AssignmentResource.list(..., accountId)` adds an `accountId` query parameter that the published document does not list. The API answers `400` ("account context is required") to an API-key request without it, so the SDK sends the explicit or default account.
+- `AssignmentResource.list(..., accountId)` uses the `accountId` query parameter for workspace context. The API answers `400` ("account context is required") to an API-key request without it, so the SDK sends the explicit or default account.
 - `CreateFieldRequest` exposes the optional `is_active` field, and `UpdateFieldRequest` also exposes `type` and `is_required`. Neither request sends `is_read_only` or `is_visible`: the API ignores them on writes and returns them on [Field](#schema-field).
 - Field validation: `validate`/`validateMultiple` take a required signer access code and send only it; `validateAsWorkspace`/`validateMultipleAsWorkspace` use the workspace credential.
 - `SignerResource.uploadSignature` accepts PNG or JPEG bytes. Use PNG unless the target tenant accepts JPEG uploads.
@@ -5160,7 +5212,7 @@ Success `200`, `application/json`:
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [ScheduledSend](#schema-scheduledsend) | no | no |  |
 
-Documented statuses: `200` The scheduled send, `sent`, with the assignment or envelope it created; `400` The request refused as **Create assignment** or **Create envelope** refuses it, or the member who scheduled it has left the workspace. The send stays `pending`.; `403` The workspace's plan lacks a feature the request uses (`PlanRestricted`), the free workspace exceeds three signers (`FreePlanSignerLimit`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership, a role, or the workspace's deletion pending. The send stays `pending`.; `404` The workspace does not exist, or the scheduled send is not the workspace's; or the document an assignment sends no longer exists (`Document not found.`), and the send stays `pending`.; `409` Only a `pending` scheduled send can be sent now; or the request's `max_total_credits` is below what it costs now (`CreditCeilingExceeded`, nothing charged), and the send stays `pending`.; `429` The free plan's daily signer email limit has no room for its invitations now (`FreePlanEmailLimit`); `Retry-After` gives the seconds until it has. Nothing is charged and the send stays `pending`.; `401` Missing or invalid credentials.; `500` Unexpected server error.
+Documented statuses: `200` The scheduled send, `sent`, with the assignment or envelope it created; `400` The request refused as **Create assignment** or **Create envelope** refuses it, or the member who scheduled it has left the workspace. The send stays `pending`.; `403` The workspace's plan lacks a feature the request uses (`PlanRestricted`), the free workspace exceeds three signers (`FreePlanSignerLimit`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership, a role, or the workspace's deletion pending. The send stays `pending`.; `404` The workspace does not exist, or the scheduled send is not the workspace's; or the document an assignment sends no longer exists (`Document not found.`), and the send stays `pending`.; `409` Only a `pending` scheduled send can be sent now; or the request's `max_total_credits` is below what it costs now (`CreditCeilingExceeded`, nothing charged), and the send stays `pending`.; `429` The free plan's daily signer email limit has no room for its invitations now (`FreePlanEmailLimit`); `Retry-After` gives the seconds until it has. Nothing is charged and the send stays `pending`.; `401` Missing or invalid credentials.; `500` Unexpected server error. `503` The email limit check failed. The send remains pending without a charge.
 
 ### Stop automatic reminders (signer)
 

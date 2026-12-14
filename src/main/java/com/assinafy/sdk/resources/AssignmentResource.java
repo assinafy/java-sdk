@@ -452,7 +452,9 @@ public class AssignmentResource extends BaseResource {
     /**
      * Update an assignment's expiration. Passing {@code expiresAt = null} sends
      * {@code expires_at: null}; use that deployment extension only when the target supports
-     * clearing expiration.
+     * clearing expiration. A 503 checking email capacity may leave the change saved with
+     * some signers uninformed. Read the assignment before retrying. The default transport
+     * never automatically replays this change.
      *
      * <p><strong>HTTP:</strong> <code>PUT
      * /v1/documents/{documentId}/assignments/{assignmentId}/reset-expiration</code>.
@@ -586,7 +588,9 @@ public class AssignmentResource extends BaseResource {
      * asking for their link again doesn't; for a document of an envelope, a reminder through the
      * envelope or any of its documents counts); or the account lacks credits for the reminder; 401
      * Missing or invalid credentials; 403 Authenticated but not allowed to perform this action; 404
-     * The assignment or signer was not found on this document; 500 Unexpected server error. {@link
+     * The assignment or signer was not found on this document; 429 daily email allowance exhausted;
+     * 500 unexpected server error. A 503 checking email capacity counts against both reminder
+     * limits even though the email was not sent. {@link
      * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
      * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
      * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and
@@ -989,7 +993,7 @@ public class AssignmentResource extends BaseResource {
      *     "itemId": "615606efcde1a39c9d21e30e",
      *     "fieldId": "6152120297080d55bdd13197",
      *     "pageId": "615213ed81b071f4293b2fc2",
-     *     "value": "Signed by Sonny Bayer"
+     *     "value": true
      *   }
      * ]</pre>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
@@ -1033,8 +1037,11 @@ public class AssignmentResource extends BaseResource {
      * @param documentId owning document ID
      * @param assignmentId assignment ID
      * @param signerAccessCode signer invitation access code
-     * @param items completed-item list; every item requires string {@code itemId},
-     *              {@code fieldId}, {@code pageId}, and {@code value} properties
+     * @param items entries with string {@code itemId}, {@code fieldId} and {@code pageId}.
+     *              Use the exact offered label for a choice, a JSON boolean for a checkbox
+     *              (true when required), and text or a JSON number for a number field.
+     *              Omit {@code value} or use null to leave an optional item empty.
+     *              Send an empty list for virtual signing.
      * @return the API response payload
      */
     public Map<String, Object> sign(String documentId, String assignmentId, String signerAccessCode,
@@ -1365,8 +1372,11 @@ public class AssignmentResource extends BaseResource {
                     throw new ValidationException("Signing item " + key + " must be a string");
                 }
             }
-            if (!(item.get("value") instanceof String)) {
-                throw new ValidationException("Signing item value must be a string");
+            Object value = item.get("value");
+            if (value == null || value instanceof String || value instanceof Boolean) continue;
+            if (!(value instanceof Number) || value instanceof Double d && !Double.isFinite(d)
+                    || value instanceof Float f && !Float.isFinite(f)) {
+                throw new ValidationException("Signing item value must be text, a finite number, a boolean or null");
             }
         }
     }

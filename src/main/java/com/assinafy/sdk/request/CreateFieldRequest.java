@@ -3,6 +3,8 @@ package com.assinafy.sdk.request;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.util.List;
+
 /**
  * Request payload for creating a field definition.
  */
@@ -14,6 +16,12 @@ public class CreateFieldRequest {
 
     @JsonProperty("name")
     private String name;
+
+    @JsonProperty("choices")
+    private List<String> choices;
+
+    @JsonProperty("display")
+    private String display;
 
     @JsonProperty("regex")
     private String regex;
@@ -106,6 +114,24 @@ public class CreateFieldRequest {
      */
     public void setIsActive(Boolean isActive) { this.isActive = isActive; }
 
+    /** {@return 2–20 distinct plain-text labels for a choice field, or null when absent} */
+    public List<String> getChoices() { return choices; }
+
+    /**
+     * Sets choices.
+     * @param choices 2–20 distinct plain-text labels for a choice field, or null when absent
+     */
+    public void setChoices(List<String> choices) { this.choices = choices; }
+
+    /** {@return menu or radio for a choice field, or null when omitted} */
+    public String getDisplay() { return display; }
+
+    /**
+     * Sets display.
+     * @param display menu or radio for a choice field, or null when omitted
+     */
+    public void setDisplay(String display) { this.display = display; }
+
     /**
      * Builder for {@link CreateFieldRequest}.
      */
@@ -154,6 +180,20 @@ public class CreateFieldRequest {
          * @return this builder
          */
         public Builder isActive(boolean v) { req.setIsActive(v); return this; }
+
+        /**
+         * Sets the field's choices.
+         * @param choices 2–20 distinct plain-text labels for a choice field, or null when absent
+         * @return this builder
+         */
+        public Builder choices(List<String> choices) { req.setChoices(choices); return this; }
+
+        /**
+         * Sets the field's display.
+         * @param display menu or radio for a choice field, or null when omitted
+         * @return this builder
+         */
+        public Builder display(String display) { req.setDisplay(display); return this; }
 
         /**
          * Builds the configured field-definition creation request.

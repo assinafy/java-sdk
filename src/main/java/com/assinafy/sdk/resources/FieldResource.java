@@ -11,9 +11,12 @@ import com.assinafy.sdk.request.CreateFieldRequest;
 import com.assinafy.sdk.request.ListParams;
 import com.assinafy.sdk.request.UpdateFieldRequest;
 
+import java.nio.charset.Charset;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Field Definition resource — manages input field definitions used to build
@@ -22,6 +25,10 @@ import java.util.Map;
  * <p>Maps to the {@code /accounts/{accountId}/fields/...} and {@code /field-types} endpoints.
  */
 public class FieldResource extends BaseResource {
+
+    private static final Charset CERTIFICATE_CHARSET = Charset.forName("windows-1252");
+    private static final Pattern INVALID_LABEL = Pattern.compile(
+            "(?U)^\\s|\\s$|[\\p{Cc}<>]|&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);");
 
     /**
      * Create field operations bound to a default account and logger.
@@ -46,7 +53,7 @@ public class FieldResource extends BaseResource {
 
     /**
      * Create a field definition ({@code POST /accounts/{accountId}/fields}). {@code type} and
-     * {@code name} are required; {@code regex} and {@code is_required} are optional. Returns the
+     * {@code name} are required. A {@code choice} also requires {@code choices}. Returns the
      * created {@link FieldDefinition}.
      *
      * <p>Wire contract, payloads and failures: {@link #create(CreateFieldRequest, String)}.</p>
@@ -60,6 +67,9 @@ public class FieldResource extends BaseResource {
 
     /**
      * Create a field definition in an explicit or default account.
+     * A choice requires 2–20 distinct Windows-1252 labels of 1–100 characters without outer
+     * whitespace, controls, angle brackets or HTML entities. Display defaults to menu.
+     * Both is_required and is_active default to true. A required checkbox must be checked.
      *
      * <p><strong>HTTP:</strong> <code>POST /v1/accounts/{accountId}/fields</code>.
      * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
@@ -69,8 +79,11 @@ public class FieldResource extends BaseResource {
      * <p>Request body: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
      * <pre>{
-     *   "name": "Full name",
-     *   "type": "text",
+     *   "name": "Plan",
+     *   "type": "choice",
+     *   "choices": ["Monthly", "Annual"],
+     *   "display": "radio",
+     *   "is_active": true,
      *   "regex": null,
      *   "is_required": false
      * }</pre>
@@ -80,13 +93,15 @@ public class FieldResource extends BaseResource {
      *   "status": 200,
      *   "message": "",
      *   "data": {
-     *     "resource": "field",
+     *     "resource": "field_definition",
      *     "id": "6152120297080d55bdd13197",
-     *     "name": "Signature",
-     *     "type": "signature",
+     *     "name": "Plan",
+     *     "type": "choice",
+     *     "choices": ["Monthly", "Annual"],
+     *     "display": "radio",
      *     "regex": null,
      *     "is_pre_defined": false,
-     *     "is_active": false,
+     *     "is_active": true,
      *     "is_required": false,
      *     "is_standard": false,
      *     "is_read_only": false,
@@ -97,8 +112,10 @@ public class FieldResource extends BaseResource {
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: The created field.</li>
+     * <li>404: Workspace unavailable.</li>
      * <li>400: One or more fields failed validation.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>403: Workspace ownership and documents:write access are required.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -113,12 +130,13 @@ public class FieldResource extends BaseResource {
      */
     public FieldDefinition create(CreateFieldRequest request, String accountId) {
         String id = pathSegment(accountId(accountId), "Account ID");
-        if (request == null || request.getType() == null || request.getType().isBlank()) {
-            throw new ValidationException("Field type is required");
+        if (request == null) throw new ValidationException("Field definition is required");
+        requireId(request.getType(), "Field type");
+        requireText(request.getName(), "Field name", 255);
+        if ("choice".equals(request.getType()) && request.getChoices() == null) {
+            throw new ValidationException("A choice field requires choices");
         }
-        if (request.getName() == null || request.getName().isBlank()) {
-            throw new ValidationException("Field name is required");
-        }
+        validateField(request.getType(), request.getRegex(), request.getChoices(), request.getDisplay());
         String body = serialise(request);
         return call("Failed to create field definition",
                 () -> http.post("/accounts/" + id + "/fields", body),
@@ -166,7 +184,7 @@ public class FieldResource extends BaseResource {
      *   "message": "",
      *   "data": [
      *     {
-     *       "resource": "field",
+     *       "resource": "field_definition",
      *       "id": "6152120297080d55bdd13197",
      *       "name": "Signature",
      *       "type": "signature",
@@ -184,7 +202,9 @@ public class FieldResource extends BaseResource {
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: Field definitions.</li>
+     * <li>404: Workspace unavailable.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>403: Insufficient scope or workspace access.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -233,13 +253,15 @@ public class FieldResource extends BaseResource {
      *   "status": 200,
      *   "message": "",
      *   "data": {
-     *     "resource": "field",
+     *     "resource": "field_definition",
      *     "id": "6152120297080d55bdd13197",
-     *     "name": "Signature",
-     *     "type": "signature",
+     *     "name": "Plan",
+     *     "type": "choice",
+     *     "choices": ["Monthly", "Annual"],
+     *     "display": "radio",
      *     "regex": null,
      *     "is_pre_defined": false,
-     *     "is_active": false,
+     *     "is_active": true,
      *     "is_required": false,
      *     "is_standard": false,
      *     "is_read_only": false,
@@ -251,6 +273,7 @@ public class FieldResource extends BaseResource {
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: The field.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>403: Insufficient scope or workspace access.</li>
      * <li>404: The requested resource does not exist.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
@@ -287,7 +310,10 @@ public class FieldResource extends BaseResource {
     }
 
     /**
-     * Update a field definition in an explicit or default account.
+     * Update only the supplied fields. For a choice, an explicit null display restores the
+     * menu. Existing assignments keep their original choices and use the current display.
+     * A placed field cannot switch into or out of choice or checkbox. Only is_active can
+     * change on a predefined field, and standard fields cannot be edited.
      *
      * <p><strong>HTTP:</strong> <code>PUT /v1/accounts/{accountId}/fields/{fieldId}</code>.
      * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
@@ -298,9 +324,12 @@ public class FieldResource extends BaseResource {
      * <p>Request body: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
      * <pre>{
-     *   "name": "name_example",
-     *   "regex": null,
-     *   "is_active": false
+     *   "name": "Plan",
+     *   "type": "choice",
+     *   "choices": ["Monthly", "Annual"],
+     *   "display": "radio",
+     *   "is_required": false,
+     *   "is_active": true
      * }</pre>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
@@ -308,13 +337,15 @@ public class FieldResource extends BaseResource {
      *   "status": 200,
      *   "message": "",
      *   "data": {
-     *     "resource": "field",
+     *     "resource": "field_definition",
      *     "id": "6152120297080d55bdd13197",
-     *     "name": "Signature",
-     *     "type": "signature",
+     *     "name": "Plan",
+     *     "type": "choice",
+     *     "choices": ["Monthly", "Annual"],
+     *     "display": "radio",
      *     "regex": null,
      *     "is_pre_defined": false,
-     *     "is_active": false,
+     *     "is_active": true,
      *     "is_required": false,
      *     "is_standard": false,
      *     "is_read_only": false,
@@ -325,7 +356,9 @@ public class FieldResource extends BaseResource {
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: The updated field.</li>
+     * <li>400: Invalid properties, standard field or incompatible type change.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>403: Workspace ownership and documents:write access are required.</li>
      * <li>404: The requested resource does not exist.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
@@ -344,10 +377,37 @@ public class FieldResource extends BaseResource {
         String id = pathSegment(accountId(accountId), "Account ID");
         String fid = pathSegment(fieldId, "Field ID");
         if (request == null) throw new ValidationException("Field update is required");
-        String body = serialise(request);
+        if (request.getName() != null) requireText(request.getName(), "Field name", 255);
+        validateField(request.getType(), request.getRegex(), request.getChoices(), request.getDisplay());
+        Map<String, Object> changes = toMap(request);
+        if (request.hasDisplay()) changes.put("display", request.getDisplay());
+        String body = serialise(changes);
         return call("Failed to update field definition",
                 () -> http.put("/accounts/" + id + "/fields/" + fid, body),
                 FieldDefinition.class);
+    }
+
+    private static void validateField(String type, String regex, List<String> choices, String display) {
+        if (type != null && (type.isBlank() || List.of("signature", "initial", "signatureDate").contains(type))) {
+            throw new ValidationException("Use a nonstandard field type from listTypes()");
+        }
+        if (regex != null && regex.codePointCount(0, regex.length()) > 255) {
+            throw new ValidationException("Field regex cannot exceed 255 characters");
+        }
+        if (display != null && !display.equals("menu") && !display.equals("radio")) {
+            throw new ValidationException("Choice display must be menu or radio");
+        }
+        if (choices == null) return;
+        if (choices.size() < 2 || choices.size() > 20 || new HashSet<>(choices).size() != choices.size()) {
+            throw new ValidationException("Provide 2 to 20 distinct choices");
+        }
+        var encoder = CERTIFICATE_CHARSET.newEncoder();
+        for (String label : choices) {
+            if (label == null || label.isEmpty() || label.length() > 100
+                    || INVALID_LABEL.matcher(label).find() || !encoder.canEncode(label)) {
+                throw new ValidationException("Choices require 1 to 100 plain Windows-1252 characters without outer spaces");
+            }
+        }
     }
 
     /**
@@ -385,6 +445,7 @@ public class FieldResource extends BaseResource {
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: Field deleted.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>403: Insufficient scope or workspace access.</li>
      * <li>404: The requested resource does not exist.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
@@ -670,6 +731,7 @@ public class FieldResource extends BaseResource {
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: Field types.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>403: Insufficient scope or workspace access.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link

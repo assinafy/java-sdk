@@ -2,7 +2,7 @@
 
 *Português · [Read in English](README.en.md)*
 
-Cliente Java thread-safe para as 158 operações de integração da [API Assinafy](https://api.assinafy.com.br/v1/docs),
+Cliente Java thread-safe para as 159 operações de integração da [API Assinafy](https://api.assinafy.com.br/v1/docs),
 incluindo documentos, assinaturas, envelopes, templates, contratos, webhooks, OAuth 2.1 e os fluxos públicos
 do signatário. Login, senhas, 2FA e chaves de API ficam no app Assinafy; o SDK usa chave de API ou OAuth. O [contrato completo](docs/API_REFERENCE.md) documenta cada rota, payload, resposta e status.
 
@@ -16,11 +16,11 @@ do signatário. Login, senhas, 2FA e chaves de API ficam no app Assinafy; o SDK 
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.9.0</version>
+  <version>2.10.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.9.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.10.0")`.
 
 ## Fluxo completo de assinatura
 
@@ -73,11 +73,12 @@ if ("certificated".equals(finalDocument.getStatus())) {
 O helper valida antes do upload, envia o PDF, espera os metadados, reutiliza ou cria signatários e
 cria uma atribuição `virtual`. Em falha posterior, tenta remover apenas recursos cuja criação foi
 confirmada. `delete(documentId, true)` protege documentos já atribuídos. Em `collect` direto, os campos podem definir os signatários. Estimativas e agendamentos exigem a lista explícita.
+Em [campos de escolha](docs/API_REFERENCE.md#59-create-field), envie o rótulo exato. Em `checkbox`, use um booleano JSON.
 
 1. Salve os IDs. Para estimar antes do envio, faça o upload separado e use `assignments().estimateCostTyped(...)`.
 2. Trate o processamento inicial (`metadata_ready`) e a certificação final (`certificated`) como fases distintas.
 3. Consuma webhooks de forma idempotente e espere `certificated` antes de baixar artefatos finais.
-4. Guarde `original`, `certificated`, `certificate-page`, `pades` ou `bundle` antes de excluir o documento.
+4. Guarde os arquivos finais. Para baixar o PAdES de um link recebido, use `signers().downloadCertifiedCopy(token, true)`.
 
 Prazos aceitam data ou data/hora ISO 8601 pelo menos uma hora à frente. Uma data termina às 23:59
 UTC; data/hora sem offset usa UTC; offset explícito é preservado.
@@ -90,7 +91,6 @@ O helper espera até 30 segundos pelos metadados. Para processos mais longos, us
 e acompanhe por webhook ou `documents().waitUntilReady(id, maxWaitMs, pollIntervalMs)`.
 
 ## Verificação e notificações
-
 Passe IDs de signatários do workspace a `copyReceivers(...)` para enviar cópias certificadas.
 
 | Verificação | Requisito | Notificação |

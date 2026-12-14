@@ -1728,15 +1728,16 @@ public class SignerResource extends BaseResource {
 
     /**
      * Download the certified copy from a sent link.
-     * <p><strong>HTTP:</strong> {@code GET /v1/signers/downloads/{token}}.
+     * <p><strong>HTTP:</strong> {@code GET /v1/signers/downloads/{token}} or
+     * {@code GET /v1/signers/downloads/{token}/pades}.
      * The link in the completion and re-send messages. Valid 7 days in the completion message and 30 minutes when re-sent. Add <code>/pades</code> for the PAdES version on documents that have one. An expired or unknown link is redirected (<code>302</code>) to the expired-link page; for a known link the redirect carries <code>?token=</code>, with which the page can ask for a new one (<code>POST /v1/signers/downloads/{token}/resend</code>).</p>
      * <p>Authentication: public token only.</p>
      * <p>Request: none.</p>
      * <p>Success (application/pdf):</p><pre>"(binary bytes)"</pre>
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: The certified PDF.</li>
-     * <li>302: Expired or unknown link: redirected to the expired-link page.</li>
-     * <li>404: <code>/pades</code> on a document that has no PAdES version.</li>
+     * <li>302: Expired or unknown link, or certification pending. The SDK does not follow the redirect.</li>
+     * <li>404: The certified PDF is missing or the document has no PAdES version.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -1744,12 +1745,15 @@ public class SignerResource extends BaseResource {
      * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
      * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
-     * @param token download-link token
+     * @param token download-link token of 64 lowercase hexadecimal characters
      * @param pades true for the original PAdES signature artifact
      * @return the certified PDF bytes
-     * @throws ValidationException if the token is blank
+     * @throws ValidationException if the download token has an invalid format
      */
     public byte[] downloadCertifiedCopy(String token, boolean pades) {
+        if (token == null || !token.matches("[a-f0-9]{64}")) {
+            throw new ValidationException("Download token must contain 64 lowercase hexadecimal characters");
+        }
         String path = "/signers/downloads/" + pathSegment(token, "Download token") + (pades ? "/pades" : "");
         return callBinary("Failed to download certified copy", () -> http.getBinary(path, "*/*"));
     }

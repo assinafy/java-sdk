@@ -3,6 +3,8 @@ package com.assinafy.sdk.models;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.util.List;
+
 /**
  * Represents the field definition in an Assinafy API response.
  */
@@ -20,6 +22,12 @@ public class FieldDefinition {
 
     @JsonProperty("type")
     private String type;
+
+    @JsonProperty("choices")
+    private List<String> choices;
+
+    @JsonProperty("display")
+    private String display;
 
     @JsonProperty("regex")
     private String regex;
@@ -200,4 +208,22 @@ public class FieldDefinition {
      * @param isVisible the visibility flag
      */
     public void setIsVisible(Boolean isVisible) { this.isVisible = isVisible; }
+
+    /** {@return 2–20 distinct plain-text labels for a choice field, or null when absent} */
+    public List<String> getChoices() { return choices; }
+
+    /**
+     * Sets choices.
+     * @param choices 2–20 distinct plain-text labels for a choice field, or null when absent
+     */
+    public void setChoices(List<String> choices) { this.choices = choices; }
+
+    /** {@return menu or radio for a choice field, or null when omitted} */
+    public String getDisplay() { return display; }
+
+    /**
+     * Sets display.
+     * @param display menu or radio for a choice field, or null when omitted
+     */
+    public void setDisplay(String display) { this.display = display; }
 }

@@ -2,7 +2,7 @@
 
 *[Leia em português](README.md) · English*
 
-A thread-safe Java client for the 158 integration operations of the [Assinafy API](https://api.assinafy.com.br/v1/docs),
+A thread-safe Java client for the 159 integration operations of the [Assinafy API](https://api.assinafy.com.br/v1/docs),
 including documents, signatures, envelopes, templates, contracts, webhooks, OAuth 2.1, and signer-facing flows.
 Sign-in, passwords, two-factor and API keys stay in the Assinafy app; the SDK uses an API key or OAuth.
 The [complete contract](docs/API_REFERENCE.md) documents every route, payload, response, and status.
@@ -17,11 +17,11 @@ The [complete contract](docs/API_REFERENCE.md) documents every route, payload, r
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.9.0</version>
+  <version>2.10.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.9.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.10.0")`.
 
 ## Complete signing flow
 
@@ -75,11 +75,12 @@ The helper validates before upload, sends the PDF, waits for metadata, reuses or
 creates a `virtual` assignment. After a later failure it attempts to remove only resources whose
 creation was confirmed, using `delete(documentId, true)` to protect assigned documents.
 Direct `collect` requests can infer signers from placed fields. Estimates and scheduled sends need a signer list.
+For [choice fields](docs/API_REFERENCE.md#59-create-field), submit the exact label. For a checkbox, send a JSON boolean.
 
 1. Persist IDs. To estimate before sending, upload separately and call `assignments().estimateCostTyped(...)`.
 2. Treat initial processing (`metadata_ready`) and final certification (`certificated`) as separate stages.
 3. Consume webhooks idempotently and wait for `certificated` before downloading final artifacts.
-4. Store `original`, `certificated`, `certificate-page`, `pades`, or `bundle` before deleting the document.
+4. Store the final files. Use `signers().downloadCertifiedCopy(token, true)` for the PAdES PDF from a sent link.
 
 Deadlines accept an ISO 8601 date or date-time at least one hour ahead. A date ends at 23:59 UTC; a
 date-time without an offset is UTC; an explicit offset is preserved.
