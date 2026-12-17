@@ -21,7 +21,6 @@ import com.assinafy.sdk.request.SignerReference;
 import com.assinafy.sdk.util.ResponseHandler;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -198,6 +197,10 @@ public class AssignmentResource extends BaseResource {
      * digital-certificate signer must be alone in its step and requires {@code method: virtual};
      * {@code collect} requires nonempty entries. Returns the created {@link Assignment} (signers,
      * items, summary and per-signer signing URLs).
+     * A contact may appear twice under the same exact ID with distinct explicit {@code sign_as}
+     * values and identical delivery, step and embedding settings. Each collect field for them
+     * needs one of those capacities and both must appear. They sign and are priced once.
+     * {@code require_scroll_to_end} requires a scroll declaration when signing.
      *
      * <p><strong>HTTP:</strong> <code>POST /v1/documents/{documentId}/assignments</code>.
      * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
@@ -243,6 +246,7 @@ public class AssignmentResource extends BaseResource {
      *   "copy_receiver_ids": [
      *     "copy_signer_id"
      *   ],
+     *   "require_scroll_to_end": true,
      *   "reminder": "weekly",
      *   "max_total_credits": 1.5
      * }</pre>
@@ -331,8 +335,7 @@ public class AssignmentResource extends BaseResource {
      * certificate page. See {@link SignerReference#getSignAs()} and {@link #signerCapacities(String)}.</p>
      *
      * @param documentId document receiving the assignment
-     * @param request assignment method, signers, entries, notification settings and optional
-     *         automatic reminder cadence
+     * @param request assignment method, signers, entries, delivery settings, reminders and scroll requirement
      * @return the created assignment
      * @throws ValidationException if the request, method, signer references, delivery methods,
      *         signing order, certificate/method combination, or collect entries are invalid;
@@ -356,7 +359,7 @@ public class AssignmentResource extends BaseResource {
      * Estimate the credit cost of requesting signatures, without creating the assignment
      * ({@code POST /documents/{documentId}/assignments/estimate-cost}). Unlike creation, the
      * estimate payload contains only explicitly supplied {@code method}, {@code signers}, and
-     * {@code entries}; signer IDs and steps are omitted, delivery methods are validated, and unset
+     * {@code entries}; optional signer IDs, steps and embedded flags are preserved, and unset
      * fields are omitted. Every estimate requires at least one signer, because the API prices per
      * signer in both modes; a collect estimate additionally requires nonempty entries. Returns a
      * cost breakdown map ({@code credits},
@@ -374,14 +377,15 @@ public class AssignmentResource extends BaseResource {
      *   "method": "virtual",
      *   "signers": [
      *     {
+     *       "id": "signer-id",
+     *       "sign_as": "Witness",
+     *       "embedded": false,
+     *       "step": 1,
      *       "verification_method": "Whatsapp",
      *       "notification_methods": [
-     *         "Email"
+     *         "Whatsapp"
      *       ]
      *     }
-     *   ],
-     *   "entries": [
-     *     {}
      *   ]
      * }</pre>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
@@ -938,11 +942,29 @@ public class AssignmentResource extends BaseResource {
      */
     public Map<String, Object> getForSigner(String signerAccessCode, Boolean hasAcceptedTerms,
                                            String documentId, boolean includeEnvelope) {
+        return getForSigner(signerAccessCode, hasAcceptedTerms, documentId, includeEnvelope, false);
+    }
+
+    /**
+     * GET /v1/sign with optional expansions. See {@link #getForSigner(String, Boolean, String, boolean)}
+     * for the request, response and errors. On an open code, {@code expand=require_scroll_to_end}
+     * adds a boolean to the document. An absent field gives no scroll information.
+     * @param signerAccessCode original invitation code
+     * @param hasAcceptedTerms optional acceptance flag
+     * @param documentId optional document of the same envelope
+     * @param includeEnvelope request envelope membership
+     * @param includeScrollRequirement request the signing page's scroll requirement
+     * @return signer document with requested expansions
+     */
+    public Map<String, Object> getForSigner(String signerAccessCode, Boolean hasAcceptedTerms,
+                                           String documentId, boolean includeEnvelope,
+                                           boolean includeScrollRequirement) {
         requireId(signerAccessCode, "Signer access code");
         String path = withAccessCode("/sign", signerAccessCode);
         if (hasAcceptedTerms != null) path += "&has_accepted_terms=" + hasAcceptedTerms;
         if (documentId != null) path += "&document_id=" + encode(requireId(documentId, "Document ID"));
         if (includeEnvelope) path += "&expand=envelope";
+        if (includeScrollRequirement) path += includeEnvelope ? ",require_scroll_to_end" : "&expand=require_scroll_to_end";
         String finalPath = path;
         return callMap("Failed to fetch signer assignment",
                 () -> http.get(finalPath));
@@ -972,7 +994,25 @@ public class AssignmentResource extends BaseResource {
      */
     public Document getForSignerTyped(String signerAccessCode, Boolean hasAcceptedTerms,
                                       String documentId, boolean includeEnvelope) {
-        return ResponseHandler.convert(getForSigner(signerAccessCode, hasAcceptedTerms, documentId, includeEnvelope), Document.class);
+        return getForSignerTyped(signerAccessCode, hasAcceptedTerms, documentId, includeEnvelope, false);
+    }
+
+    /**
+     * GET /v1/sign with optional expansions. See {@link #getForSigner(String, Boolean, String, boolean)}
+     * for the request, response and errors. On an open code, {@code expand=require_scroll_to_end}
+     * adds a boolean to the document. An absent field gives no scroll information.
+     * @param signerAccessCode original invitation code
+     * @param hasAcceptedTerms optional acceptance flag
+     * @param documentId optional document of the same envelope
+     * @param includeEnvelope request envelope membership
+     * @param includeScrollRequirement request the signing page's scroll requirement
+     * @return signer document with requested expansions
+     */
+    public Document getForSignerTyped(String signerAccessCode, Boolean hasAcceptedTerms,
+                                      String documentId, boolean includeEnvelope,
+                                      boolean includeScrollRequirement) {
+        return ResponseHandler.convert(getForSigner(signerAccessCode, hasAcceptedTerms, documentId,
+                includeEnvelope, includeScrollRequirement), Document.class);
     }
 
     /**
@@ -1046,14 +1086,35 @@ public class AssignmentResource extends BaseResource {
      */
     public Map<String, Object> sign(String documentId, String assignmentId, String signerAccessCode,
                                     List<Map<String, Object>> items) {
+        return sign(documentId, assignmentId, signerAccessCode, items, false);
+    }
+
+    /**
+     * Same wire contract as {@link #sign(String, String, String, List)}, with optional
+     * {@code scrolled_to_end=true}. Only declare scrolling after the signer reaches the end
+     * of every requested document. Missing a required declaration returns 400
+     * {@code ScrollToEndRequired}.
+     * @param documentId owning document ID
+     * @param assignmentId assignment ID
+     * @param signerAccessCode signer invitation access code
+     * @param items entries with string {@code itemId}, {@code fieldId} and {@code pageId}.
+     *              Use the exact offered label for a choice, a JSON boolean for a checkbox
+     *              (true when required), and text or a JSON number for a number field.
+     *              Omit {@code value} or use null to leave an optional item empty.
+     *              Send an empty list for virtual signing.
+     * @param scrolledToEnd whether the signing page observed scrolling to the end
+     * @return the API response payload
+     */
+    public Map<String, Object> sign(String documentId, String assignmentId, String signerAccessCode,
+                                    List<Map<String, Object>> items, boolean scrolledToEnd) {
         String docId = pathSegment(documentId, "Document ID");
         String asgId = pathSegment(assignmentId, "Assignment ID");
         requireId(signerAccessCode, "Signer access code");
         validateSigningItems(items);
         String json = serialise(items);
         return callMap("Failed to submit signature",
-                () -> http.post(withAccessCode(
-                        "/documents/" + docId + "/assignments/" + asgId, signerAccessCode),
+                () -> http.post(signingPath(
+                        "/documents/" + docId + "/assignments/" + asgId, signerAccessCode, scrolledToEnd),
                         json));
     }
 
@@ -1177,7 +1238,7 @@ public class AssignmentResource extends BaseResource {
      *
      * <p>The capacity each signer of the document's assignment signs in, as the sender gave it with
      * <code>sign_as</code> on <strong>Create assignment</strong>: <code>Sign</code> for a signer
-     * given none. In the order <strong>Get document</strong> lists the assignment's signers; an
+     * given none. A contact in two capacities appears twice. In the order <strong>Get document</strong> lists the assignment's signers; an
      * empty list for a document not sent yet. Reachable with the <code>documents:read</code> OAuth
      * scope.</p>
      *
@@ -1301,20 +1362,7 @@ public class AssignmentResource extends BaseResource {
         List<Map<String, Object>> normalisedSigners = signers.stream()
                 .map(ref -> normaliseSignerRef(ref, estimate))
                 .toList();
-        var placements = signers.stream()
-                .map(ref -> new SigningRules.Placement(ref.getStep(), ref.getVerificationMethod()))
-                .toList();
-        SigningRules.validateDigitalCertificateMethod(method != null ? method : VIRTUAL, placements);
-        if (!estimate) {
-            SigningRules.validateSigningOrder(placements);
-            if (COLLECT.equals(method)) {
-                var ids = new HashSet<String>();
-                for (SignerReference signer : signers) {
-                    if (!ids.add(signer.getId())) throw new ValidationException("Duplicate signer ID");
-                }
-                SigningRules.validateEntries(request.getEntries(), ids, true);
-            }
-        }
+        SigningRules.validateAssignmentSigners(signers, method != null ? method : VIRTUAL, request.getEntries(), estimate);
 
         Map<String, Object> body = new HashMap<>();
         if (method != null || !estimate) body.put("method", method != null ? method : VIRTUAL);
@@ -1329,6 +1377,9 @@ public class AssignmentResource extends BaseResource {
             if (request.getExpiresAt() != null) body.put("expires_at", request.getExpiresAt());
             validateCopyReceivers(request.getCopyReceivers());
             if (request.getCopyReceivers() != null) body.put("copy_receiver_ids", request.getCopyReceivers());
+            if (request.getRequireScrollToEnd() != null) {
+                body.put("require_scroll_to_end", request.getRequireScrollToEnd());
+            }
             if (request.getReminder() != null) body.put("reminder", request.getReminder());
         }
         return body;
@@ -1336,31 +1387,12 @@ public class AssignmentResource extends BaseResource {
 
     private static Map<String, Object> normaliseSignerRef(SignerReference ref, boolean estimate) {
         if (ref == null) throw new ValidationException("Signer reference is required");
-        Map<String, Object> map = new HashMap<>();
-        if (!estimate) {
-            if (ref.getId() == null || ref.getId().isBlank()) {
-                throw new ValidationException("Invalid signer reference: id is required");
-            }
-            map.put("id", ref.getId());
-        }
+        if (!estimate || ref.getId() != null) requireId(ref.getId(), "Signer ID");
         SigningRules.validateDeliveryMethods(ref.getVerificationMethod(), ref.getNotificationMethods());
-        if (ref.getSignAs() != null) {
-            if (!SigningRules.SIGNER_CAPACITIES.contains(ref.getSignAs())) {
-                throw new ValidationException("Unsupported signer capacity");
-            }
-            map.put("sign_as", ref.getSignAs());
-        }
-        if (!estimate) {
-            SigningRules.validateEmbedded(ref.getEmbedded(), ref.getVerificationMethod());
-            if (ref.getEmbedded() != null) map.put("embedded", ref.getEmbedded());
-        }
-        if (ref.getVerificationMethod() != null) map.put("verification_method", ref.getVerificationMethod());
-        if (ref.getNotificationMethods() != null) map.put("notification_methods", ref.getNotificationMethods());
-        if (!estimate && ref.getStep() != null) {
-            if (ref.getStep() < 1) throw new ValidationException("Signer step must be positive");
-            map.put("step", ref.getStep());
-        }
-        return map;
+        SigningRules.validateCapacity(ref.getSignAs());
+        SigningRules.validateEmbedded(ref.getEmbedded(), ref.getVerificationMethod());
+        if (ref.getStep() != null && ref.getStep() < 1) throw new ValidationException("Signer step must be positive");
+        return ResponseHandler.convertToMap(ref);
     }
 
     private static void validateSigningItems(List<Map<String, Object>> items) {

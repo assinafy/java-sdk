@@ -25,6 +25,19 @@ class WorkspaceResourceTest {
     }
 
     @Test
+    void changesOnlyTheRequestedMfaPolicy() {
+        for (boolean enabled : new boolean[]{true, false}) {
+            String body = "{\"require_mfa\":" + enabled + "}";
+            mock.enqueue(200, "{\"status\":200,\"data\":" + body + "}");
+            var result = resource.update("w/s", UpdateWorkspaceRequest.builder().requireMfa(enabled).build());
+            assertThat(result.getRequireMfa()).isEqualTo(enabled);
+            assertThat(mock.lastCaptured().getMethod()).isEqualTo("PUT");
+            assertThat(mock.lastCaptured().getPath()).isEqualTo("/accounts/w%2Fs");
+            assertThat(mock.lastCaptured().getJsonBody()).isEqualTo(body);
+        }
+    }
+
+    @Test
     void throwsWhenGettingWorkspaceWithoutAccountId() {
         assertThatThrownBy(() -> resource.get(""))
                 .isInstanceOf(ValidationException.class);
@@ -143,6 +156,18 @@ class WorkspaceResourceTest {
         assertThat(mock.lastCaptured().getPath()).isEqualTo("/accounts/acc-123/logo");
         assertThat(mock.lastCaptured().getMultipartData().getName()).isEqualTo("file"); // part name
         assertThat(mock.lastCaptured().getMultipartData().getMetadata()).isEqualTo("image/png"); // content type
+    }
+
+    @Test
+    void uploadLogoExposesFileVersionAndNullableMetadata() {
+        mock.enqueue(200, """
+                {"status":200,"data":{"mime_type":"image/png","version":1797361154,"updated_at":null}}
+                """);
+        var result = resource.uploadLogoWithMetadata("a/b", new byte[]{(byte) 0x89, 'P', 'N', 'G'}, null);
+        assertThat(result).containsEntry("mime_type", "image/png").containsEntry("version", 1797361154)
+                .containsEntry("updated_at", null);
+        assertThat(mock.lastCaptured().getPath()).isEqualTo("/accounts/a%2Fb/logo");
+        assertThat(mock.capturedCount()).isOne();
     }
 
     @Test

@@ -31,11 +31,12 @@ class TemplateResourceTest {
                 Map.of("x-pagination-total-count", "1", "x-pagination-per-page", "20"));
 
         PaginatedResult<Template> result =
-                templates.list(ListParams.builder().perPage(20).build());
+                templates.list(ListParams.builder().perPage(20).status("Ready,Uploaded").tags("a,b").sort("-name").build());
 
         assertThat(http.lastCaptured().getMethod()).isEqualTo("GET");
         assertThat(http.lastCaptured().getPath()).isEqualTo("/accounts/acc/templates");
-        assertThat(http.lastCaptured().getQueryParams()).containsEntry("per-page", 20);
+        assertThat(http.lastCaptured().getQueryParams()).containsEntry("per-page", 20)
+                .containsEntry("status", "Ready,Uploaded").containsEntry("tags", "a,b").containsEntry("sort", "-name");
         assertThat(result.getData()).hasSize(1);
         assertThat(result.getData().get(0).getName()).isEqualTo("NDA.pdf");
         assertThat(result.getMeta().getTotal()).isEqualTo(1);

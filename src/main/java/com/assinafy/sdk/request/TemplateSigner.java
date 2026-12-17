@@ -14,7 +14,7 @@ import java.util.List;
  * {@code notification_methods} array contains one channel matching Email/WhatsApp verification;
  * DigitalCertificate, IdDocumentFaceMatchBasic and Bypass permit either, and a Bypass signer may
  * also name {@code Bypass} (no invitation). Null lets the API infer delivery
- * defaults; an empty array requests no notification. Signing steps are all-or-none and
+ * defaults. The SDK forwards an empty array unchanged. The API can infer a channel from it. Signing steps are all-or-none and
  * contiguous from 1. Supply either an existing signer {@code id}, or an {@code email} so the API
  * can reuse or create the contact; {@code name} and an E.164 WhatsApp number are optional creation
  * fields. {@code DigitalCertificate} is valid
@@ -25,6 +25,18 @@ import java.util.List;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class TemplateSigner {
+
+    @JsonProperty("sign_as")
+    private String signAs;
+
+    /** {@return the signing capacity for this role, or null for Sign} */
+    public String getSignAs() { return signAs; }
+
+    /**
+     * Sets the signing capacity for this role, or null for Sign.
+     * @param value the signing capacity for this role, or null for Sign
+     */
+    public void setSignAs(String value) { signAs = value; }
 
     @JsonProperty("role_id")
     private String roleId;
@@ -257,6 +269,13 @@ public class TemplateSigner {
          * @return this builder
          */
         public Builder step(Integer step) { ts.setStep(step); return this; }
+
+        /**
+         * Sets the signing capacity for this role, or null for Sign.
+         * @param value the signing capacity for this role, or null for Sign
+         * @return this builder
+         */
+        public Builder signAs(String value) { ts.setSignAs(value); return this; }
 
         /**
          * Builds the configured template signer.

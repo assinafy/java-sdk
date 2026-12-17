@@ -1,6 +1,6 @@
 # Assinafy Java SDK API reference
 
-This is the Java mapping of the official production OpenAPI document published at <https://api.assinafy.com.br/v1/docs/openapi.json>. It covers **159** of the **163** published operations across the numbered list, [teams, workspace identity and signer language](#teams-workspace-identity-and-signer-language) and [scheduling, watchers and delivery tracking](#scheduling-watchers-and-delivery-tracking). Additional routes appear under [Deployed extensions](#deployed-extensions). The four user-session operations (login and password management) are [not exposed](#not-exposed).
+This is the Java mapping of the official production OpenAPI document published at <https://api.assinafy.com.br/v1/docs/openapi.json>. It covers **160** of the **164** published operations across the numbered list, [teams, workspace identity and signer language](#teams-workspace-identity-and-signer-language) and [scheduling, watchers and delivery tracking](#scheduling-watchers-and-delivery-tracking). Additional routes appear under [Deployed extensions](#deployed-extensions). The four user-session operations (login and password management) are [not exposed](#not-exposed).
 
 ## Conventions
 
@@ -19,6 +19,7 @@ This is the Java mapping of the official production OpenAPI document published a
 - Every rate-limited response carries `X-Rate-Limit-Limit`, `X-Rate-Limit-Remaining` and `X-Rate-Limit-Reset`, and a `429` adds `Retry-After` (seconds). `ApiException` (and so `RateLimitException`) returns them from `getRateLimitLimit()`, `getRateLimitRemaining()`, `getRateLimitReset()` and `getRetryAfter()`, each an `OptionalInt`.
 - Every method that takes a signer access code rejects a null or blank code with `ValidationException` and sends only that code — never the workspace API key or bearer token. Routes that also accept workspace credentials have separate `...AsWorkspace` methods.
 - The OAuth endpoints are the deliberate exception to the envelope rule. RFC 6749 sections 5.1 and 5.2, OIDC Core section 5.3.2 and RFC 8615 all require flat JSON, so `/oauth/token`, `/oauth/revoke`, `/oauth/userinfo` and the `.well-known` documents are neither wrapped nor unwrapped — the SDK decodes them as-is.
+- Pass at most one notification channel per signer. The SDK forwards `[]` unchanged. The API can infer a delivery channel from the verification method when the list is empty or omitted. For a Bypass signer use `["Bypass"]` to explicitly request no invitation.
 
 ## API operations
 
@@ -26,7 +27,7 @@ This is the Java mapping of the official production OpenAPI document published a
 
 - **Java:** `client.workspaces()` — `WorkspaceResource: public Workspace get(String accountId)`; `client.workspaces()` — `WorkspaceResource: public Workspace get(String accountId, boolean includeSigningFeatures)`
 - **HTTP:** `GET /v1/accounts/{accountId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `account:read`
 - **Contract notes:** Retrieve a workspace account the user belongs to.
 
 | Parameter | In | Type | Required | Notes |
@@ -50,7 +51,7 @@ Documented statuses: `200` The account; `404` The requested resource does not ex
 
 - **Java:** `client.workspaces()` — `WorkspaceResource: public Workspace update(String accountId, UpdateWorkspaceRequest request)`
 - **HTTP:** `PUT /v1/accounts/{accountId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** Update a workspace account's profile.
 
 | Parameter | In | Type | Required | Notes |
@@ -59,12 +60,13 @@ Documented statuses: `200` The account; `404` The requested resource does not ex
 
 Request body: **required**.
 
-`application/json`: object{`name`: string; `notification_sender_type`: string enum[User, Account]}.
+`application/json`: object{`name`: string; `notification_sender_type`: string enum[User, Account]; `require_mfa`: boolean}.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
 | `name` | string | no | no |  |
 | `notification_sender_type` | string enum[User, Account] | no | no | Who signers see as the notification sender for documents in this account. `User` (default) shows the document owner's name; `Account` shows this account's name. |
+| `require_mfa` | boolean | no | no | Owner only. Require MFA for dashboard and Assinafy app sign-ins. API keys and third-party OAuth grants are unaffected. Omit to keep the current policy. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [Account](#schema-account)}.
 
@@ -74,13 +76,13 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Account](#schema-account) | no | no |  |
 
-Documented statuses: `200` The updated account; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` The updated account. `409 OwnerMfaRequired` means the owner must enable personal MFA first. The workspace remains unchanged; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 3. Delete account
 
 - **Java:** `client.workspaces()` — `WorkspaceResource: public void delete(String accountId)`; `client.workspaces()` — `WorkspaceResource: public void delete(String accountId, boolean force)`
 - **HTTP:** `DELETE /v1/accounts/{accountId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** Delete a workspace account.  By default the request fails with `400` when the workspace has an active paid subscription — the `restrictions` array in the response lists each blocker by code so you can address them individually before retrying. Pass `force: true` to cancel any active paid subscription automatically and proceed with immediate deletion.
 
 | Parameter | In | Type | Required | Notes |
@@ -109,7 +111,7 @@ Documented statuses: `200` Account deleted; `400` Deletion blocked by active res
 
 - **Java:** `client.workspaces()` — `WorkspaceResource: public AccountTheme getTheme(String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/theme`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `account:read`
 - **Contract notes:** Retrieve account theme information (branding name, colors, and logo URL).
 
 | Parameter | In | Type | Required | Notes |
@@ -132,7 +134,7 @@ Documented statuses: `200` The theme; `401` Missing or invalid credentials.; `50
 
 - **Java:** `client.workspaces()` — `WorkspaceResource: public AccountUsage getUsage(String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/usage`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** The workspace's plan and what is left of it, for a plan and credit meter. Nothing about prices or payments: those stay in **Get current subscription**. Not available to third-party OAuth applications (`403`), whatever their scopes: this is billing data. Assinafy's own apps can read it with the `account:read` scope.
 
 | Parameter | In | Type | Required | Notes |
@@ -155,7 +157,7 @@ Documented statuses: `200` The usage; `403` Authenticated but not allowed to per
 
 - **Java:** `client.workspaces()` — `WorkspaceResource: public byte[] downloadLogo(String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/logo`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `account:read`
 - **Contract notes:** Download the account logo image binary.
 
 | Parameter | In | Type | Required | Notes |
@@ -172,8 +174,9 @@ Documented statuses: `200` The logo image; `404` The requested resource does not
 ### 7. Upload account logo
 
 - **Java:** `client.workspaces()` — `WorkspaceResource: public void uploadLogo(String accountId, byte[] imageData, String fileName)`
+- `Map<String, Object> uploadLogoWithMetadata(String accountId, byte[] imageData, String fileName)` returns the stored metadata. `uploadLogo` discards it.
 - **HTTP:** `POST /v1/accounts/{accountId}/logo`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** Upload or replace the account logo image.
 
 | Parameter | In | Type | Required | Notes |
@@ -188,20 +191,23 @@ Request body: **required**.
 |---|---|---:|---:|---|
 | `file` | string (binary) | yes | no |  |
 
-Success `200` `application/json`: [Envelope](#schema-envelope).
+Success `200` `application/json`: [Envelope](#schema-envelope) with logo metadata.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
 | `status` | integer | no | no | HTTP status code, mirrored in the body. |
 | `message` | string | no | no | Human-readable message; empty on success. |
+| `data.mime_type` | string or null | yes | yes | Image media type, e.g. `image/png`. |
+| `data.version` | integer | yes | no | Stored file version. |
+| `data.updated_at` | string or null | yes | yes | ISO 8601 timestamp. |
 
-Documented statuses: `200` Logo updated; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` Logo updated. `404` Workspace missing; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 8. Delete account logo
 
 - **Java:** `client.workspaces()` — `WorkspaceResource: public void deleteLogo(String accountId)`
 - **HTTP:** `DELETE /v1/accounts/{accountId}/logo`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** Remove the account logo image.
 
 | Parameter | In | Type | Required | Notes |
@@ -216,8 +222,9 @@ Success `200` `application/json`: [Envelope](#schema-envelope).
 |---|---|---:|---:|---|
 | `status` | integer | no | no | HTTP status code, mirrored in the body. |
 | `message` | string | no | no | Human-readable message; empty on success. |
+| `data` | array | yes | no | Empty array, discarded. |
 
-Documented statuses: `200` Logo deleted; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` Logo deleted. `404` Workspace missing; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 9. List my accounts
 
@@ -244,7 +251,7 @@ Documented statuses: `200` The user's accounts; `401` Missing or invalid credent
 
 - **Java:** `client.workspaces()` — `WorkspaceResource: public Workspace create(CreateWorkspaceRequest request)`
 - **HTTP:** `POST /v1/accounts`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** Create a workspace owned by the authenticated user. Additional workspaces require ownership of a workspace with an active paid subscription or an active user contract.
 
 Parameters: none.
@@ -272,7 +279,7 @@ Documented statuses: `200` The created account; `400` One or more fields failed 
 
 - **Java:** `client.documents()` — `DocumentResource: public List<DocumentActivity> activities(String documentId)`; `client.documents()` — `DocumentResource: public PaginatedResult<DocumentActivity> activities(String documentId, ListParams params)`
 - **HTTP:** `GET /v1/documents/{documentId}/activities`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** List the activities recorded for a document, newest first (`sort=id` for oldest first). Paged: 20 per page by default; the `X-Pagination-Total-Count`, `X-Pagination-Page-Count`, `X-Pagination-Current-Page` and `X-Pagination-Per-Page` headers describe the full list, and a page past the end returns an empty `data`. Each entry carries an event-specific `payload` snapshot (keys vary per event) and the request `origin` (`ip`, `user-agent`).
 
 | Parameter | In | Type | Required | Notes |
@@ -298,7 +305,7 @@ Documented statuses: `200` Document activities; `403` With a user's token or key
 
 - **Java:** `client.assignments()` — `AssignmentResource: public PaginatedResult<Assignment> list(ListParams params)`; `client.assignments()` — `AssignmentResource: public PaginatedResult<Assignment> list(ListParams params, String accountId)`; `client.assignments()` — `AssignmentResource: public PaginatedResult<Assignment> list()`
 - **HTTP:** `GET /v1/assignments`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** List the workspace's assignments, oldest first. With an OAuth token the workspace is the token's; otherwise pass `accountId`. Each assignment carries its `document_id`.
 
 | Parameter | In | Type | Required | Notes |
@@ -324,7 +331,7 @@ Documented statuses: `200` A page of assignments; `400` Neither `accountId` nor 
 
 - **Java:** `client.assignments()` — `AssignmentResource: public Assignment create(String documentId, CreateAssignmentRequest request)`
 - **HTTP:** `POST /v1/documents/{documentId}/assignments`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Request signatures on a document. Use `method: virtual` to sign without input fields, or `method: collect` to place input fields on specific pages.  **Digital certificate signing works only on `virtual` assignments.** A `DigitalCertificate` signer cannot sign placed fields, so a `collect` assignment with one is refused with `400` before anything is charged.  A document takes one assignment: a retry after a lost response answers `400` and charges nothing. Read the document to see whether the first request went through.  For **virtual**, the document may be in `uploaded`, `metadata_processing` or `metadata_ready`; it is promoted to `pending_signature` automatically once metadata processing completes. For **collect**, the document must be in `metadata_ready` (fields reference specific pages).  `step` controls signing order: signers sharing a step sign in parallel, and the next step is notified only after the previous step completes. If supplied, every signer must supply it and values must be contiguous starting at 1. Once a free workspace has used up its daily signer e-mail limit, this route answers `429` with code `FreePlanEmailLimit` and `Retry-After` (`RateLimitException.getRetryAfter()`), even when no signer has a notification channel; nothing is created or charged.
 
 | Parameter | In | Type | Required | Notes |
@@ -333,15 +340,17 @@ Documented statuses: `200` A page of assignments; `400` Neither `accountId` nor 
 
 Request body: **required**.
 
-`application/json`: object{`method`: string enum[virtual, collect]; `signers`: array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `step`: integer}>; `entries`: array<object{`page_id`: string; `fields`: array<object{`signer_id`: string; `field_id`: string; `display_settings`: [DisplaySettings](#schema-displaysettings)}>}>; `message`: string; `expires_at`: string (date-time); `copy_receiver_ids`: array<string>; `reminder`: string enum[daily, weekly] or null; `max_total_credits`: number}.
+`application/json`: object{`method`: string enum[virtual, collect]; `signers`: array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `step`: integer; `sign_as`: string or null}>; `entries`: array<object{`page_id`: string; `fields`: array<object{`signer_id`: string; `field_id`: string; `sign_as`: string; `display_settings`: [DisplaySettings](#schema-displaysettings)}>}>; `message`: string; `expires_at`: string (date-time); `copy_receiver_ids`: array<string>; `require_scroll_to_end`: boolean or null; `reminder`: string enum[daily, weekly] or null; `max_total_credits`: number}.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
 | `method` | string enum[virtual, collect] | no | no | Defaults to `virtual`. `virtual` signs without input fields; `collect` places input fields on pages. Signers with `DigitalCertificate` verification need `virtual` (`collect` returns `400`). |
-| `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `step`: integer}> | conditional | no | Required for `virtual`. Direct `collect` creation can infer signers from the placed fields. Estimates and scheduled sends require explicit signers. |
+| `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `step`: integer; `sign_as`: string or null}> | conditional | no | Required for `virtual`. Direct `collect` creation can infer signers from the placed fields. Estimates and scheduled sends require explicit signers. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer verifies no code. With no channel, or `["Bypass"]`, it is sent no invitation and the response returns `notification_methods` as `["Bypass"]`; `Email` or `Whatsapp` deliver an invitation. `Bypass` is not a channel for other verification methods. An `embedded` signer takes `Bypass`, `Email` or `Whatsapp`. |
 | `signers[].sign_as` | string | no | yes | [Signing capacity](#signing-behavior), such as `Witness`; omitted/null means `Sign`. |
-| `entries` | array<object{`page_id`: string; `fields`: array<object{`signer_id`: string; `field_id`: string; `display_settings`: [DisplaySettings](#schema-displaysettings)}>}> | no | no | Required for `collect`, with at least one placed field. Each page requires `page_id` and `fields`. Each field requires `signer_id`, `field_id` and `display_settings`. In `collect`, every signer listed in `signers` must appear once and own at least one field here; otherwise `400`. |
+| `entries[].fields[].sign_as` | string | conditional | no | For a contact in two capacities, label each field with one of those capacities and place a field for each. |
+| `require_scroll_to_end` | boolean or null | no | yes | Require each signer to reach the end before signing. Omit, false or null disables it. Set at creation only. |
+| `entries` | array<object{`page_id`: string; `fields`: array<object{`signer_id`: string; `field_id`: string; `sign_as`: string; `display_settings`: [DisplaySettings](#schema-displaysettings)}>}> | no | no | Required for `collect`, with at least one placed field. Each page requires `page_id` and `fields`. Each field requires `signer_id`, `field_id` and `display_settings`. Every listed signer must own a field. For a contact in two capacities, each capacity must have a field. |
 | `message` | string | no | no | Text included in the invitation email. |
 | `expires_at` | string (date-time) | no | no | ISO 8601; default is no expiration. Must be at least one hour in the future. A UTC offset in the value is honored (`2026-12-31T23:59:59-03:00` is `2027-01-01T02:59:59Z`); a value without one is read as UTC, and a date alone (`2026-12-31`) means 23:59 UTC that day. |
 | `copy_receiver_ids` | array<string> | no | no | Workspace signer IDs from `copyReceivers(...)` for delivery of the certified copy. Unknown IDs return 400. The response field is `copy_receivers`. |
@@ -362,8 +371,8 @@ Documented statuses: `200` The created assignment; `400` The body cannot make an
 
 - **Java:** `client.assignments()` — `AssignmentResource: public Map<String, Object> estimateCost(String documentId, CreateAssignmentRequest request)`; `client.assignments()` — `AssignmentResource: public CostEstimate estimateCostTyped(String documentId, CreateAssignmentRequest request)`
 - **HTTP:** `POST /v1/documents/{documentId}/assignments/estimate-cost`
-- **Auth:** Bearer token or `X-Api-Key`
-- **Contract notes:** Estimate the cost of creating an assignment without creating it, returning a cost breakdown and the current account balances. Signer IDs are not required — only the verification/notification method affects cost. Each assignment consumes 1 document from the plan allowance; if exhausted, an extra document is charged from credits (`needs_extra_document` = true). `blocking_reason` may be `PendingPayment`, `InsufficientDocuments` or `InsufficientCredits`. ### Pricing Per-unit costs (in credits) used to build the estimate: &#124; Item &#124; Cost &#124; &#124;------&#124;------&#124; &#124; Extra document &#124; 1 credit &#124; &#124; Email notification &#124; 0 credits &#124; &#124; WhatsApp notification &#124; depends on the plan, see the table below &#124; &#124; Digital certificate signature (per signer) &#124; 0.45 credits &#124; &#124; Identity document verification (per signer) &#124; depends on the plan, see the table below &#124; WhatsApp notification, per plan: &#124; Plan &#124; Price per signer &#124; &#124;------&#124;------------------&#124; &#124; Pro &#124; 0.4 credits &#124; &#124; Other plans and enterprise contracts &#124; 0.45 credits &#124; Identity document verification, per plan: &#124; Plan &#124; Price per signer &#124; &#124;------&#124;------------------&#124; &#124; Free &#124; 1.5 credits &#124; &#124; Standard &#124; 1 credit &#124; &#124; Pro &#124; 0.5 credits &#124; &#124; Other plans and enterprise contracts &#124; 0.25 credits &#124; `Email` and `Whatsapp` verification are not priced separately — their only line in the `breakdown` is their notification. A `Whatsapp`-verified signer therefore shows up as a WhatsApp notification, because that channel is mandatory for that verification method. A `DigitalCertificate` signer adds the digital-certificate signature cost **on top of** its notification cost; it appears in the `breakdown` under the `SignatureDigitalCertificate` code. An `IdDocumentFaceMatchBasic` signer likewise adds your plan's verification price on top of its notification, under the `VerificationIdDocumentFaceMatchBasic` code.
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
+- **Contract notes:** Estimate the cost of creating an assignment without creating it, returning a cost breakdown and the current account balances. IDs are optional. Supply the same ID twice with distinct explicit capacities to price the contact once. Each assignment consumes 1 document from the plan allowance; if exhausted, an extra document is charged from credits (`needs_extra_document` = true). `blocking_reason` may be `PendingPayment`, `InsufficientDocuments` or `InsufficientCredits`. ### Pricing Per-unit costs (in credits) used to build the estimate: &#124; Item &#124; Cost &#124; &#124;------&#124;------&#124; &#124; Extra document &#124; 1 credit &#124; &#124; Email notification &#124; 0 credits &#124; &#124; WhatsApp notification &#124; depends on the plan, see the table below &#124; &#124; Digital certificate signature (per signer) &#124; 0.45 credits &#124; &#124; Identity document verification (per signer) &#124; depends on the plan, see the table below &#124; WhatsApp notification, per plan: &#124; Plan &#124; Price per signer &#124; &#124;------&#124;------------------&#124; &#124; Pro &#124; 0.4 credits &#124; &#124; Other plans and enterprise contracts &#124; 0.45 credits &#124; Identity document verification, per plan: &#124; Plan &#124; Price per signer &#124; &#124;------&#124;------------------&#124; &#124; Free &#124; 1.5 credits &#124; &#124; Standard &#124; 1 credit &#124; &#124; Pro &#124; 0.5 credits &#124; &#124; Other plans and enterprise contracts &#124; 0.25 credits &#124; `Email` and `Whatsapp` verification are not priced separately — their only line in the `breakdown` is their notification. A `Whatsapp`-verified signer therefore shows up as a WhatsApp notification, because that channel is mandatory for that verification method. A `DigitalCertificate` signer adds the digital-certificate signature cost **on top of** its notification cost; it appears in the `breakdown` under the `SignatureDigitalCertificate` code. An `IdDocumentFaceMatchBasic` signer likewise adds your plan's verification price on top of its notification, under the `VerificationIdDocumentFaceMatchBasic` code.
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
@@ -371,14 +380,18 @@ Documented statuses: `200` The created assignment; `400` The body cannot make an
 
 Request body: **required**.
 
-`application/json`: object{`method`: string enum[virtual, collect]; `signers`: array<object{`verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>}>; `entries`: array<object>}.
+`application/json`: object{`method`: string enum[virtual, collect]; `signers`: array<object{`id`: string; `step`: integer; `embedded`: boolean; `sign_as`: string or null; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>}>; `entries`: array<object>}.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
 | `method` | string enum[virtual, collect] | no | no | Send the method you will create the assignment with. With `collect`, a `DigitalCertificate` signer returns `400`, because certificate signing works only on `virtual` assignments. |
-| `signers` | array<object{`verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>}> | no | no | Required for `virtual`; each entry may be `{}` to default to Email. |
-| `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer is estimated without `notification_methods`. |
+| `signers` | array<object{`id`: string; `step`: integer; `embedded`: boolean; `sign_as`: string or null; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>}> | no | no | Required for both methods; each entry may be `{}` to default to Email. |
+| `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. For `Bypass`, omit delivery or use `["Bypass"]` for no invitation. Supply Email or Whatsapp to price that channel. |
 | `signers[].sign_as` | string | no | yes | [Signing capacity](#signing-behavior), such as `Witness`; omitted/null means `Sign`. |
+| `signers[].id` | string | no | no | Contact ID for [two capacities](#signing-behavior). Without IDs the API prices individual entries. |
+| `signers[].step` | integer | no | no | Positive contiguous order starting at 1. Supply for all signers or none. |
+| `signers[].embedded` | boolean | no | no | Requires Embed and Email, Whatsapp or Bypass verification. |
+| `entries[].fields[].sign_as` | string | conditional | no | Same rule for two capacities as on creation. |
 | `entries` | array<object> | no | no | Required for `collect`. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [CostEstimate](#schema-costestimate)}.
@@ -395,7 +408,7 @@ Documented statuses: `200` Cost estimate and balances; `400` The body cannot mak
 
 - **Java:** `client.assignments()` — `AssignmentResource: public ResendNotificationResponse resendNotification(String documentId, String assignmentId, String signerId)`
 - **HTTP:** `PUT /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/resend`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Resend the signature-request notification to a signer of the assignment who has not signed yet, while the document is pending signature. Paid notification methods are charged for each message that goes out.
 
 | Parameter | In | Type | Required | Notes |
@@ -420,7 +433,7 @@ Documented statuses: `200` Resend result; `400` The document is not pending sign
 
 - **Java:** `client.assignments()` — `AssignmentResource: public Map<String, Object> estimateResendCost(String documentId, String assignmentId, String signerId)`; `client.assignments()` — `AssignmentResource: public ResendCostEstimate estimateResendCostTyped(String documentId, String assignmentId, String signerId)`
 - **HTTP:** `POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/estimate-resend-cost`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Estimate the cost of resending the signature request to a signer. The response has its own shape (`total`, not `total_credits`), because a reminder uses no document. It does not check whether the reminder would be accepted now: the reminder itself refuses a document past its deadline, or a signer reminded too recently or too often (`400`).
 
 | Parameter | In | Type | Required | Notes |
@@ -445,7 +458,7 @@ Documented statuses: `200` Cost estimate; `401` Missing or invalid credentials.;
 
 - **Java:** `client.assignments()` — `AssignmentResource: public Assignment resetExpiration(String documentId, String assignmentId, String expiresAt)`
 - **HTTP:** `PUT /v1/documents/{documentId}/assignments/{assignmentId}/reset-expiration`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Set a new expiration date for an assignment, or remove its expiration by sending `expires_at: null`. Not allowed once the document is closed.
 
 | Parameter | In | Type | Required | Notes |
@@ -475,7 +488,7 @@ Documented statuses: `200` The updated assignment; `400` One or more fields fail
 
 - **Java:** `client.assignments().identityVerification(documentId, assignmentId, signerId)` → `SignerIdentityReview`.
 - **HTTP:** `GET /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** The signer's identity-document verification as the account's reviewer sees it. When the provider sends a verification to review, the account decides it with **Decide signer identity review**. The signer can still view and sign meanwhile; the review holds the document's certification instead (status `pending_identity_review` once every signer has signed). Evidence is a summary kept by Assinafy (no images or biometrics). `evidence_available` is false when the provider keeps none or it could not be fetched yet. While the review is open, `images` lists the evidence images the reviewer can open with **Signer identity review image**. A verification the provider approved directly, without a review, shows no evidence here (`evidence_available` is false); its evidence is on the `signer_identity_verified` activity. For a document of an envelope, the signer's one check of the whole envelope, read from any of its documents they are on. Reachable with the `documents:read` OAuth scope; the images and the decision are not available to third-party OAuth applications (`403`): the review is made by a person, in Assinafy or its apps.
 
 | Parameter | In | Type | Required | Notes |
@@ -500,7 +513,7 @@ Documented statuses: `200` Identity review; `403` Authenticated but not allowed 
 
 - **Java:** `client.assignments().identityVerificationImage(documentId, assignmentId, signerId, name)` → `byte[]`.
 - **HTTP:** `GET /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/images/{name}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** One evidence image of a signer identity verification that is `InReview`, for the account's reviewer: the document photos (or the digital document PDF) and the face photo. Fetched from the verification provider on each request and never stored by Assinafy. Available only while the review is open; once it is decided, every image returns 404. `name` must be one of the review's `images`. Not available to third-party OAuth applications (`403`), whatever their scopes: the images are for the person reviewing. Assinafy's own apps can open them with the `documents:read` scope, for the user signed in to them.
 
 | Parameter | In | Type | Required | Notes |
@@ -527,7 +540,7 @@ Documented statuses: `200` The image bytes (`image/jpeg`, `image/png`) or the do
 
 - **Java:** `client.assignments().reviewIdentityVerification(documentId, assignmentId, signerId, decision, note)` → `SignerIdentityReview`.
 - **HTTP:** `POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/review`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** Approves or rejects a signer whose identity verification is `InReview`, while the document is `pending_signature` or `pending_identity_review`. Approved: once every signer has signed and no other signer is under review, the document is certificated; the certificate states the approval by review and every difference found. Rejected: the document is cancelled (`rejected_by_user`, with the reviewer as the user) and every signer and copy receiver gets the cancellation notice; the note is never shown to them. The signer gets no message about the decision itself. For a document of an envelope, it decides the signer's one check of the whole envelope, from any of its documents they are on, and is recorded on each of them: approving releases each once signed, and rejecting cancels the whole envelope as its cancel does, each person told once. The decision is also reported to the verification provider. Not available to third-party OAuth applications (`403`), whatever their scopes: the certificate names the person who reviewed. Assinafy's own apps can decide it with the `documents:write` scope, and the reviewer is the user signed in to them.
 
 | Parameter | In | Type | Required | Notes |
@@ -559,7 +572,7 @@ Documented statuses: `200` Decided; `400` Invalid decision, the verification is 
 
 - **Java:** `client.contracts()` — `ContractResource: public PaginatedResult<DocumentContract> list()`; `public PaginatedResult<DocumentContract> list(ListParams params)`; `public PaginatedResult<DocumentContract> list(ListParams params, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/contracts`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** List the contract terms tracked on the workspace's documents, most recently updated first. Every filter is optional and only narrows the list. To catch up after a webhook that never arrived, page this list until the contracts are older than your last sync: every change to the terms, by a user or by the hourly run, moves `updated_at`. Each document's history of contract events is at `GET /v1/documents/{documentId}/activities`.
 
 Contract list entries may omit `resource`; their concrete Java type is `DocumentContract`.
@@ -598,7 +611,7 @@ Documented statuses: `200` A page of contracts; `400` [Contract validation error
 
 - **Java:** `client.contracts()` — `ContractResource: public ContractRecord get(String documentId)`; `public ContractRecord get(String documentId, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/documents/{documentId}/contract`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** The contract terms tracked on a document, with `amendments`: the documents that amend, renew or terminate it. For a document that is itself an amendment, its link and delta (`DocumentContractAmendment`) instead. Readable even after the workspace's plan stops including contract tracking.
 
 | Parameter | In | Type | Required | Notes |
@@ -622,7 +635,7 @@ Documented statuses: `200` The contract terms, or the amendment; `404` The docum
 
 - **Java:** `client.contracts()` — `ContractResource: public ContractRecord set(String documentId, SetContractRequest request)`; `public ContractRecord set(String documentId, SetContractRequest request, String accountId)`
 - **HTTP:** `PUT /v1/accounts/{accountId}/documents/{documentId}/contract`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Creates the document's contract terms, or changes only the attributes sent (see the request body for what `null` does). `external_references`, when sent, replaces the whole list. Records a `document_contract_updated` event when the terms change; a retry that changes nothing records none. The body must be a JSON object with at least one attribute. With `parent_document_id`, the document is instead linked as an amendment, renewal or termination of that contract (or of any document in its family, resolved to the root) and the other attributes are the terms it changes; a later `PUT` on a pending amendment merges into that delta (a `null` drops a key) and `parent_document_id: null` unlinks it; every change to the link records `document_contract_amendment_updated` on this document. The delta applies to the parent once the document is certificated (at once, if it already is), in signing order (the order the documents' certifications were recorded in, fixed for each once it is; a certificated document with none recorded waits, and is placed by its certification time an hour on): instruments signed earlier apply first, one that cannot holds the later ones back, and an instrument signed before one already applied is blocked instead of applied over it. Applying records `document_contract_amended`; an applied amendment is read-only. A cancelled, declined or expired document takes no new terms and no new link; terms or a link already on one stay and can still change. Send the `updated_at` you read with the write to have it refused (`409`) if the contract or link changed meanwhile. Contract tracking comes with every standard plan, the free plan too; `403` when the workspace's current subscription lacks it.
 
 | Parameter | In | Type | Required | Notes |
@@ -667,7 +680,7 @@ Documented statuses: `200` The contract terms as saved, or the amendment as link
 
 - **Java:** `client.contracts()` — `ContractResource: public DocumentContract listRelated(String documentId)`; `public DocumentContract listRelated(String documentId, String accountId)`; `client.contracts()` — `ContractResource: public DocumentContract listRelated(String documentId, String accountId, boolean includeDocument)`
 - **HTTP:** `GET /v1/accounts/{accountId}/documents/{documentId}/contract/related`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** The family the document belongs to, seen from its root: the contract terms with every amendment, renewal and termination document linked to them (`amendments`). Works from the contract document and from any of its amendments alike.
 
 | Parameter | In | Type | Required | Notes |
@@ -692,7 +705,7 @@ Documented statuses: `200` The root contract and its family; `404` The document 
 
 - **Java:** `client.contracts()` — `ContractResource: public DocumentContract renew(String documentId, RenewContractRequest request)`; `public DocumentContract renew(String documentId, RenewContractRequest request, String accountId)`
 - **HTTP:** `POST /v1/accounts/{accountId}/documents/{documentId}/contract/renew`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Starts the contract's next term: `end_date` moves by `renewal_term_months` (12 when unset), or to the `end_date` sent, which must be after the current one. A `value` sent replaces the current one. Reopens an expired contract; a terminated one returns `400`. Steps `term`, so the lifecycle alerts run again for the new term. Records a `document_contract_renewed` event. Contract tracking comes with every standard plan, the free plan too; `403` when the workspace's current subscription lacks it. The body names the `term` the renewal starts from (the contract's current one) or the `end_date` it renews to, so a renewal answered with a `5xx` error, or whose answer was lost, is safe to send again: the repeat is refused with `400`, as the contract is then in its next term and that date is no longer after the current one (or with `409`, when it sends the `updated_at` it read).
 
 | Parameter | In | Type | Required | Notes |
@@ -725,7 +738,7 @@ Documented statuses: `200` The renewed contract; `400` [Contract validation erro
 
 - **Java:** `client.contracts()` — `ContractResource: public DocumentContract terminate(String documentId)`; `public DocumentContract terminate(String documentId, TerminateContractRequest request)`; `public DocumentContract terminate(String documentId, TerminateContractRequest request, String accountId)`
 - **HTTP:** `POST /v1/accounts/{accountId}/documents/{documentId}/contract/terminate`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Closes the contract: its status becomes `terminated` and the lifecycle job stops alerting on it. Records a `document_contract_terminated` event carrying the `reason`. Contract tracking comes with every standard plan, the free plan too; `403` when the workspace's current subscription lacks it.
 
 | Parameter | In | Type | Required | Notes |
@@ -756,7 +769,7 @@ Documented statuses: `200` The terminated contract; `400` [Contract validation e
 
 - **Java:** `client.documents()` — `DocumentResource: public PaginatedResult<Document> list()`; `client.documents()` — `DocumentResource: public PaginatedResult<Document> list(ListParams params)`; `client.documents()` — `DocumentResource: public PaginatedResult<Document> list(ListParams params, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/documents`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** List documents of the workspace, most recently updated first. Every row includes its `assignment` and `pages`; an `expand` parameter is ignored. For a lighter list without them, use `GET /v1/accounts/{accountId}/documents/search`.
 
 | Parameter | In | Type | Required | Notes |
@@ -787,7 +800,7 @@ Documented statuses: `200` A page of documents; `400` `envelope_id` refused as s
 
 - **Java:** `client.documents()` — `DocumentResource: public Document upload(byte[] fileData, String fileName)`; `client.documents()` — `DocumentResource: public Document upload(byte[] fileData, String fileName, Map<String, Object> metadata, String accountId)`, `public Document upload(byte[] fileData, String fileName, Map<String, Object> metadata, String accountId, String teamId)`
 - **HTTP:** `POST /v1/accounts/{accountId}/documents`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Create a document from an uploaded file: PDF, or a Word or OpenDocument text file (`.doc`, `.docx`, `.odt`), which is converted to PDF. Maximum file size 25MB; maximum 2000 pages.
 
 | Parameter | In | Type | Required | Notes |
@@ -817,7 +830,7 @@ Documented statuses: `200` The created document; `400` One or more fields failed
 
 - **Java:** `client.documents()` — `DocumentResource: public PaginatedResult<Document> search(ListParams params)`; `client.documents()` — `DocumentResource: public PaginatedResult<Document> search(ListParams params, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/documents/search`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** Search documents of the workspace, returning a compact representation (no expanded assignment/pages).
 
 | Parameter | In | Type | Required | Notes |
@@ -846,7 +859,7 @@ Documented statuses: `200` Matching documents; `400` `envelope_id` refused as se
 
 - **Java:** `client.documents()` — `DocumentResource: public List<DocumentStatusInfo> getStatuses()`
 - **HTTP:** `GET /v1/documents/statuses`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** The supported document statuses and whether a document in each status can be deleted.  &#124; Status &#124; Deletable &#124; Description &#124; &#124;--------&#124;-----------&#124;-------------&#124; &#124; `uploading` &#124; no &#124; The document upload is in process. &#124; &#124; `uploaded` &#124; no &#124; The document has been uploaded. &#124; &#124; `metadata_processing` &#124; no &#124; The initial processing is under way. &#124; &#124; `metadata_ready` &#124; yes &#124; The initial processing has been completed. &#124; &#124; `expired` &#124; yes &#124; The signature deadline has been reached. &#124; &#124; `certificating` &#124; no &#124; The document has been signed and is being certificated. &#124; &#124; `certificated` &#124; no &#124; The document is certificated. &#124; &#124; `rejected_by_signer` &#124; yes &#124; A signer declined signing the document. &#124; &#124; `pending_signature` &#124; yes &#124; The document is waiting for signatures. &#124; &#124; `pending_identity_review` &#124; yes &#124; Every signer has signed; the document waits for the account to review a signer's identity before it is certificated. Deleting it cancels it and notifies the signers. &#124; &#124; `rejected_by_user` &#124; yes &#124; The signature process was cancelled by a user. &#124; &#124; `failed` &#124; yes &#124; The document processing has failed. &#124;
 
 Parameters: none.
@@ -891,7 +904,7 @@ Documented statuses: `200` The document; `404` The requested resource does not e
 
 - **Java:** `client.documents()` — `DocumentResource: public void delete(String documentId)`, `public void delete(String documentId, boolean unassignedOnly)`
 - **HTTP:** `DELETE /v1/documents/{documentId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Delete a document by its ID. Only documents in a deletable status can be removed (see GET /v1/documents/statuses). A document out for signature (`pending_signature`) or held for an identity review (`pending_identity_review`) is cancelled first, as [Cancel document](#133-cancel-document) cancels it: its signers and owner are told, and the cancellation is recorded. To cancel it and keep it, use `cancel(documentId)` instead. A document of an envelope, or one taken out of it, can't be deleted while any of the envelope's documents is open: cancel the envelope (`PUT /v1/accounts/{accountId}/envelopes/{envelopeId}/cancel`) first.
 
 | Parameter | In | Type | Required | Notes |
@@ -915,7 +928,7 @@ Documented statuses: `200` Document deleted; `404` The requested resource does n
 
 - **Java:** `client.documents()` — `DocumentResource: public Document rename(String documentId, String newName)`
 - **HTTP:** `PATCH /v1/documents/{documentId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Update a document's name. Only allowed before any assignment is created (i.e. while the document is in `uploaded` or `metadata_ready` status and has no signers yet); once the signature process has started or the document is certificated, the name is locked. The name is normalized: diacritics are removed and unsupported characters are replaced with dashes.
 
 | Parameter | In | Type | Required | Notes |
@@ -986,7 +999,7 @@ Documented statuses: `200` Verification result; `500` Unexpected server error.
 
 - **Java:** `client.documents()` — `DocumentResource: public List<Tag> listTags(String documentId)`; `client.documents()` — `DocumentResource: public List<Tag> listTags(String documentId, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/documents/{documentId}/tags`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** List the tags attached to a document.
 
 | Parameter | In | Type | Required | Notes |
@@ -1010,7 +1023,7 @@ Documented statuses: `200` Attached tags; `401` Missing or invalid credentials.;
 
 - **Java:** `client.documents()` — `DocumentResource: public List<Tag> replaceTagIds(String documentId, List<String> tagIds)`; `client.documents()` — `DocumentResource: public List<Tag> replaceTagIds(String documentId, List<String> tagIds, String accountId)`; name-based convenience overloads: `replaceTags(String documentId, List<String> tagNames)` and `replaceTags(String documentId, List<String> tagNames, String accountId)`
 - **HTTP:** `PUT /v1/accounts/{accountId}/documents/{documentId}/tags`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Replace the full set of tags attached to a document.
 
 | Parameter | In | Type | Required | Notes |
@@ -1040,7 +1053,7 @@ Documented statuses: `200` Updated tags; `401` Missing or invalid credentials.; 
 
 - **Java:** `client.documents()` — `DocumentResource: public List<Tag> appendTagIds(String documentId, List<String> tagIds)`; `client.documents()` — `DocumentResource: public List<Tag> appendTagIds(String documentId, List<String> tagIds, String accountId)`; name-based convenience overloads: `appendTags(String documentId, List<String> tagNames)` and `appendTags(String documentId, List<String> tagNames, String accountId)`
 - **HTTP:** `POST /v1/accounts/{accountId}/documents/{documentId}/tags`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Attach one or more tags to a document.
 
 | Parameter | In | Type | Required | Notes |
@@ -1070,7 +1083,7 @@ Documented statuses: `200` Attached tags; `401` Missing or invalid credentials.;
 
 - **Java:** `client.documents()` — `DocumentResource: public void detachTag(String documentId, String tagId)`; `client.documents()` — `DocumentResource: public void detachTag(String documentId, String tagId, String accountId)`
 - **HTTP:** `DELETE /v1/accounts/{accountId}/documents/{documentId}/tags/{tagId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Detach a single tag from a document.
 
 | Parameter | In | Type | Required | Notes |
@@ -1095,7 +1108,7 @@ Documented statuses: `200` Tag detached; `401` Missing or invalid credentials.; 
 
 - **Java:** `client.embed()` — `EmbedResource: public List<EmbedOrigin> listOrigins(String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/embed-origins`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** List the origins allowed to embed the workspace's signing pages, oldest first. Returns `403` with code `PlanRestricted` when the workspace's plan does not include embedded signing. Not available to OAuth applications.
 
 | Parameter | In | Type | Required | Notes |
@@ -1118,7 +1131,7 @@ Documented statuses: `200` The allowed origins; `403` Authenticated but not allo
 
 - **Java:** `client.embed()` — `EmbedResource: public EmbedOrigin addOrigin(String origin, String accountId)`
 - **HTTP:** `POST /v1/accounts/{accountId}/embed-origins`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** Allow one more origin to embed the workspace's signing pages. An origin is an exact `scheme://host[:port]`: `https` (or `http` for `localhost` and `127.0.0.1` only), with no path, query, fragment, credentials or wildcard. The host is lowercased and a trailing `/` and the default port are dropped. Returns `400` when the origin is invalid, already registered, or the workspace already has 10 origins. Returns `403` with code `PlanRestricted` when the workspace's plan does not include embedded signing. Not available to OAuth applications.
 
 | Parameter | In | Type | Required | Notes |
@@ -1147,7 +1160,7 @@ Documented statuses: `200` The origin added; `400` The origin is invalid or alre
 
 - **Java:** `client.embed()` — `EmbedResource: public EmbedOrigin updateOrigin(String originId, String origin, String accountId)`
 - **HTTP:** `PUT /v1/accounts/{accountId}/embed-origins/{originId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** Replace one allowed origin with another, keeping its `id`. The same rules as **Add embed origin** apply. Returns `400` when the new origin is invalid or another entry already has it. Returns `403` with code `PlanRestricted` when the workspace's plan does not include embedded signing. Not available to OAuth applications.
 
 | Parameter | In | Type | Required | Notes |
@@ -1177,7 +1190,7 @@ Documented statuses: `200` The updated origin; `400` The origin is invalid or al
 
 - **Java:** `client.embed()` — `EmbedResource: public void deleteOrigin(String originId, String accountId)`
 - **HTTP:** `DELETE /v1/accounts/{accountId}/embed-origins/{originId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** Stop allowing an origin to embed the workspace's signing pages. Removing the last origin disables embedding: new sessions return `409` with code `embed_origins_missing`. Returns `403` with code `PlanRestricted` when the workspace's plan does not include embedded signing. Not available to OAuth applications.
 
 | Parameter | In | Type | Required | Notes |
@@ -1201,7 +1214,7 @@ Documented statuses: `200` Origin removed; `403` Authenticated but not allowed t
 
 - **Java:** `client.embed()` — `EmbedResource: public EmbedSession createSession(String documentId, String assignmentId, String signerId)`
 - **HTTP:** `POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/embed-sessions`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** Mint a single-use embed URL for a signer created with `embedded: true`. Load the URL in an iframe on one of the workspace's embed origins within 5 minutes; opening it spends the token, so mint a fresh one each time the signer opens the page. The signer's access code is never returned. Refused with `400` (`embed_not_enabled_for_signer`) for a signer that is not embedded, `409` when the signer already finished (`already_signed`), the document is still being uploaded or processed (`document_not_ready`: retry in a moment), the document can no longer be signed or the signer's step has not started (`document_unavailable`), or the workspace has no embed origin (`embed_origins_missing`), `403` with code `PlanRestricted` when the plan does not include embedded signing, and `429` after 30 sessions for one signer in an hour.
 
 | Parameter | In | Type | Required | Notes |
@@ -1255,7 +1268,7 @@ Documented statuses: `200` The signing session; `409` The signer or document can
 
 - **Java:** `client.envelopes()` — `EnvelopeResource: public PaginatedResult<DocumentEnvelope> list(ListParams params, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/envelopes`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** The workspace's envelopes, the most recent first: each with its documents in order, their statuses and signers, and the counts by status.
 
 | Parameter | In | Type | Required | Notes |
@@ -1282,7 +1295,7 @@ Documented statuses: `200` The workspace's envelopes; `400` A filter refused as 
 
 - **Java:** `client.envelopes()` — `EnvelopeResource: public DocumentEnvelope create(CreateEnvelopeRequest request, String accountId, String idempotencyKey)`
 - **HTTP:** `POST /v1/accounts/{accountId}/envelopes`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Send several documents to the same signers at once. Each document gets its own assignment and keeps its own status, certificate and downloads; one invitation goes to each signer, through the methods sent for them, for all the documents they are on, from the first of them. A send that fails is recorded on that signer's request (`notification_history`) and doesn't undo the envelope: `200` means the envelope was created, not that every invitation was delivered. The envelope is charged as one document, whatever its documents, each signer's notifications and identity check once for the whole envelope, and each digital-certificate signature on every document it is made on. Every document must be uploaded and processed (`metadata_ready`) with no assignment, and every listed signer must be on at least one document. Each document is signed on its virtual page or, with `collect`, on the fields placed on its pages, as on an assignment; a digital-certificate signer signs only virtual documents, alone on each. Needs the Envelopes feature on the workspace's plan (`403` with code `PlanRestricted` otherwise). Free workspaces can use up to three distinct signers across the envelope (`403 FreePlanSignerLimit`). A refused request creates and charges nothing; `errors` names every field at fault. Once a free workspace has used up its daily signer e-mail limit, this route answers `429` with code `FreePlanEmailLimit` and `Retry-After` (`RateLimitException.getRetryAfter()`), even when no signer has a notification channel; nothing is created or charged.
 
 | Parameter | In | Type | Required | Notes |
@@ -1300,7 +1313,7 @@ Request body: **required**.
 | `message` | string or null | no | yes | Optional message sent to every signer; their invitation adds the names of the documents they are on. |
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend, as on an assignment: refused with `409` and code `CreditCeilingExceeded`, nothing created or charged, when the envelope's total credits are above it. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. The estimate ignores it. minimum: `0`. |
 | `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders for the whole envelope. Each unsigned signer receives one reminder covering every envelope document still waiting for them. Omit or send null for none; unsupported values answer `400`, and the free plan answers `403 PlanRestricted`. Stopping reminders stops them for the whole envelope. |
-| `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean}> | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. minItems: `1`. maxItems: `20`. |
+| `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `sign_as`: string or null}> | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. minItems: `1`. maxItems: `20`. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer verifies no code. With no channel, or `["Bypass"]`, it is sent no invitation and the response returns `notification_methods` as `["Bypass"]`; `Email` or `Whatsapp` deliver an invitation. `Bypass` is not a channel for other verification methods. An `embedded` signer takes `Bypass`, `Email` or `Whatsapp`. |
 | `documents` | array<[EnvelopeDocumentRequest](#schema-envelopedocumentrequest)> | yes | no | The documents, in the order the envelope lists them: up to 20. minItems: `1`. maxItems: `20`. |
 
@@ -1318,7 +1331,7 @@ Documented statuses: `200` The created envelope; `400` Refused as sent; nothing 
 
 - **Java:** `client.envelopes()` — `EnvelopeResource: public CostEstimate estimateCost(CreateEnvelopeRequest request, String accountId)`
 - **HTTP:** `POST /v1/accounts/{accountId}/envelopes/estimate-cost`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** What creating the envelope would cost, creating and charging nothing. Takes the creation body and checks it as creation does (`max_total_credits` aside); answers as an assignment's estimate: the envelope counts as one document (`documents` is 1, an extra one when the plan's allowance doesn't cover it), each signer's notifications and identity check count once for the whole envelope, and each digital-certificate signature on every document it is made on, as creation charges them.
 
 | Parameter | In | Type | Required | Notes |
@@ -1335,8 +1348,8 @@ Request body: **required**.
 | `message` | string or null | no | yes | Optional message sent to every signer; their invitation adds the names of the documents they are on. |
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend, as on an assignment: refused with `409` and code `CreditCeilingExceeded`, nothing created or charged, when the envelope's total credits are above it. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. The estimate ignores it. minimum: `0`. |
 | `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders for the whole envelope, as on creation. The estimate validates this field and adds no reminder cost. |
-| `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean}> | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. minItems: `1`. maxItems: `20`. |
-| `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer is estimated without `notification_methods`. |
+| `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `sign_as`: string or null}> | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. minItems: `1`. maxItems: `20`. |
+| `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. For `Bypass`, omit delivery or use `["Bypass"]` for no invitation. Supply Email or Whatsapp to price that channel. |
 | `documents` | array<[EnvelopeDocumentRequest](#schema-envelopedocumentrequest)> | yes | no | The documents, in the order the envelope lists them: up to 20. minItems: `1`. maxItems: `20`. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [CostEstimate](#schema-costestimate)}.
@@ -1353,7 +1366,7 @@ Documented statuses: `200` Cost estimate and balances; `400` Refused on the same
 
 - **Java:** `client.envelopes()` — `EnvelopeResource: public DocumentEnvelope get(String envelopeId, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/envelopes/{envelopeId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** One envelope of the workspace: its documents in order, each with its status and signers, and the counts by status.
 
 | Parameter | In | Type | Required | Notes |
@@ -1377,7 +1390,7 @@ Documented statuses: `200` The envelope; `403` An OAuth app's token lacks `docum
 
 - **Java:** `client.envelopes()` — `EnvelopeResource: public void delete(String envelopeId, String accountId)`
 - **HTTP:** `DELETE /v1/accounts/{accountId}/envelopes/{envelopeId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Delete an envelope once every document of it is closed: certificated, declined, cancelled, expired or failed. Before that it answers `409` with code `EnvelopeOpen`: cancel it first. The envelope is gone: it is no longer listed and reads `404`, and a create retried with its `Idempotency-Key` no longer answers it. Its documents stay as ordinary documents, with their certificates, downloads and webhooks; `GET /v1/documents/{documentId}?expand=envelope_id` reads null for them.
 
 | Parameter | In | Type | Required | Notes |
@@ -1401,7 +1414,7 @@ Documented statuses: `200` Envelope deleted; `403` An OAuth app's token lacks `d
 
 - **Java:** `client.envelopes()` — `EnvelopeResource: public DocumentEnvelope update(String envelopeId, Map<String, Object> changes, String accountId)`
 - **HTTP:** `PATCH /v1/accounts/{accountId}/envelopes/{envelopeId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Rename the envelope, change its message or put its documents in a new order; send only what changes. Nothing is sent to anyone: the reads and every notice sent from then on (a reminder, a cancel, a document added) use the new name, message and order. The message is also each document's assignment `message`. Works on a closed envelope too. A refused request changes nothing; `errors` names every field at fault.
 
 | Parameter | In | Type | Required | Notes |
@@ -1433,7 +1446,7 @@ Documented statuses: `200` The envelope as changed; `400` Refused as sent; nothi
 
 - **Java:** `client.envelopes()` — `EnvelopeResource: public PaginatedResult<DocumentActivity> activities(String envelopeId, ListParams params, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/envelopes/{envelopeId}/activities`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** The envelope's trail: the activities of every document it has had, one taken out included (not one deleted, whose own list answers 404), newest first (`sort=id` for oldest first), each naming its document (`document_id`, `document_name`). Each entry is otherwise a document activity, as `GET /v1/documents/{documentId}/activities` answers it. Paged: 20 per page by default; the `X-Pagination-Total-Count`, `X-Pagination-Page-Count`, `X-Pagination-Current-Page` and `X-Pagination-Per-Page` headers describe the full list, and a page past the end returns an empty `data`.
 
 | Parameter | In | Type | Required | Notes |
@@ -1460,7 +1473,7 @@ Documented statuses: `200` The envelope's activities; `403` An OAuth app's token
 
 - **Java:** `client.envelopes()` — `EnvelopeResource: public byte[] download(String envelopeId, String artifactName, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/envelopes/{envelopeId}/download/{artifactName}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** One zip, named after the envelope, of the chosen artifact of every document of it, in order. Each file is named after its document's position (`1 - contract.pdf`); `bundle` gives each document a folder of its bundle's files (`1 - contract/`). `certificated`, `certificate-page`, `pades` and `bundle` include only the documents certified so far, and `pades` only those that have one; `404` when no document has the artifact. The artifacts are those of `GET /v1/documents/{documentId}/download/{artifactName}`.
 
 | Parameter | In | Type | Required | Notes |
@@ -1480,7 +1493,7 @@ Documented statuses: `200` The zip; `403` An OAuth app's token lacks `documents:
 
 - **Java:** `client.envelopes()` — `EnvelopeResource: public List<EnvelopeCancellation> cancel(String envelopeId, String accountId)`
 - **HTTP:** `PUT /v1/accounts/{accountId}/envelopes/{envelopeId}/cancel`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Cancels every document of the envelope that can still be cancelled, the way deleting a pending document cancels it: the owner, its signers and its copy receivers are told. A document already closed, one every signer has signed (its certification queued), or one being certificated, is left as it is. A notice that fails doesn't stop the other documents. Safe to repeat: a second call cancels nothing and answers each document's status.
 
 | Parameter | In | Type | Required | Notes |
@@ -1504,7 +1517,7 @@ Documented statuses: `200` What happened to each document, in the envelope's ord
 
 - **Java:** `client.envelopes()` — `EnvelopeResource: public EnvelopeResendResult resendNotification(String envelopeId, String signerId, String accountId)`
 - **HTTP:** `PUT /v1/accounts/{accountId}/envelopes/{envelopeId}/signers/{signerId}/resend`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Reminds a signer of the whole envelope at once: one message, the envelope's invitation sent again from their first link, listing the documents they still have to sign and, by e-mail, those they already signed. Paid notification methods are charged once for it, for each message that goes out. Each document they still have to sign records a `signature_requested` event, as the invitation does.
 
 | Parameter | In | Type | Required | Notes |
@@ -1529,7 +1542,7 @@ Documented statuses: `200` Reminder result; `400` The signer has nothing left to
 
 - **Java:** `client.envelopes()` — `EnvelopeResource: public DocumentEnvelope addDocument(String envelopeId, EnvelopeDocumentRequest request, String accountId)`
 - **HTTP:** `POST /v1/accounts/{accountId}/envelopes/{envelopeId}/documents`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Add a document to an open envelope for some of its signers. The document is checked as on creation: a `metadata_ready` document of the workspace with no assignment, signed on its virtual page or, with `collect`, on the fields placed in `entries`, with its own `expires_at` and `copy_receiver_ids`. An envelope holds up to 20 documents, and 60 over its life, ones taken out included: past that, adding answers `400` and sends nothing. It charges only its digital-certificate signatures, the envelope having paid for its document and its signers' notifications and identity checks when it was sent, and goes last in the envelope's order; a signer whose identity check the envelope approved is verified on it too. Each chosen signer is sent the envelope's invitation again, through the methods and with the link of their first invitation, now listing the new document, even once the document that invitation was sent from is taken out; the other signers hear nothing. The signers are the envelope's own: no one new joins once it was sent. Needs the Envelopes feature on the workspace's plan, as creating does. A refused request creates and charges nothing; `errors` names every field at fault.
 
 | Parameter | In | Type | Required | Notes |
@@ -1565,7 +1578,7 @@ Documented statuses: `200` The envelope with the document added; `400` Refused a
 
 - **Java:** `client.envelopes()` — `EnvelopeResource: public DocumentEnvelope removeDocument(String envelopeId, String documentId, String accountId)`
 - **HTTP:** `DELETE /v1/accounts/{accountId}/envelopes/{envelopeId}/documents/{documentId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Take an open document out of the envelope: it is cancelled as cancelling the envelope cancels it, its owner, signers and copy receivers told in a notice naming the envelope, and it is no longer listed; the other documents carry on. Out of the envelope, `GET /v1/documents/{documentId}?expand=envelope_id` reads null for it; a signer whose invitation link was sent from it keeps reaching the envelope's other documents with that link, so it can't be deleted on its own (`409` with code `EnvelopeOpen`) until every document of the envelope is closed. A document that is not in the envelope, or was taken out already, answers `404`.
 
 | Parameter | In | Type | Required | Notes |
@@ -1590,7 +1603,7 @@ Documented statuses: `200` The envelope without the document; `403` An OAuth app
 
 - **Java:** `client.fields()` — `FieldResource: public PaginatedResult<FieldDefinition> list()`; `client.fields()` — `FieldResource: public PaginatedResult<FieldDefinition> list(ListParams params)`; `client.fields()` — `FieldResource: public PaginatedResult<FieldDefinition> list(ListParams params, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/fields`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** List the field definitions of a workspace.  When `include_standard` is enabled, records of type `signature`, `initial` and `signatureDate` are also returned. Every workspace has one of each, created with it; they cannot be created, and a field can't be placed on the `Editor` role with them.  To find the fields a sender can place on a document or template, list with `include_standard=true`: the result is every active field definition, signature fields included, and each one's `id` is the `field_id` to place.
 
 | Parameter | In | Type | Required | Notes |
@@ -1615,7 +1628,7 @@ Documented statuses: `200` Field definitions; `401` Missing or invalid credentia
 
 - **Java:** `client.fields()` — `FieldResource: public FieldDefinition create(CreateFieldRequest request)`; `client.fields()` — `FieldResource: public FieldDefinition create(CreateFieldRequest request, String accountId)`
 - **HTTP:** `POST /v1/accounts/{accountId}/fields`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Create a field definition in the workspace.
 
 | Parameter | In | Type | Required | Notes |
@@ -1652,7 +1665,7 @@ Documented statuses: `200` The created field; `400` One or more fields failed va
 
 - **Java:** `client.fields()` — `FieldResource: public FieldDefinition get(String fieldId)`; `client.fields()` — `FieldResource: public FieldDefinition get(String fieldId, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/fields/{fieldId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** Retrieve a single field definition.
 
 | Parameter | In | Type | Required | Notes |
@@ -1676,7 +1689,7 @@ Documented statuses: `200` The field; `404` The requested resource does not exis
 
 - **Java:** `client.fields()` — `FieldResource: public FieldDefinition update(String fieldId, UpdateFieldRequest request)`; `client.fields()` — `FieldResource: public FieldDefinition update(String fieldId, UpdateFieldRequest request, String accountId)`
 - **HTTP:** `PUT /v1/accounts/{accountId}/fields/{fieldId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Update a field definition.
 
 | Parameter | In | Type | Required | Notes |
@@ -1714,7 +1727,7 @@ Documented statuses: `200` The updated field; `404` The requested resource does 
 
 - **Java:** `client.fields()` — `FieldResource: public void delete(String fieldId)`; `client.fields()` — `FieldResource: public void delete(String fieldId, String accountId)`
 - **HTTP:** `DELETE /v1/accounts/{accountId}/fields/{fieldId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Delete a field definition.
 
 | Parameter | In | Type | Required | Notes |
@@ -1794,7 +1807,7 @@ Documented statuses: `200` Validation results; `400` `value` is missing, or the 
 
 - **Java:** `client.fields()` — `FieldResource: public List<FieldType> listTypes()`
 - **HTTP:** `GET /v1/field-types`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** List the types a workspace can create field definitions with (`POST /v1/accounts/{accountId}/fields`). The built-in `signature`, `initial` and `signatureDate` types are not listed: they can't be created, and their definitions come from `GET /v1/accounts/{accountId}/fields?include_standard=true`. `cpf` expects 11 digits; `cnpj` accepts 14-char values (letters A-Z allowed in positions 1–12 per the CNPJ Alfanumérico rule; check digits 13–14 stay numeric). Punctuation is ignored during validation.
 
 Parameters: none.
@@ -1815,7 +1828,7 @@ Documented statuses: `200` Field types; `401` Missing or invalid credentials.; `
 
 - **Java:** `client.workspaces()` — `WorkspaceResource: public NotificationPolicy getNotificationPolicy(String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/notification-policy`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** Which document alerts this workspace sends, set by its owners. Every member can read it; `editable` says whether the requesting user can change it. Not available to third-party OAuth applications (`403`), whatever their scopes. Assinafy's own apps can reach it.
 
 | Parameter | In | Type | Required | Notes |
@@ -1838,7 +1851,7 @@ Documented statuses: `200` The policy; `401` Missing or invalid credentials.; `5
 
 - **Java:** `client.workspaces()` — `WorkspaceResource: public NotificationPolicy updateNotificationPolicy(String accountId, Map<String, Object> changes)`
 - **HTTP:** `PUT /v1/accounts/{accountId}/notification-policy`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** Owners only (`403` for other members). Merges the supplied fields: send only `events` keys you want to change, and/or `owners_receive_all`. An event set to `false` reaches nobody in this workspace, on any channel, whatever each member's own preferences; the identity review e-mail is the exception and is always sent, because the signer cannot continue without it. An unknown field or code, a non-boolean value or an empty body is rejected with `400` and nothing is written. Returns the full policy.
 
 | Parameter | In | Type | Required | Notes |
@@ -2016,7 +2029,7 @@ Documented statuses: `200` Revoked; `401` `invalid_client` — the only case tha
 
 - **Java:** `client.oauth()` — `OAuthResource: public OAuthUserInfo userInfo()`
 - **HTTP:** `GET /v1/oauth/userinfo`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** OAuth bearer token with `openid`
 - **Contract notes:** Claims about the user who authorized this token. Requires the openid scope; name requires profile and email requires email. Per OIDC Core `5.3.2, the response is a flat JSON object of claims — never this API's usual `{status, data, message}` envelope.
 
 Parameters: none.
@@ -2185,7 +2198,7 @@ Documented statuses: `200` The updated preferences; `400` One or more fields fai
 
 - **Java:** `client.signers()` — `SignerResource: public PaginatedResult<Signer> list()`; `client.signers()` — `SignerResource: public PaginatedResult<Signer> list(ListParams params)`; `client.signers()` — `SignerResource: public PaginatedResult<Signer> list(ListParams params, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/signers`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** List the signers of a workspace.
 
 | Parameter | In | Type | Required | Notes |
@@ -2211,7 +2224,7 @@ Documented statuses: `200` A page of signers; `401` Missing or invalid credentia
 
 - **Java:** `client.signers()` — `SignerResource: public Signer create(CreateSignerRequest request)`; `client.signers()` — `SignerResource: public Signer create(CreateSignerRequest request, String accountId)`
 - **HTTP:** `POST /v1/accounts/{accountId}/signers`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Create a signer in the workspace. An undeliverable e-mail returns `400` with code `InvalidEmail`.
 
 | Parameter | In | Type | Required | Notes |
@@ -2243,7 +2256,7 @@ Documented statuses: `200` The created signer; `400` One or more fields failed v
 
 - **Java:** `client.signers()` — `SignerResource: public Signer get(String signerId)`; `client.signers()` — `SignerResource: public Signer get(String signerId, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/signers/{signerId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** Retrieve a signer's information.
 
 | Parameter | In | Type | Required | Notes |
@@ -2267,7 +2280,7 @@ Documented statuses: `200` The signer; `404` The requested resource does not exi
 
 - **Java:** `client.signers()` — `SignerResource: public Signer update(String signerId, UpdateSignerRequest request)`; `client.signers()` — `SignerResource: public Signer update(String signerId, UpdateSignerRequest request, String accountId)`
 - **HTTP:** `PUT /v1/accounts/{accountId}/signers/{signerId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Update a signer's information. Only the fields sent change; send just the ones you are changing. An undeliverable new e-mail returns `400` with code `InvalidEmail`. **Clearing a field:** `null` or `"` clears `email`, `whatsapp_phone_number` and `government_id` (`whatsapp_phone_number` is stored as `null` either way; the other two keep the value sent). `full_name` cannot be cleared. **Verification integrity:** `email` / `whatsapp_phone_number` cannot be changed while the signer has verified that channel on an in-flight (not yet certificated) document — the response is `400` naming the offending document(s). Already-certificated documents do not block updates, except a document of an envelope while another of the signer's documents of it is in flight. Changing a channel that has *unverified* in-flight requests, or unverified requests on a document of an envelope while another of the signer's documents of it is in flight, rotates their access/verification codes (invalidating previously sent links/OTPs); use the resend endpoint to redeliver. `full_name` can always be updated.
 
 | Parameter | In | Type | Required | Notes |
@@ -2300,7 +2313,7 @@ Documented statuses: `200` The updated signer; `400` A field is invalid (with `e
 
 - **Java:** `client.signers()` — `SignerResource: public void delete(String signerId)`; `client.signers()` — `SignerResource: public void delete(String signerId, String accountId)`
 - **HTTP:** `DELETE /v1/accounts/{accountId}/signers/{signerId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Delete a signer.
 
 | Parameter | In | Type | Required | Notes |
@@ -2453,6 +2466,7 @@ Documented statuses: `200` The document with the signer's items; `404` The signe
 ### 90. View document to sign
 
 - **Java:** `client.assignments()` — `AssignmentResource: public Map<String, Object> getForSigner(String signerAccessCode)`; `client.assignments()` — `AssignmentResource: public Map<String, Object> getForSigner(String signerAccessCode, Boolean hasAcceptedTerms)`; `client.assignments()` — `AssignmentResource: public Document getForSignerTyped(String signerAccessCode)`; `client.assignments()` — `AssignmentResource: public Document getForSignerTyped(String signerAccessCode, Boolean hasAcceptedTerms)`; `client.assignments()` — `AssignmentResource: public Document getForSignerTyped(String signerAccessCode, Boolean hasAcceptedTerms, String documentId, boolean includeEnvelope)`; `public Map<String, Object> getForSigner(String signerAccessCode, Boolean hasAcceptedTerms, String documentId, boolean includeEnvelope)`
+- Both `getForSigner` and `getForSignerTyped` also accept `(String signerAccessCode, Boolean hasAcceptedTerms, String documentId, boolean includeEnvelope, boolean includeScrollRequirement)`.
 - **HTTP:** `GET /v1/sign`
 - **Auth:** `signer-access-code` query credential
 - **Contract notes:** Retrieve the document a signer has been invited to sign, using the signer access code. Marks the document as viewed. The assignment carries only this signer's items, and leaves out the other signers, their signing links (`signing_urls`), the copy receivers and the signing `summary`. The response adds `current_signer`: this signer, with their `verification_method`, `notification_methods` and `completed` (whether they have already signed). Returns 409 `DocumentNotReady` while the document is still being prepared (retry with backoff), and 409 `DocumentClosed` once it was declined, cancelled, expired or failed, until the code closes (don't retry). Once the signer is done (signed, or the document was declined, cancelled, expired or failed; for a document of an envelope, with every document of the envelope they are on) for more than 30 minutes, or the workspace was deleted, the code is closed: this returns only `id`, `name`, `status`, `current_signer` and `certified_copy`, with `is_signer_access_closed: true` (and `envelope`, when asked for), and the signer's other endpoints answer `410`. `certified_copy` says whether the signer can ask for the certified copy again (`POST /v1/sign/certified-copy`): `available`, the `notification_method` it goes on and, for WhatsApp, `resends_left`. **Signers whose verification method is `DigitalCertificate`** must have confirmed their data *and* accepted the terms before this returns the document; otherwise it is `400`. Both are satisfied in one call to `PUT /v1/documents/{documentId}/signers/confirm-data` with `has_accepted_terms: true`, so send that before this endpoint — the `has_accepted_terms` query parameter here is too late to open the gate. `PUT /v1/signers/accept-terms` also works and is never gated.
@@ -2460,8 +2474,10 @@ Documented statuses: `200` The document with the signer's items; `404` The signe
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
 | `has_accepted_terms` | query | boolean | no | Set true to record terms acceptance. |
-| `expand` | query | array<string enum[envelope]> | no | `envelope` adds the envelope the code belongs to, its id and name, also once the code is closed and when the code's own document was taken out (the code still reaches the rest); `null` for a link outside an envelope or whose envelope was deleted. Without it the document reads as it always has. |
+| `expand` | query | array<string enum[envelope, require_scroll_to_end]> | no | `envelope` adds the envelope the code belongs to, its id and name, also once the code is closed and when the code's own document was taken out (the code still reaches the rest); `null` for a link outside an envelope or whose envelope was deleted. Without it the document reads as it always has. |
 | `document_id` | query | string | no | With the code of a document of an envelope: another document of that envelope the signer is on, to open in place of the code's own; the code's e-mail or WhatsApp verification is carried there, once. A value that is no document id (a list, or empty) answers `400`. Ignored with any other code. |
+
+Use `expand=require_scroll_to_end` alone or `expand=envelope,require_scroll_to_end` for both. The scroll flag is only present on an open code.
 
 Request body: none.
 
@@ -2478,6 +2494,7 @@ Documented statuses: `200` The document with the signer's assignment; `400` A di
 ### 91. Sign assignment items
 
 - **Java:** `client.assignments()` — `AssignmentResource: public Map<String, Object> sign(String documentId, String assignmentId, String signerAccessCode, List<Map<String, Object>> items)`
+- `Map<String, Object> sign(String documentId, String assignmentId, String signerAccessCode, List<Map<String, Object>> items, boolean scrolledToEnd)` sends `scrolled_to_end=true` only when requested. The default transport never replays this request.
 - **HTTP:** `POST /v1/documents/{documentId}/assignments/{assignmentId}`
 - **Auth:** `signer-access-code` query credential
 - **Contract notes:** Sign a document with input fields (collect method): submit the signer's item values, completing their items. An item left out is filled when it can be: a read-only field (the signature date) takes its own value and an optional one stays empty; one the signer must give is refused. Signing again after the signer has signed changes nothing and returns `200` with the current assignment, even once that signature closed the document. For **virtual** assignments the signer must first confirm their data via `PUT /v1/documents/{documentId}/signers/confirm-data`, otherwise this returns `400` (Signer data must be confirmed before signing). On a `collect` assignment the signer must have both a `signature` and an `initial` image stored (`POST /v1/signature`), even when the document has no `initial` field; otherwise this returns `400`. Signers whose verification method is `DigitalCertificate` cannot use this endpoint — their signature must be produced through `POST /v1/signers/certificate/start` + `/complete`, and this returns `400`. The request body is a JSON array of item entries; on a `virtual` assignment it is ignored, so send an empty array. Uses the signer access code. With the code of a document of an envelope, it acts on the signer's request on the document the route names, if that document is in the same envelope, carrying the code's e-mail or WhatsApp verification there.
@@ -2486,6 +2503,7 @@ Documented statuses: `200` The document with the signer's assignment; `400` A di
 |---|---|---|---:|---|
 | `documentId` | path | string | yes | Document ID. |
 | `assignmentId` | path | string | yes | The assignment ID. |
+| `scrolled_to_end` | query | boolean | no | Send true only after the signer reaches the end of every document submitted. A missing required declaration returns `400 ScrollToEndRequired` before signing. |
 
 Request body: **required**.
 
@@ -2543,11 +2561,14 @@ Documented statuses: `410` With a signer access code: the code is closed, becaus
 ### 93. Sign multiple documents
 
 - **Java:** `client.signers()` — `SignerResource: public Map<String, Object> signMultiple(String signerAccessCode, List<String> documentIds)`
+- `Map<String, Object> signMultiple(String signerAccessCode, List<String> documentIds, boolean scrolledToEnd)` sends `scrolled_to_end=true` only when requested. The default transport never replays this request.
 - **HTTP:** `PUT /v1/signers/documents/sign-multiple`
 - **Auth:** `signer-access-code` query credential
 - **Contract notes:** Sign several documents in one request, for a signer with multiple pending documents. Each document must be prepared for the **virtual** signature method. A listed document the signer already signed is left as it is. Uses the signer access code.
 
-Parameters: none.
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---:|---|
+| `scrolled_to_end` | query | boolean | no | Send true only after the signer reaches the end of every document submitted. A missing required declaration returns `400 ScrollToEndRequired` before signing. |
 
 Request body: **required**.
 
@@ -2862,7 +2883,7 @@ Documented statuses: `200` Sent; `404` Unknown link.; `409` Nothing can be sent 
 
 - **Java:** `client.workspaces()` — `WorkspaceResource: public List<DocumentStatsRow> stats(String accountId)`; `client.workspaces()` — `WorkspaceResource: public List<DocumentStatsRow> stats(String accountId, String granularity, String month)`
 - **HTTP:** `GET /v1/accounts/{accountId}/stats`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `account:read`
 - **Contract notes:** Precomputed per-account document-funnel KPIs. `granularity=monthly` (default) returns the last 12 months, most recent first; `granularity=daily` with `month=YYYY-MM` returns that month's days. Series are zero-filled. Requires the `account:read` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
@@ -2887,7 +2908,7 @@ Documented statuses: `200` KPI series; `400` Invalid month; `401` Missing or inv
 
 - **Java:** `client.users()` — `UserResource: public List<DocumentStatsRow> stats()`; `client.users()` — `UserResource: public List<DocumentStatsRow> stats(String granularity, String month)`
 - **HTTP:** `GET /v1/users/self/stats`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** The authenticated user's document-funnel KPIs summed across all accounts they currently belong to. `granularity=monthly` (default) returns the last 12 months, most recent first; `granularity=daily` with `month=YYYY-MM` returns that month's days. Series are zero-filled. Not available to OAuth access tokens (`403`): a token is bound to one workspace, so an OAuth app reads that workspace's figures from **Account document KPIs** instead.
 
 | Parameter | In | Type | Required | Notes |
@@ -2911,7 +2932,7 @@ Documented statuses: `200` KPI series; `400` Invalid month; `401` Missing or inv
 
 - **Java:** `client.tags()` — `TagResource: public PaginatedResult<Tag> list()`; `client.tags()` — `TagResource: public PaginatedResult<Tag> list(ListParams params)`; `client.tags()` — `TagResource: public PaginatedResult<Tag> list(ListParams params, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/tags`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** List the tags of a workspace.
 
 | Parameter | In | Type | Required | Notes |
@@ -2936,7 +2957,7 @@ Documented statuses: `200` The workspace tags; `401` Missing or invalid credenti
 
 - **Java:** `client.tags()` — `TagResource: public Tag create(CreateTagRequest request)`; `client.tags()` — `TagResource: public Tag create(CreateTagRequest request, String accountId)`
 - **HTTP:** `POST /v1/accounts/{accountId}/tags`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Create a tag in the workspace. Names are unique per workspace (case-insensitive); a collision returns 409.
 
 | Parameter | In | Type | Required | Notes |
@@ -2966,7 +2987,7 @@ Documented statuses: `200` The created tag; `400` One or more fields failed vali
 
 - **Java:** `client.tags()` — `TagResource: public Tag rename(String tagId, RenameTagRequest request)`; `client.tags()` — `TagResource: public Tag rename(String tagId, RenameTagRequest request, String accountId)`
 - **HTTP:** `PUT /v1/accounts/{accountId}/tags/{tagId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Update a tag's name or color.
 
 | Parameter | In | Type | Required | Notes |
@@ -2997,7 +3018,7 @@ Documented statuses: `200` The updated tag; `400` One or more fields failed vali
 
 - **Java:** `client.tags()` — `TagResource: public void delete(String tagId)`; `client.tags()` — `TagResource: public void delete(String tagId, boolean force)`; `client.tags()` — `TagResource: public void delete(String tagId, boolean force, String accountId)`
 - **HTTP:** `DELETE /v1/accounts/{accountId}/tags/{tagId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Delete a tag. Pass `?force=true` to detach it from any documents/templates it is attached to.
 
 | Parameter | In | Type | Required | Notes |
@@ -3021,14 +3042,18 @@ Documented statuses: `200` Tag deleted; `404` The requested resource does not ex
 ### 112. List templates
 
 - **Java:** `client.templates()` — `TemplateResource: public PaginatedResult<Template> list()`; `client.templates()` — `TemplateResource: public PaginatedResult<Template> list(ListParams params)`; `client.templates()` — `TemplateResource: public PaginatedResult<Template> list(ListParams params, String accountId)`
+- `PaginatedResult<Template> list(ListParams params, String accountId)` selects a workspace explicitly.
 - **HTTP:** `GET /v1/accounts/{accountId}/templates`
-- **Auth:** Bearer token or `X-Api-Key`
-- **Contract notes:** List the templates of a workspace.  The `status` field of a template is one of:  &#124; Status &#124; Description &#124; &#124;--------&#124;-------------&#124; &#124; `uploading` &#124; The template is being uploaded. &#124; &#124; `uploaded` &#124; The template has been uploaded. &#124; &#124; `processing` &#124; The template is being processed. &#124; &#124; `ready` &#124; The template is ready to use. &#124; &#124; `failed` &#124; The template processing has failed. &#124;
+- **Auth:** `X-Api-Key` or OAuth with `templates:read`
+- **Contract notes:** Owners can see every template. Team members and the creator can see a filed template even with `sender` visibility.
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
 | `accountId` | path | string | yes | Workspace account ID. |
 | `search` | query | string | no | Search term. |
+| `status` | query | string | no | Comma-separated New, Uploading, Uploaded, Processing, Ready or Failed. The first letter may be lowercase. Numbers 0–5 follow that order. Zero alone disables filtering. |
+| `tags` | query | string | no | Comma-separated tag IDs. Results must have all listed tags. |
+| `sort` | query | string | no | `name` or `updated_at`, prefixed with `-` for descending. Default `-updated_at`. |
 | `page` | query | integer | no | Page number. |
 | `per-page` | query | integer | no | Records per page: 20 by default, at most 50; a larger value answers 50 a page. |
 
@@ -3042,13 +3067,13 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Template](#schema-template)> | no | no |  |
 
-Documented statuses: `200` A page of templates (default_document_tags omitted in the list); `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` A page of templates (default_document_tags omitted in the list); `400` Unknown status. `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 113. Create document from template
 
 - **Java:** `client.documents()` — `DocumentResource: public Document createFromTemplate(String templateId, CreateDocumentFromTemplateRequest request)`; `client.documents()` — `DocumentResource: public Document createFromTemplate(String templateId, CreateDocumentFromTemplateRequest request, String accountId)`, `public Document createFromTemplate(String templateId, CreateDocumentFromTemplateRequest request, String accountId, String idempotencyKey)`
 - **HTTP:** `POST /v1/accounts/{accountId}/templates/{templateId}/documents`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `templates:write`
 - **Contract notes:** Generate a new document from a template. The request is checked (roles, fields, balance) before it returns, but the assignment is created in the background, so the response has `status: uploaded` and `assignment: null`. Follow the outcome on `GET /v1/documents/{documentId}` or through webhooks: when the send succeeds the status moves to `pending_signature` and `assignment_created` is sent; when it fails the status becomes `failed`, `document_processing_failed` is sent with the reason, and nothing is charged. When the template has fields, every signing role used must have at least one field; otherwise `400`. A template with placed signer fields sends a `collect` assignment, so it cannot take a `DigitalCertificate` signer (`400`); certificate signing needs a template without placed signer fields. Provide one signer entry per template role. An entry with `id` uses that existing signer; an entry with `email` reuses the account's signer with that email or creates one.
 
 | Parameter | In | Type | Required | Notes |
@@ -3059,18 +3084,19 @@ Documented statuses: `200` A page of templates (default_document_tags omitted in
 
 Request body: **required**.
 
-`application/json`: object{`signers!`: array<object{`role_id!`: string; `id`: string; `email`: string; `name`: string; `whatsapp_phone_number`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>; `embedded`: boolean; `step`: integer}>; `editor_fields`: array<object{`field_id!`: string; `value!`: string}>; `name`: string; `message`: string; `expires_at`: string (date-time); `team_id`: string or null, `tags`: array<string>; `max_total_credits`: number}.
+`application/json`: object{`signers!`: array<object{`role_id!`: string; `sign_as`: string or null; `id`: string; `email`: string; `name`: string; `whatsapp_phone_number`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>; `embedded`: boolean; `step`: integer}>; `editor_fields`: array<object{`field_id!`: string; `value!`: string}>; `name`: string; `message`: string; `expires_at`: string (date-time); `team_id`: string or null, `tags`: array<string>; `max_total_credits`: number}.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `signers` | array<object{`role_id!`: string; `id`: string; `email`: string; `name`: string; `whatsapp_phone_number`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>; `embedded`: boolean; `step`: integer}> | yes | no | One entry per template role. |
+| `signers` | array<object{`role_id!`: string; `sign_as`: string or null; `id`: string; `email`: string; `name`: string; `whatsapp_phone_number`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>; `embedded`: boolean; `step`: integer}> | yes | no | One entry per template role. |
+| `signers[].sign_as` | string or null | no | yes | `TemplateSigner.builder().signAs(...)` sets a [capacity](#signing-behavior) per signing role. Copy receivers ignore it. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer verifies no code. |
 | `editor_fields` | array<object{`field_id!`: string; `value!`: string}> | no | no | Values for the fields placed on the template's `Editor` role, baked into the generated document. The `Editor` role takes no `signers` entry: it is filled only through this list. Every field placed on it needs an entry with a non-empty `value` (`400` otherwise); when it has no fields, send nothing. In `signers`, every `Signer` role needs an entry (`400` otherwise), and a `CopyReceiver` role takes an entry only for someone who should receive the certified document; a copy receiver's `verification_method`, `notification_methods` and `step` are ignored. |
 | `name` | string | no | no | Title for the document. Defaults to the template name. |
 | `message` | string | no | no | Optional message sent to signers. |
 | `expires_at` | string (date-time) | no | no | Assignment expiration date (ISO 8601). No expiration by default. Must be at least one hour in the future. A UTC offset in the value is honored (`2026-12-31T23:59:59-03:00` is `2027-01-01T02:59:59Z`); a value without one is read as UTC, and a date alone (`2026-12-31`) means 23:59 UTC that day. |
 | `tags` | array<string> | no | no | Tag names to attach to the new document. Names that don't exist are auto-created. The template's default-document-tags are always applied; values here are merged on top (duplicates removed). |
-| `team_id` | string or null | no | yes | Set `teamId(...)` on the request builder to file the document immediately. Omitted from estimates. |
+| `team_id` | string or null | no | yes | Set `teamId(...)` on the request builder to file the document immediately. For a filed template, omit this or use the same team. A different team returns 400. Omitted from estimates. |
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend: refused with `409` and code `CreditCeilingExceeded`, nothing charged, when its `total_credits` is above this. Send the `total_credits` of the last estimate. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. If the cost rises after the request is accepted, as when the plan's documents run out, nothing is charged, the document ends `failed` and `document_processing_failed` carries the reason in `error_message`. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [Document](#schema-document)}.
@@ -3087,7 +3113,7 @@ Documented statuses: `200` The created document; `400` The roles, signers, metho
 
 - **Java:** `client.documents()` — `DocumentResource: public Map<String, Object> estimateCostFromTemplate(String templateId, CreateDocumentFromTemplateRequest request)`; `client.documents()` — `DocumentResource: public Map<String, Object> estimateCostFromTemplate(String templateId, CreateDocumentFromTemplateRequest request, String accountId)`; `client.documents()` — `DocumentResource: public CostEstimate estimateCostFromTemplateTyped(String templateId, CreateDocumentFromTemplateRequest request)`; `client.documents()` — `DocumentResource: public CostEstimate estimateCostFromTemplateTyped(String templateId, CreateDocumentFromTemplateRequest request, String accountId)`
 - **HTTP:** `POST /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `templates:write`
 - **Contract notes:** Estimate the cost of creating a document from a template without creating it. Contact information is not required — only the role_id and optionally a verification or notification method are needed. Each document always consumes 1 document from the plan's monthly allowance; if exhausted, the ExtraDocument cost is charged from credits (needs_extra_document = true). blocking_reason may be PendingPayment, InsufficientDocuments, or InsufficientCredits.
 
 | Parameter | In | Type | Required | Notes |
@@ -3097,11 +3123,12 @@ Documented statuses: `200` The created document; `400` The roles, signers, metho
 
 Request body: **required**.
 
-`application/json`: object{`signers!`: array<object{`role_id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>}>}.
+`application/json`: object{`signers!`: array<object{`role_id!`: string; `sign_as`: string or null; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>}>}.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `signers` | array<object{`role_id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>}> | yes | no | One entry per template role (editor roles are ignored for cost calculation). |
+| `signers` | array<object{`role_id!`: string; `sign_as`: string or null; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>}> | yes | no | One entry per template role (editor roles are ignored for cost calculation). |
+| `signers[].sign_as` | string or null | no | yes | `TemplateSigner.builder().signAs(...)` sets a [capacity](#signing-behavior) per signing role. Copy receivers ignore it. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer verifies no code. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [CostEstimate](#schema-costestimate)}.
@@ -3139,7 +3166,7 @@ Documented statuses: `200` The current user; `401` Missing or invalid credential
 
 - **Java:** `client.webhooks()` — `WebhookResource: public WebhookSubscription get()`; `client.webhooks()` — `WebhookResource: public WebhookSubscription get(String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/webhooks/subscriptions`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `account:read`
 - **Contract notes:** Retrieve the account's oldest webhook endpoint — which events it is subscribed to and the delivery configuration. Accounts with several endpoints should use **List webhook endpoints**. Requires the `account:read` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
@@ -3162,7 +3189,7 @@ Documented statuses: `200` The subscription; `401` Missing or invalid credential
 
 - **Java:** `client.webhooks()` — `WebhookResource: public WebhookSubscription register(RegisterWebhookRequest request)`; `client.webhooks()` — `WebhookResource: public WebhookSubscription register(RegisterWebhookRequest request, String accountId)`
 - **HTTP:** `PUT /v1/accounts/{accountId}/webhooks/subscriptions`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `webhooks:write`
 - **Contract notes:** Update the account's oldest webhook endpoint (creating it if the account has none) — which events are monitored, whether delivery is enabled, and the delivery/contact details. Accounts with several endpoints should use **Update webhook endpoint**. Requires the `webhooks:write` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
@@ -3194,7 +3221,7 @@ Documented statuses: `200` The updated subscription; `400` One or more fields fa
 
 - **Java:** `client.webhooks()` — `WebhookResource: public WebhookSubscription inactivate()`; `client.webhooks()` — `WebhookResource: public WebhookSubscription inactivate(String accountId)`
 - **HTTP:** `PUT /v1/accounts/{accountId}/webhooks/inactivate`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `webhooks:write`
 - **Contract notes:** Deactivate the account's oldest webhook endpoint. While inactive, no events are sent to it; other endpoints are unaffected. Requires the `webhooks:write` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
@@ -3217,7 +3244,7 @@ Documented statuses: `200` The inactivated subscription; `401` Missing or invali
 
 - **Java:** `client.webhooks()` — `WebhookResource: public List<WebhookEventTypeInfo> listEventTypes()`
 - **HTTP:** `GET /v1/webhooks/event-types`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** List all available event types that can be subscribed to via webhooks. Requires the `documents:read` OAuth scope.
 
 Parameters: none.
@@ -3238,7 +3265,7 @@ Documented statuses: `200` Event types; `401` Missing or invalid credentials.; `
 
 - **Java:** `client.webhooks()` — `WebhookResource: public PaginatedResult<WebhookDispatch> listDispatches()`; `client.webhooks()` — `WebhookResource: public PaginatedResult<WebhookDispatch> listDispatches(ListParams params)`; `client.webhooks()` — `WebhookResource: public PaginatedResult<WebhookDispatch> listDispatches(ListParams params, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/webhooks`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** Retrieve the delivery history for webhooks sent to the account's endpoints — use it to monitor status, debug failures, and verify payloads. Pagination is returned in the `X-Pagination-*` response headers. Requires the `documents:read` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
@@ -3268,7 +3295,7 @@ Documented statuses: `200` Delivery history; `401` Missing or invalid credential
 
 - **Java:** `client.webhooks()` — `WebhookResource: public WebhookDispatch retryDispatch(String dispatchId)`; `client.webhooks()` — `WebhookResource: public WebhookDispatch retryDispatch(String dispatchId, String accountId)`
 - **HTTP:** `POST /v1/accounts/{accountId}/webhooks/{historyId}/retry`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `webhooks:write`
 - **Contract notes:** Sends the entry's event to the entry's endpoint once, now, even while the endpoint is paused, and returns the dispatch entry of that attempt; a delivery that gets through lifts the pause. Requires the `webhooks:write` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
@@ -3292,7 +3319,7 @@ Documented statuses: `200` The new dispatch entry; `400` The webhook subscriptio
 
 - **Java:** `client.webhooks()` — `WebhookResource: public List<WebhookEndpoint> listEndpoints()`; `WebhookResource: public List<WebhookEndpoint> listEndpoints(String accountId)`; `WebhookResource: public List<WebhookEndpoint> listEndpointsByUrl(String url)`; `WebhookResource: public List<WebhookEndpoint> listEndpointsByUrl(String url, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/webhooks/endpoints`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `account:read`
 - **Contract notes:** List the account's webhook endpoints, oldest first. Requires the `account:read` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
@@ -3316,7 +3343,7 @@ Documented statuses: `200` The endpoints; `401` Missing or invalid credentials.;
 
 - **Java:** `client.webhooks()` — `WebhookResource: public WebhookEndpoint createEndpoint(WebhookEndpointRequest request)`; `client.webhooks()` — `WebhookResource: public WebhookEndpoint createEndpoint(WebhookEndpointRequest request, String accountId)`. When `events` is null the SDK sends the same default set as `register`; a `403` past the plan limit raises `AuthenticationException`.
 - **HTTP:** `POST /v1/accounts/{accountId}/webhooks/endpoints`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `webhooks:write`
 - **Contract notes:** Register a URL to receive the account's webhook events. An account can have 1 endpoint, or up to 3 on paid plans; creating one past the limit returns `403`. Each endpoint of a workspace must have a different `url` (`400` otherwise). When `signing_enabled` is `true`, a signing secret is generated and returned once, as `secret` in this response — store it, since it is never shown in list or view responses. It can be read again later with **Get webhook endpoint signing secret**, except by OAuth applications: an OAuth application that loses the secret gets a new one with **Rotate webhook endpoint signing secret**. Requires the `webhooks:write` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
@@ -3350,7 +3377,7 @@ Documented statuses: `200` The created endpoint; `400` One or more fields failed
 
 - **Java:** `client.webhooks().deleteEndpointByUrl(url, accountId)` → `void`.; `client.webhooks()` — `WebhookResource: public void deleteEndpointByUrl(String url, String accountId)`
 - **HTTP:** `DELETE /v1/accounts/{accountId}/webhooks/endpoints`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `webhooks:write`
 - **Contract notes:** Stop delivering events to the endpoint registered with `url` and free its slot, for integrations that keep the URL they registered rather than the endpoint ID. The URL must match exactly as it was registered. Returns `404` when no endpoint of the workspace uses it. Requires the `webhooks:write` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
@@ -3374,7 +3401,7 @@ Documented statuses: `200` Endpoint deleted; `400` `url` is missing.; `404` The 
 
 - **Java:** `client.webhooks()` — `WebhookResource: public WebhookEndpoint getEndpoint(String endpointId)`; `client.webhooks()` — `WebhookResource: public WebhookEndpoint getEndpoint(String endpointId, String accountId)`
 - **HTTP:** `GET /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `account:read`
 - **Contract notes:** Retrieve one webhook endpoint. Requires the `account:read` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
@@ -3398,7 +3425,7 @@ Documented statuses: `200` The endpoint; `404` The requested resource does not e
 
 - **Java:** `client.webhooks()` — `WebhookResource: public WebhookEndpoint updateEndpoint(String endpointId, WebhookEndpointRequest request)`; `client.webhooks()` — `WebhookResource: public WebhookEndpoint updateEndpoint(String endpointId, WebhookEndpointRequest request, String accountId)`. Only non-null request fields are sent; an empty request raises `ValidationException`.
 - **HTTP:** `PUT /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `webhooks:write`
 - **Contract notes:** Change a webhook endpoint. Only the fields sent are updated; `url` cannot be one another endpoint of the workspace already uses, nor point to a private or reserved address (`400`). Setting `signing_enabled` to `true` generates a secret if the endpoint has none and keeps the current one otherwise; setting it to `false` discards the secret. When this request turns signing on, the new secret is returned once, as `secret` in this response, as on create; otherwise `secret` is absent. Requires the `webhooks:write` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
@@ -3433,7 +3460,7 @@ Documented statuses: `200` The updated endpoint; `400` One or more fields failed
 
 - **Java:** `client.webhooks()` — `WebhookResource: public void deleteEndpoint(String endpointId)`; `client.webhooks()` — `WebhookResource: public void deleteEndpoint(String endpointId, String accountId)`
 - **HTTP:** `DELETE /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `webhooks:write`
 - **Contract notes:** Stop delivering events to an endpoint and free its slot. Requires the `webhooks:write` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
@@ -3457,7 +3484,7 @@ Documented statuses: `200` Endpoint deleted; `404` The requested resource does n
 
 - **Java:** `client.webhooks()` — `WebhookResource: public String getEndpointSecret(String endpointId)`; `client.webhooks()` — `WebhookResource: public String getEndpointSecret(String endpointId, String accountId)`. Returns `data.secret`; verify deliveries with `WebhookSignature.verify(...)`.
 - **HTTP:** `GET /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/secret`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** Return the secret used to sign deliveries to this endpoint (see **Webhook Payloads → Verifying signatures**). Returns `400` when signing is disabled. Not available to OAuth applications: they receive a secret only when one is generated, in the **Create webhook endpoint** or **Update webhook endpoint** response (when that request turns signing on) or from **Rotate webhook endpoint signing secret**.
 
 | Parameter | In | Type | Required | Notes |
@@ -3481,7 +3508,7 @@ Documented statuses: `200` The secret; `400` Signing is not enabled for this end
 
 - **Java:** `client.webhooks()` — `WebhookResource: public String rotateEndpointSecret(String endpointId)`; `client.webhooks()` — `WebhookResource: public String rotateEndpointSecret(String endpointId, String accountId)`. Returns the new `data.secret`.; `client.webhooks()` — `WebhookResource: public WebhookEndpointSecret rotateEndpointSecret(String endpointId, boolean keepPrevious)`; `client.webhooks()` — `WebhookResource: public WebhookEndpointSecret rotateEndpointSecret(String endpointId, boolean keepPrevious, String accountId)`
 - **HTTP:** `POST /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/secret/rotate`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `webhooks:write`
 - **Contract notes:** Replace the endpoint's signing secret and return the new one. The old secret stops working immediately, so update your receiver right away; or send `keep_previous: true` to keep it signing deliveries beside the new one for 24 hours (`previous_secret_expires_at`): during that time `webhook-signature` carries both signatures, so your receiver can switch to the new secret without failing verification. Only the secret just replaced is kept: rotating again within those 24 hours stops the one kept before. Two rotations sent at once take effect one after the other, each answering the secret it set. Returns `400` when signing is disabled or `keep_previous` is not a boolean. Requires the `webhooks:write` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
@@ -3511,7 +3538,7 @@ Documented statuses: `200` The new secret; `400` Signing is not enabled for this
 
 - **Java:** `client.webhooks()` — `WebhookResource: public WebhookDispatch testEndpoint(String endpointId, String accountId)`
 - **HTTP:** `POST /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/test`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `webhooks:write`
 - **Contract notes:** Sends the endpoint one `webhook_test` event now, signed and sent like any delivery, and returns the entry of that attempt (`kind: manual`, also listed in the delivery history). It goes to this endpoint only, whatever events it subscribes to, and also while the endpoint is paused or inactive; it neither lifts a pause nor counts toward one. The endpoint has 10 seconds to answer. Its `payload` and `origin` are `null`; the endpoint object carries its id, name, url, events and status, never its secret. No endpoint can subscribe to `webhook_test`, and it is not listed in `GET /webhooks/event-types`. Its `payload` and `origin` are `null`; the endpoint object carries its id, name, url, events and status, never its secret. No endpoint can subscribe to `webhook_test`, and it is not listed in `GET /webhooks/event-types`. The event names the endpoint as its `subject` and `object` and carries nothing about the workspace beyond `account_id`: no billing and no members. Up to 10 tests per user every 10 minutes. Requires the `webhooks:write` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
@@ -3557,7 +3584,7 @@ Documented statuses: `200` The protected resource metadata; `500` Unexpected ser
 
 - **Java:** `client.assignments()` — `AssignmentResource: public List<Map<String, Object>> getWhatsappNotifications(String documentId, String assignmentId)`; `client.assignments()` — `AssignmentResource: public List<WhatsappNotification> getWhatsappNotificationsTyped(String documentId, String assignmentId)`
 - **HTTP:** `GET /v1/documents/{documentId}/assignments/{assignmentId}/whatsapp-notifications`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** List all WhatsApp notification messages sent for an assignment. The response includes the rendered template text split into `header`, `body` and `buttons` — exactly what the signer would see. Button URLs are stripped from the response. Requires the `documents:read` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
@@ -3581,7 +3608,7 @@ Documented statuses: `200` WhatsApp notifications; `401` Missing or invalid cred
 
 - **Java:** `client.documents()` — `DocumentResource: public Document cancel(String documentId)`
 - **HTTP:** `PUT /v1/documents/{documentId}/cancel`
-- **Auth:** Bearer token or `X-Api-Key`
+- **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Cancel a document out for signature (`pending_signature`) or held for an identity review (`pending_identity_review`), and keep it: it moves to `rejected_by_user`, its signers and owner are told, the cancellation is recorded, and the document, its files and its history stay. `delete(documentId)` runs this same cancel before it deletes. A document every signer has already signed can't be cancelled: its certification is underway, or it already closed. A document of an envelope can't be cancelled on its own while any of the envelope's documents is open: cancel the envelope (`envelopes().cancel(envelopeId)`) or take the document out of it (`envelopes().removeDocument(envelopeId, documentId)`), which cancels and keeps it.
 
 | Parameter | In | Type | Required | Notes |
@@ -3627,12 +3654,12 @@ remain available if the workspace loses the feature.
 | `Team update(String teamId, String name, String visibility, String accountId)` | `PUT /v1/accounts/{accountId}/teams/{teamId}` | `{"name":"Legal","visibility":"team"}`. Send only fields to change, e.g. `{"visibility":"sender"}` | Updated [Team](#schema-team) | 400, 403, 404 |
 | `void delete(String teamId, String accountId)` | `DELETE /v1/accounts/{accountId}/teams/{teamId}` | No body or query | `{"deleted":true}` discarded | 400, 403, 404, 409 if nonempty |
 | `void deleteAndMove(String teamId, String targetTeamId, String accountId)` | `DELETE /v1/accounts/{accountId}/teams/{teamId}?team_id=target` | No body. Use the destination ID or null for `?team_id=` | `{"deleted":true}` discarded | 400, 403, 404, 409 |
-| `TeamMoveResult moveAll(String teamId, String targetTeamId, String accountId)` | `PUT /v1/accounts/{accountId}/teams/{teamId}/move` | `{"team_id":"target"}` or `{"team_id":null}` | `{"documents":12,"envelopes":2}` with integer counts | 400, 403, 404 |
+| `TeamMoveResult moveAll(String teamId, String targetTeamId, String accountId)` | `PUT /v1/accounts/{accountId}/teams/{teamId}/move` | `{"team_id":"target"}` or `{"team_id":null}` | `{"documents":12,"envelopes":2,"templates":3}` with integer counts | 400, 403, 404 |
 | `TeamMembersResult addMembers(String teamId, List<String> userIds, String accountId)` | `POST /v1/accounts/{accountId}/teams/{teamId}/members` | `{"user_ids":["u"]}`. One or more workspace member IDs | `team` is a [Team](#schema-team), `credentials` is an array of [TeamCredentialReach](#schema-teamcredentialreach), empty for OAuth | 400, 403, 404 |
 | `Team removeMember(String teamId, String userId, String accountId)` | `DELETE /v1/accounts/{accountId}/teams/{teamId}/members/{userId}` | No body | Updated [Team](#schema-team) | 403, 404 |
 
 A team name must contain 1–64 characters. Omitting visibility on creation defaults to
-`team`. An omitted field on update keeps its old value. Deleting a nonempty team without
+`team`. An omitted field on update keeps its old value. Deleting a team holding documents, envelopes or templates without
 a destination fails. An explicit null destination removes the team restriction and **makes
 the items visible to the workspace**. A move cannot target its source. Existing scheduled
 sends stay scheduled.
@@ -3660,6 +3687,12 @@ A blank string is invalid.
 |---|---|---|---|---|
 | `Document moveDocument(String documentId, String teamId)` | `PUT /v1/documents/{documentId}/team` | `{"team_id":"t"}` or `{"team_id":null}` | [Document](#schema-document) with the resulting team ID | 400, 403, 404 |
 | `DocumentEnvelope moveEnvelope(String envelopeId, String teamId, String accountId)` | `PUT /v1/accounts/{accountId}/envelopes/{envelopeId}/team` | `{"team_id":"t"}` or `{"team_id":null}` | [DocumentEnvelope](#schema-documentenvelope) with the resulting team ID | 400, 403, 404 |
+| `Template moveTemplate(String templateId, String teamId, String accountId)` | `PUT /v1/accounts/{accountId}/templates/{templateId}/team` | `{"team_id":"t"}` or `{"team_id":null}` | [Template](#schema-template) with the resulting team ID | 400, 403, 404 |
+
+`moveTemplate(templateId, teamId)` uses the configured account. OAuth requires `templates:write`.
+An owner may move any template. Its creator may file it in a team they belong to. Future documents
+inherit the team. Previously sent documents keep their visibility. Invalid destinations return 400,
+insufficient access or plan coverage 403 and missing or hidden templates 404.
 
 For restricted documents, set the team on the initial upload or template request so there is no
 interval of wider access. A custom `ApiHttpClient` must implement the six-argument `postMultipart`
@@ -3953,6 +3986,7 @@ The document as its signer reads it with the access code: the document with `cur
 | `current_signer` | [Signer](#schema-signer) + object{`verification_method`: string; `notification_methods`: array or null; `completed`: boolean} | yes | no | This signer. Once the code is closed, only `id` and the last three. |
 | `is_signer_access_closed` | boolean | yes | no | Whether the code is closed. |
 | `certified_copy` | object{`available!`: boolean; `notification_method!`: string or null enum[Email, Whatsapp, None]; `resends_left!`: integer or null} | yes | no | Whether the signer can ask for the certified copy again (`POST /v1/sign/certified-copy`). |
+| `require_scroll_to_end` | boolean | no | no | On an open `GET /v1/sign` with this expansion, true requires the signing page to wait until the end. `Document.getRequireScrollToEnd()` returns null if the field is absent. |
 
 ### Schema: Account
 
@@ -3966,10 +4000,11 @@ A workspace account (organization).
 | `primary_color` | string or null | no | yes |  |
 | `secondary_color` | string or null | no | yes |  |
 | `notification_sender_type` | string enum[User, Account] | no | no |  |
+| `require_mfa` | boolean | no | no | Whether member logins require MFA. See [Update account](#2-update-account). |
 | `roles` | array<string> | no | no |  |
 | `is_delete_allowed` | boolean | no | no |  |
 | `limits` | object{`webhook_endpoints`: integer} | no | no | Limits of the workspace's current plan. Returned only by `GET /v1/accounts/{accountId}`, not in account lists. More keys may be added. |
-| `signing_features` | object{`DigitalCertificate!`: boolean; `VerificationIdDocumentFaceMatchBasic!`: boolean; `WhatsappNotification!`: boolean; `VerificationBypass!`: boolean; `Embed!`: boolean} | no | no | Only with `?expand=signing_features` on `GET /v1/accounts/{accountId}`: which signing features the workspace's subscription includes now (its plan's and any granted to it), so a client offers only the identity checks and notices it can use. `DigitalCertificate` and `VerificationIdDocumentFaceMatchBasic` gate the `DigitalCertificate` and `IdDocumentFaceMatchBasic` verification methods, `WhatsappNotification` the `Whatsapp` notification method (and so the `Whatsapp` verification method), and `VerificationBypass` the `Bypass` verification method. `false` means creating an assignment, or a document from a template, with that method (or estimating its cost) answers `403`. `Embed` gates embedded signing: with `false`, the embed origins endpoints, `"embedded": true` on a signer and minting an embed session answer `403` with code `PlanRestricted`. `true` is not a promise: credits, the assignment's own rules (a `DigitalCertificate` signer needs a `virtual` assignment) and a change of plan still apply. Requires the `account:read` OAuth scope. |
+| `signing_features` | object{`DigitalCertificate!`: boolean; `VerificationIdDocumentFaceMatchBasic!`: boolean; `WhatsappNotification!`: boolean; `VerificationBypass!`: boolean; `Embed!`: boolean; `Teams!`: boolean} | no | no | Only with `?expand=signing_features` on `GET /v1/accounts/{accountId}`: which signing features the workspace's subscription includes now (its plan's and any granted to it), so a client offers only the identity checks and notices it can use. `DigitalCertificate` and `VerificationIdDocumentFaceMatchBasic` gate the `DigitalCertificate` and `IdDocumentFaceMatchBasic` verification methods, `WhatsappNotification` the `Whatsapp` notification method (and so the `Whatsapp` verification method), and `VerificationBypass` the `Bypass` verification method. `false` means creating an assignment, or a document from a template, with that method (or estimating its cost) answers `403`. `Embed` gates embedded signing: with `false`, the embed origins endpoints, `"embedded": true` on a signer and minting an embed session answer `403` with code `PlanRestricted`. `true` is not a promise: credits, the assignment's own rules (a `DigitalCertificate` signer needs a `virtual` assignment) and a change of plan still apply. Requires the `account:read` OAuth scope. |
 | `created_at` | string (date-time) | no | no |  |
 
 ### Schema: Field
@@ -4186,7 +4221,8 @@ An envelope as sent: on creation, and to estimate what creating it would cost.
 | `message` | string or null | no | yes | Optional message sent to every signer; their invitation adds the names of the documents they are on. |
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend, as on an assignment: refused with `409` and code `CreditCeilingExceeded`, nothing created or charged, when the envelope's total credits are above it. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. The estimate ignores it. minimum: `0`. |
 | `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders for the whole envelope: each unsigned signer receives one for all of their documents still to sign. Omit or send null for none; unsupported values answer `400`, and the free plan answers `403 PlanRestricted`. The estimate validates the field and prices nothing for it. |
-| `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean}> | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. minItems: `1`. maxItems: `20`. |
+| `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `sign_as`: string or null}> | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. minItems: `1`. maxItems: `20`. |
+| `signers[].sign_as` | string or null | no | yes | One [capacity](#signing-behavior) across all documents this signer signs, including later additions. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer verifies no code. With no channel, or `["Bypass"]`, it is sent no invitation and the response returns `notification_methods` as `["Bypass"]`; `Email` or `Whatsapp` deliver an invitation. `Bypass` is not a channel for other verification methods. An `embedded` signer takes `Bypass`, `Email` or `Whatsapp`. |
 | `documents` | array<[EnvelopeDocumentRequest](#schema-envelopedocumentrequest)> | yes | no | The documents, in the order the envelope lists them: up to 20. minItems: `1`. maxItems: `20`. |
 
@@ -4307,10 +4343,11 @@ A reusable document template.
 |---|---|---:|---:|---|
 | `resource` | string | no | no |  |
 | `id` | string | no | no |  |
+| `team_id` | string or null | no | yes | A team ID restricts the template to team members, owners and the creator. Null means workspace-wide. |
 | `name` | string | no | no |  |
 | `document_name` | string or null | no | yes | Default name for documents created from this template. |
 | `message` | string or null | no | yes | Default invitation message. |
-| `status` | string | no | no | One of uploading, uploaded, processing, ready, failed. |
+| `status` | string | no | no | New, Uploading, Uploaded, Processing, Ready or Failed. |
 | `pages` | array<[TemplatePage](#schema-templatepage)> | no | no |  |
 | `roles` | array<[TemplateRole](#schema-templaterole)> | no | no |  |
 | `tags` | array<object{`id`: string; `name`: string}> | no | no |  |
@@ -4724,6 +4761,8 @@ carry no compatibility promise from the reference, so each one names what the SD
 ### `POST /v1/signers/certificate/start`
 
 - **Java:** `client.signers()` — `SignerResource: public String startCertificateSignature(String signerAccessCode)`
+- `String startCertificateSignature(String signerAccessCode, boolean scrolledToEnd)` sends `scrolled_to_end=true` only when requested. The default transport never replays this request.
+- Declare scrolling only after the signer reaches the end. Both certificate steps require this for protected documents (`400 ScrollToEndRequired`).
 - **Auth:** signer access code. Configured bearer and API-key credentials are not used by this route.
 - **Availability:** the workspace must have Digital Certificate enabled.
 - **Contract notes:** Begins an ICP-Brasil digital-certificate signature for a signer whose `verification_method` is `DigitalCertificate`. Those signers cannot use [Sign assignment items](#api-operations) — that endpoint returns `400` for them. The signer must have confirmed their data and accepted the terms first. The returned token is signed in the browser by the signer's own A1 or A3 certificate through the Web PKI extension.
@@ -4748,6 +4787,8 @@ Statuses: `200` Operation started; `400` Invalid signing state or request; `401`
 
 ### `POST /v1/signers/certificate/complete`
 
+- `String completeCertificateSignature(String signerAccessCode, String token, boolean scrolledToEnd)` sends `scrolled_to_end=true` only when requested. The default transport never replays this request.
+- Declare scrolling only after the signer reaches the end. Both certificate steps require this for protected documents (`400 ScrollToEndRequired`).
 - **Java:** `client.signers()` — `SignerResource: public String completeCertificateSignature(String signerAccessCode, String token)`
 - **Auth:** signer access code. Configured bearer and API-key credentials are not used by this route.
 - **Availability:** the workspace must have Digital Certificate enabled.
@@ -4835,6 +4876,7 @@ signer, and assignment requests.
 | `message` | `String` | optional | Assignment invitation message. |
 | `metadata` | `Map<String,Object>` | optional | Upload metadata multipart field. |
 | `teamId` | `String` | optional | Team for the initial upload. Omit for workspace visibility. |
+| `requireScrollToEnd` | `Boolean` | optional | Require a scroll declaration on the resulting assignment. |
 | `waitForReady` | `boolean` | `true` | Poll before signer and assignment creation. |
 | `expiresAt` | `String` | optional | ISO 8601 date or date-time at least one hour ahead; date-only ends at 23:59 UTC and a date-time without an offset is UTC. |
 | `copyReceivers` | `List<String>` | optional | Workspace signer IDs for `copy_receiver_ids`. |
@@ -4935,7 +4977,7 @@ Account-scoped methods accept null for the configured account and offer a defaul
 - **HTTP:** `GET /v1/documents/{documentId}/signer-capacities`
 - **Auth:** API key, or OAuth with `documents:read`.
 
-The capacity each signer of the document's assignment signs in, as the sender gave it with `sign_as` on **Create assignment**: `Sign` for a signer given none. In the order **Get document** lists the assignment's signers; an empty list for a document not sent yet. Reachable with the `documents:read` OAuth scope.
+The capacity each signer of the document's assignment signs in, as the sender gave it with `sign_as` on **Create assignment**: `Sign` for a signer given none. A signer with two capacities has two rows with the same ID. In the order **Get document** lists the assignment's signers; an empty list for a document not sent yet. Reachable with the `documents:read` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
@@ -5073,7 +5115,7 @@ Documented statuses: `200` Cost estimate; `403` An OAuth app's token lacks `docu
 - **HTTP:** `POST /v1/documents/{documentId}/scheduled-sends`
 - **Auth:** API key, or OAuth with `documents:write`.
 
-Keeps a **Create assignment** request and makes it at `send_at`, as the member who scheduled it, through the same checks and charges as **Create assignment** then. Nothing is sent or charged now, and nothing changes for the document: it can still be sent at once, and the scheduled send then fails when it goes. A document takes one pending scheduled send at a time, counting one being sent. The request is checked now as **Estimate assignment cost** checks it (the method, each signer's methods, the plan's features), and each signer named must be a contact of the workspace; the balance is checked when it is sent. A job checks every five minutes and makes the sends that are due. On a free plan whose daily signer e-mail limit has no room for its invitations then, it is not failed: it stays `pending` with `next_attempt_at` set to when the room is there, the workspace's other due sends waiting behind it in `send_at` order, for up to 7 days after `send_at`, after which it fails. Any other send that can't be made then becomes `failed` with the reason, nothing is charged, and the member who scheduled it is e-mailed; if that member has left the workspace, it is not made as anyone else: it fails and the workspace's active owners are e-mailed. Free workspaces can schedule assignments for up to three signers (`403 FreePlanSignerLimit`). **List scheduled sends**, **Cancel a scheduled send** and **Send a scheduled send now** follow it.
+Keeps a **Create assignment** request and makes it at `send_at`, as the member who scheduled it, through the same checks and charges as **Create assignment** then. Nothing is sent or charged now, and nothing changes for the document: it can still be sent at once, and the scheduled send then fails when it goes. A document takes one pending scheduled send at a time, counting one being sent. The request is checked now as **Estimate assignment cost** checks it (the method, each signer's methods, the plan's features), and each signer named must be a contact of the workspace; the balance is checked when it is sent. A job checks every five minutes and makes the sends that are due. On a free plan whose daily signer e-mail limit has no room for its invitations then, it is not failed: it stays `pending` with `next_attempt_at` set to when the room is there, the workspace's other due sends waiting behind it in `send_at` order, for up to 7 days after `send_at`, after which it fails. Any other send that can't be made then becomes `failed` with the reason, nothing is charged, and the member who scheduled it is e-mailed; if that member has left the workspace, it is not made as anyone else: it fails and the workspace's active owners are e-mailed. Scheduling can return `403 PlanRestricted` when the plan excludes it. The free signer limit is three (`403 FreePlanSignerLimit`). **List scheduled sends**, **Cancel a scheduled send** and **Send a scheduled send now** follow it.
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
@@ -5088,6 +5130,7 @@ Request body: **required**, `application/json`. A [Create assignment](#13-create
 | `signers` | array&lt;object&gt; | yes | no | As in **Create assignment**; each must be a contact of the workspace. `verification_method` takes `Bypass` under the same `VerificationBypass` feature gate. |
 | `expires_at` | string or integer or null | no | yes | As in **Create assignment**, an absolute time (ISO 8601 or a Unix time), or null for none; at least two hours after `send_at`, since the request must still have an hour left when it is made. |
 | `reminder` | string enum[daily, weekly] or null | no | yes | Preserved for assignment creation at `send_at`; the same validation and plan restriction apply. |
+| `require_scroll_to_end` | boolean or null | no | yes | Preserved for assignment creation at `send_at`. |
 
 Success `200`, `application/json`:
 
@@ -5124,6 +5167,7 @@ Request body: **required**, `application/json`. A [Create envelope](#47-create-e
 | `signers[].verification_method` | string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass] | no | no | As on an assignment. A `DigitalCertificate` signer signs only virtual documents, alone on each, each with their certificate, and is charged on each. An `IdDocumentFaceMatchBasic` signer checks their identity once for the whole envelope, and is charged for it once. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. |
 | `signers[].notification_methods` | array&lt;string enum[Email, Whatsapp]&gt; | no | no | As on an assignment: one method, inferred from `verification_method` when left out. |
 | `signers[].embedded` | boolean | no | no | As on an assignment: the signer signs inside your app, through an embed session, on every document of the envelope, the ones added later too. Their `signing_urls` entry has no link (`url` is `null`). An embed session minted on any of their documents still waiting for them lists the documents of the envelope they still have to sign, and the code their invitation carries verifies them there. |
+| `signers[].sign_as` | string or null | no | yes | One [capacity](#signing-behavior) across all documents this signer signs, including later additions. |
 | `documents` | array&lt;[EnvelopeDocumentRequest](#schema-envelopedocumentrequest)&gt; | yes | no | The documents, in the order the envelope lists them: up to 20. |
 | `send_at` | string or integer | yes | no | When to send: ISO 8601 with its offset (none means UTC), or a Unix time. From one hour to 90 days ahead. |
 
@@ -5261,7 +5305,9 @@ Documented statuses: `200` Automatic reminders stopped; `400` The signer's step 
 
 ### Signing behavior
 
-- `sign_as` is accepted by assignment creation, estimates and scheduled assignments. `SignerReference.builder().signAs("Witness")` sets it. Omitted/null means `Sign`; the value is printed only on the certificate page and read through `signerCapacities`. Envelopes and templates do not expose this option.
+- Set `sign_as` on assignment and envelope signers or template roles, including estimates and scheduled requests. Omission defaults to `Sign`. Read the certificate capacities with `assignments().signerCapacities(documentId)`.
+- For a direct or scheduled assignment, use the same exact ID twice with two distinct explicit capacities and matching verification, notifications, step and embedding. For example, `[{"id":"s","sign_as":"Party"},{"id":"s","sign_as":"Witness"}]` invites and charges one contact once. The signer signs once for both. Include both entries when estimating. In `collect`, set `sign_as` on each field for that contact and give each capacity at least one field. Envelopes allow each ID only once.
+- `requireScrollToEnd(true)` on the assignment or upload workflow requests a scroll declaration. Read it with `getForSignerTyped(code, null, documentId, false, true)`. Pass true as the last argument to the signing overload only after the signer scrolls to the end. This records a declaration and does not prove reading.
 - Supported capacities: `Sign`, `Approve`, `Acknowledge`, `Party`, `Witness`, `Intervening`, `Receipt`, `IssuerEndorserGuarantor`, `IssuerEndorserGuarantorSurety`, `Surety`, `PartySurety`, `JointDebtor`, `PartyJointDebtor`, `ContractingParty`, `ContractedParty`, `Landlord`, `Tenant`, `Buyer`, `Seller`, `AttorneyInFact`, `LegalRepresentative`, `Employer`, `Employee`.
 - Confirm the signer's required contact data before signing. For DigitalCertificate, call `confirmSignerData(documentId, accessCode, Map.of("email", "signer@example.invalid", "has_accepted_terms", true))` before reading `/sign`; the terms query parameter cannot bypass this prerequisite. `acceptTerms` remains available before the document read.
 - `sendToken` resends the existing email invitation and verification code, without renewing either. It requires a pending, unexpired request in the signer's active step. A 200 means accepted, not delivered. The route permits one request per signer per two minutes (shared across an envelope); 429 carries `Retry-After`. An uncertain send can still count against this interval.

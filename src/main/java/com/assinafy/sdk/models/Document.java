@@ -16,6 +16,18 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Document {
 
+    @JsonProperty("require_scroll_to_end")
+    private Boolean requireScrollToEnd;
+
+    /** {@return the scroll requirement on an expanded open signer view, or null if absent} */
+    public Boolean getRequireScrollToEnd() { return requireScrollToEnd; }
+
+    /**
+     * Sets the scroll requirement on an expanded open signer view, or null if absent.
+     * @param value the scroll requirement on an expanded open signer view, or null if absent
+     */
+    public void setRequireScrollToEnd(Boolean value) { requireScrollToEnd = value; }
+
     @JsonProperty("team_id")
     private String teamId;
 

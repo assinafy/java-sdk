@@ -228,7 +228,8 @@ public class EnvelopeResource extends BaseResource {
     public DocumentEnvelope get(String envelopeId) { return get(envelopeId, null); }
 
     /**
-     * Create envelope.
+     * Create an envelope. Optional {@code sign_as} applies to every document a signer signs,
+     * including documents added later. List each signer once. Envelopes do not accept steps.
      *
      * <p>Send several documents to the same signers at once. Each document gets its own assignment
      * and keeps its own status, certificate and downloads; one invitation goes to each signer,
@@ -272,6 +273,7 @@ public class EnvelopeResource extends BaseResource {
      *       "notification_methods": [
      *         "Email"
      *       ],
+     *       "sign_as": "Witness",
      *       "embedded": true
      *     }
      *   ],
@@ -428,7 +430,7 @@ public class EnvelopeResource extends BaseResource {
     public DocumentEnvelope create(CreateEnvelopeRequest request, String accountId) { return create(request, accountId, null); }
 
     /**
-     * Estimate envelope cost.
+     * Estimate envelope cost. Each optional {@code sign_as} follows the creation rules.
      *
      * <p>What creating the envelope would cost, creating and charging nothing. Takes the creation
      * body and checks it as creation does (<code>max_total_credits</code> aside); answers as an
@@ -456,6 +458,7 @@ public class EnvelopeResource extends BaseResource {
      *       "notification_methods": [
      *         "Email"
      *       ],
+     *       "sign_as": "Witness",
      *       "embedded": true
      *     }
      *   ],
@@ -1329,7 +1332,7 @@ public class EnvelopeResource extends BaseResource {
             if (signer == null) throw new ValidationException("Signer is required");
             requireId(signer.getId(), "Signer ID");
             if (signers.putIfAbsent(signer.getId(), signer) != null) throw new ValidationException("Duplicate signer ID");
-            if (signer.getSignAs() != null) throw new ValidationException("Envelope signers cannot specify sign_as");
+            SigningRules.validateCapacity(signer.getSignAs());
             if (signer.getStep() != null) throw new ValidationException("Envelope signers cannot have steps");
             SigningRules.validateDeliveryMethods(signer.getVerificationMethod(), signer.getNotificationMethods());
             SigningRules.validateEmbedded(signer.getEmbedded(), signer.getVerificationMethod());

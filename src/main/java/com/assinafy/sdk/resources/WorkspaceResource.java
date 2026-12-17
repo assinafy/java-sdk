@@ -225,6 +225,9 @@ public class WorkspaceResource extends BaseResource {
 
     /**
      * Update a workspace's profile ({@code PUT /accounts/{accountId}}).
+     * Owners can set {@code require_mfa} for member logins. API keys and third-party OAuth
+     * tokens are unaffected. A 403 indicates insufficient access. Enabling without the owner's
+     * own MFA returns 409 {@code OwnerMfaRequired} without changing the workspace.
      *
      * <p><strong>HTTP:</strong> <code>PUT /v1/accounts/{accountId}</code>.
      * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
@@ -235,7 +238,8 @@ public class WorkspaceResource extends BaseResource {
      * optional fields may be absent or null.</p>
      * <pre>{
      *   "name": "Acme Inc.",
-     *   "notification_sender_type": "Account"
+     *   "notification_sender_type": "Account",
+     *   "require_mfa": true
      * }</pre>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
@@ -248,7 +252,8 @@ public class WorkspaceResource extends BaseResource {
      *     "name": "Acme Inc.",
      *     "primary_color": null,
      *     "secondary_color": null,
-     *     "notification_sender_type": "User",
+     *     "notification_sender_type": "Account",
+     *     "require_mfa": true,
      *     "roles": [
      *       "roles_example"
      *     ],
@@ -509,81 +514,42 @@ public class WorkspaceResource extends BaseResource {
     }
 
     /**
-     * Upload (replace) the workspace logo ({@code POST /accounts/{accountId}/logo}, multipart
-     * {@code file}). The image content type is auto-detected (PNG/JPEG/GIF) from the bytes.
-     *
-     * <p><strong>HTTP:</strong> <code>POST /v1/accounts/{accountId}/logo</code>.
-     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
-     * <p>Wire parameters:</p><ul>
-     * <li><code>accountId</code> (path, required): Workspace account ID.</li>
-     * </ul>
-     * <p>Request body: <code>multipart/form-data</code>. Illustrative payload with the documented
-     * fields; optional fields may be absent or null.</p>
-     * <pre>{
-     *   "file": "file.pdf (binary bytes)"
-     * }</pre>
-     * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
-     * optional fields may be absent or null.</p>
-     * <pre>{
-     *   "status": 200,
-     *   "message": ""
-     * }</pre>
-     * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
-     * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses:</p><ul>
-     * <li>200: Logo updated.</li>
-     * <li>400: One or more fields failed validation.</li>
-     * <li>401: Missing or invalid credentials.</li>
-     * <li>500: Unexpected server error.</li>
-     * </ul>
-     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
-     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
-     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
-     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
-     *
-     * @param accountId account ID
-     * @param imageData non-empty PNG, JPEG, or GIF bytes
-     * @param fileName uploaded filename, or {@code null} to use {@code logo}
+     * Upload a workspace logo and discard the result. See
+     * {@link #uploadLogoWithMetadata(String, byte[], String)} for the payload and failures.
+     * @param accountId workspace ID
+     * @param imageData PNG, JPEG or GIF bytes
+     * @param fileName uploaded filename, or null for {@code logo}
      */
     public void uploadLogo(String accountId, byte[] imageData, String fileName) {
+        uploadLogoWithMetadata(accountId, imageData, fileName);
+    }
+
+    /**
+     * POST /v1/accounts/{accountId}/logo with the image bytes in the multipart {@code file} part.
+     * The SDK detects the content type. Requires workspace credentials. Invalid uploads return
+     * 400, invalid credentials 401, insufficient access 403, missing workspace 404 and server errors 500.
+     * @param accountId workspace ID
+     * @param imageData PNG, JPEG or GIF bytes
+     * @param fileName uploaded filename, or null for {@code logo}
+     * @return stored logo data, e.g. {@code {"mime_type":"image/png","version":1797361154,
+     *         "updated_at":"2026-12-15T18:59:14Z"}}. MIME type and timestamp may be null.
+     * @throws ValidationException for an invalid account ID or unsupported image
+     */
+    public Map<String, Object> uploadLogoWithMetadata(String accountId, byte[] imageData, String fileName) {
         String id = pathSegment(accountId, "Account ID");
         if (imageData == null || imageData.length == 0) {
             throw new ValidationException("Logo image data is empty");
         }
         String name = fileName != null ? fileName : "logo";
         String contentType = detectImageContentType(imageData);
-        callVoid("Failed to upload account logo",
+        return callMap("Failed to upload account logo",
                 () -> http.postFile("/accounts/" + id + "/logo", "file", name, imageData, contentType));
     }
 
     /**
-     * Remove the workspace logo ({@code DELETE /accounts/{accountId}/logo}).
-     *
-     * <p><strong>HTTP:</strong> <code>DELETE /v1/accounts/{accountId}/logo</code>.
-     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
-     * <p>Wire parameters:</p><ul>
-     * <li><code>accountId</code> (path, required): Workspace account ID.</li>
-     * </ul>
-     * <p>Request body: none.</p>
-     * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
-     * optional fields may be absent or null.</p>
-     * <pre>{
-     *   "status": 200,
-     *   "message": ""
-     * }</pre>
-     * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
-     * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses:</p><ul>
-     * <li>200: Logo deleted.</li>
-     * <li>401: Missing or invalid credentials.</li>
-     * <li>500: Unexpected server error.</li>
-     * </ul>
-     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
-     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
-     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
-     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
+     * DELETE /v1/accounts/{accountId}/logo with workspace credentials and no body.
+     * Discards {@code {"status":200,"message":"","data":[]}}. Invalid credentials return
+     * 401, insufficient access 403, missing workspace 404 and server errors 500.
      *
      * @param accountId account ID
      */

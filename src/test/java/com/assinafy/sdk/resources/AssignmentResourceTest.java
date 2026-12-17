@@ -124,14 +124,16 @@ class AssignmentResourceTest {
                 .message("hi")
                 .expiresAt(expiresAt)
                 .copyReceivers(List.of("c"))
-                .reminder("weekly")
+                .reminder("weekly").requireScrollToEnd(false)
                 .build();
         Map<String, Object> body = AssignmentResource.buildAssignmentPayload(req, false);
 
         assertThat(body.get("message")).isEqualTo("hi");
         assertThat(body.get("expires_at")).isEqualTo(expiresAt);
         assertThat(body).containsEntry("copy_receiver_ids", List.of("c")).doesNotContainKey("copy_receivers");
-        assertThat(AssignmentResource.buildAssignmentPayload(req, true)).doesNotContainKey("copy_receiver_ids");
+        assertThat(body).containsEntry("require_scroll_to_end", false);
+        assertThat(AssignmentResource.buildAssignmentPayload(req, true))
+                .doesNotContainKeys("copy_receiver_ids", "require_scroll_to_end");
         assertThat(body.get("reminder")).isEqualTo("weekly");
     }
 
@@ -144,7 +146,7 @@ class AssignmentResourceTest {
 
         assertThat(body).doesNotContainKey("message");
         assertThat(body).doesNotContainKey("expires_at");
-        assertThat(body).doesNotContainKey("reminder");
+        assertThat(body).doesNotContainKeys("reminder", "require_scroll_to_end");
     }
 
     @Test
@@ -527,20 +529,20 @@ class AssignmentResourceTest {
     }
 
     @Test
-    void estimateCostOmitsCreateOnlySignerFields() {
+    void estimateCostPreservesSignerIdentityOrderAndEmbedding() {
         MockApiHttpClient mock = new MockApiHttpClient();
         mock.enqueue(200, "{\"status\":200,\"data\":{\"total_credits\":0.45}}");
         AssignmentResource resource = new AssignmentResource(mock, "acc");
         CreateAssignmentRequest request = CreateAssignmentRequest.builder()
                 .signers(List.of(SignerReference.builder()
-                        .id("s1").step(2).verificationMethod("Email").build()))
+                        .id("s1").step(1).embedded(true).verificationMethod("Email").build()))
                 .build();
 
         resource.estimateCost("doc-1", request);
 
         assertThat(mock.lastCaptured().getJsonBody())
                 .contains("\"verification_method\":\"Email\"")
-                .doesNotContain("\"id\"", "\"step\"");
+                .contains("\"id\":\"s1\"", "\"step\":1", "\"embedded\":true");
     }
 
     @Test

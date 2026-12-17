@@ -46,7 +46,8 @@ public class OkHttpApiClient implements ApiHttpClient {
     /** Routes where a second delivery of the same request changes the outcome. */
     private static final Pattern ONE_SHOT = Pattern.compile(
             "/oauth/(?:token|revoke)|/embed/sessions/[^/]+/exchange|/verify|/sign/certified-copy"
-                    + "|/signers/downloads/[^/]+/resend|/signers/identity-verification|/signers/certificate/complete"
+                    + "|/signers/downloads/[^/]+/resend|/signers/identity-verification|/signers/certificate/(?:start|complete)"
+                    + "|/documents/[^/]+/assignments/(?!estimate-cost$)[^/]+|/signers/documents/sign-multiple"
                     + "|/public/documents/[^/]+/send-token"
                     + "|/documents/[^/]+/assignments/[^/]+/signers/[^/]+/resend"
                     + "|/accounts/[^/]+/envelopes/[^/]+/signers/[^/]+/resend"

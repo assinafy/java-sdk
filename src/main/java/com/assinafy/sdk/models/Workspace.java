@@ -14,6 +14,18 @@ import java.util.Map;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Workspace {
 
+    @JsonProperty("require_mfa")
+    private Boolean requireMfa;
+
+    /** {@return the member login MFA requirement, or null if absent} */
+    public Boolean getRequireMfa() { return requireMfa; }
+
+    /**
+     * Sets the member login MFA requirement, or null if absent.
+     * @param value the member login MFA requirement, or null if absent
+     */
+    public void setRequireMfa(Boolean value) { requireMfa = value; }
+
     @JsonProperty("resource")
     private String resource;
 

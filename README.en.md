@@ -2,26 +2,26 @@
 
 *[Leia em português](README.md) · English*
 
-A thread-safe Java client for the 159 integration operations of the [Assinafy API](https://api.assinafy.com.br/v1/docs),
+A thread-safe Java client for the 160 integration operations of the [Assinafy API](https://api.assinafy.com.br/v1/docs),
 including documents, signatures, envelopes, templates, contracts, webhooks, OAuth 2.1, and signer-facing flows.
-Sign-in, passwords, two-factor and API keys stay in the Assinafy app; the SDK uses an API key or OAuth.
+Manage login credentials and API keys in the Assinafy app. The SDK uses an API key or OAuth.
 The [complete contract](docs/API_REFERENCE.md) documents every route, payload, response, and status.
 
 ## Requirements and installation
 
 - JDK 25 LTS (`>=25,<26`) and TLS 1.2 or later.
-- Maven 3.10.2 through the Maven Wrapper to build the project.
+- Maven 3.10.3 through the Maven Wrapper to build the project.
 - OkHttp and Jackson as runtime dependencies.
 
 ```xml
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.10.0</version>
+  <version>2.11.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.10.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.11.0")`.
 
 ## Complete signing flow
 
@@ -30,8 +30,6 @@ Use an API key to act on your own workspace. Keep credentials in environment var
 
 ```java
 import com.assinafy.sdk.AssinafyClient;
-import com.assinafy.sdk.models.Document;
-import com.assinafy.sdk.models.UploadAndRequestSignaturesResult;
 import com.assinafy.sdk.request.UploadAndRequestSignaturesRequest;
 
 import java.nio.file.Files;
@@ -39,21 +37,17 @@ import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.util.List;
 
-AssinafyClient client = AssinafyClient.create(
-    System.getenv("ASSINAFY_API_KEY"),
-    System.getenv("ASSINAFY_ACCOUNT_ID")
-);
+var client = AssinafyClient.create(System.getenv("ASSINAFY_API_KEY"), System.getenv("ASSINAFY_ACCOUNT_ID"));
 
-UploadAndRequestSignaturesResult result = client.uploadAndRequestSignatures(
+var result = client.uploadAndRequestSignatures(
     UploadAndRequestSignaturesRequest.builder()
+        .requireScrollToEnd(true)
         .fileData(Files.readAllBytes(Path.of("contract.pdf")))
         .fileName("contract.pdf")
-        .signers(List.of(
-            UploadAndRequestSignaturesRequest.SignerEntry.builder()
+        .signers(List.of(UploadAndRequestSignaturesRequest.SignerEntry.builder()
                 .name("Example Signer")
                 .email("signer@example.invalid")
-                .build()
-        ))
+                .build()))
         .message("Please sign this document")
         .expiresAt(OffsetDateTime.now().plusDays(7).toString())
         .build()
@@ -63,7 +57,7 @@ String documentId = result.getDocument().getId();
 String assignmentId = result.getAssignment().getId();
 
 // After the certification webhook:
-Document finalDocument = client.documents().details(documentId);
+var finalDocument = client.documents().details(documentId);
 if ("certificated".equals(finalDocument.getStatus())) {
     Files.write(Path.of("signed-contract.pdf"), client.documents().download(documentId));
     Files.write(Path.of("certificate.pdf"),
@@ -96,15 +90,17 @@ and track readiness through webhooks or `documents().waitUntilReady(id, maxWaitM
 
 | Verification | Requirement | Notification |
 |---|---|---|
-| `Email` | Valid email | zero or `Email` |
-| `Whatsapp` | E.164 number, such as `+15555550123` | zero or `Whatsapp` |
-| `DigitalCertificate` | Enabled feature, CPF/CNPJ, and `virtual` assignment | zero, `Email`, or `Whatsapp` |
-| `IdDocumentFaceMatchBasic` | Enabled feature, CPF, and explicit biometric consent | zero, `Email`, or `Whatsapp` |
-| `Bypass` | `VerificationBypass` feature; signs without a verification code | zero, `Email`, `Whatsapp`, or `Bypass` (no invitation) |
+| `Email` | Valid email | `Email` |
+| `Whatsapp` | E.164 number, such as `+15555550123` | `Whatsapp` |
+| `DigitalCertificate` | Enabled feature, CPF/CNPJ, and `virtual` assignment | `Email` or `Whatsapp` |
+| `IdDocumentFaceMatchBasic` | Enabled feature, CPF, and explicit biometric consent | `Email` or `Whatsapp` |
+| `Bypass` | `VerificationBypass` feature; signs without a verification code | `Email`, `Whatsapp`, or `Bypass` (no invitation) |
 
 Pass workspace signer IDs to `copyReceivers(...)` for certified copies.
 Each signer accepts at most one channel. `step` defines a contiguous order starting at 1; signers in
-the same step sign in parallel. Cost estimation accepts an explicitly empty notification list.
+the same step sign in parallel. An empty or omitted list can trigger automatic channel selection.
+With `requireScrollToEnd(true)`, the signing page waits for the end of the document. For a custom
+page, follow the [scroll declaration rules](docs/API_REFERENCE.md#signing-behavior).
 
 Biometrics require consent before `startIdentityVerification(accessCode, true)`. Do not log, store in
 browser storage, or alter the capture URL fragment. Evidence exists only during review and must not
@@ -140,8 +136,9 @@ Creating schedules requires an active paid plan or contract. A previously schedu
 
 Use `documents().listWatchers(...)` / `setWatchers(...)` for up to ten email contacts (no OAuth).
 `assignments().notificationHistory(...)` returns delivery/open times; opens are not proof of reading.
-`SignerReference.builder().signAs("Witness")` sets an assignment capacity on the certificate;
-read it with `assignments().signerCapacities(...)`. Envelope reminders have `envelopes().estimateResendCost(...)`.
+Use `signAs("Witness")` on assignments, template roles or envelope signers. For two capacities on an
+assignment, list the same ID twice with distinct capacities and matching settings, including in estimates.
+Read capacities with `assignments().signerCapacities(...)`. Envelope reminders have `envelopes().estimateResendCost(...)`.
 Set `.reminder("daily")` or `.reminder("weekly")` when creating a request or envelope. A signer stops automatic reminders with
 `signers().stopReminders(accessCode)`; manual reminders and the deadline notice continue. Full
 payloads are in the [reference](docs/API_REFERENCE.md#scheduling-watchers-and-delivery-tracking).
@@ -181,6 +178,8 @@ an endpoint after ten consecutive undelivered events.
 
 Set `teamId(...)` on uploads through the workflow or on template requests to restrict access from creation.
 Use `teams()` to manage membership and move documents or envelopes. OAuth uses `teams:read` and `teams:write`.
+`teams().moveTemplate(id, teamId)` requires `templates:write` for OAuth. Future documents inherit the team.
+Owners set member login policy with `UpdateWorkspaceRequest.builder().requireMfa(true)`.
 Use the owner’s API key for member access settings and `workspaces().getIdentity(accountId)`.
 Use `contracts().set(...)` for terms or amendments. Pass the last `updated_at` on changes to detect conflicts.
 `signers().setLanguage(code, "en")` saves the signer's preference. `acceptLanguage("en")` changes API messages.

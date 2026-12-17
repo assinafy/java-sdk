@@ -895,10 +895,24 @@ public class SignerResource extends BaseResource {
      * @throws ValidationException if the access code is blank, or the response carries no token
      */
     public String startCertificateSignature(String signerAccessCode) {
+        return startCertificateSignature(signerAccessCode, false);
+    }
+
+    /**
+     * Same wire contract as {@link #startCertificateSignature(String)}, with optional
+     * {@code scrolled_to_end=true}. Only declare scrolling after the signer reaches the end
+     * of every requested document. Missing a required declaration returns 400
+     * {@code ScrollToEndRequired}.
+     * @param signerAccessCode signer query credential
+     * @param scrolledToEnd whether the signing page observed scrolling to the end
+     * @return the Web PKI operation token the browser must sign
+     * @throws ValidationException if the access code is blank, or the response carries no token
+     */
+    public String startCertificateSignature(String signerAccessCode, boolean scrolledToEnd) {
         requireId(signerAccessCode, "Signer access code");
         String json = serialise(Map.of("signer-access-code", signerAccessCode));
         Map<String, Object> data = callMap("Failed to start certificate signature",
-                () -> http.post(withAccessCode("/signers/certificate/start", signerAccessCode), json));
+                () -> http.post(signingPath("/signers/certificate/start", signerAccessCode, scrolledToEnd), json));
         return requireStringField(data, "token", "Certificate signature start");
     }
 
@@ -930,6 +944,23 @@ public class SignerResource extends BaseResource {
      *         signer name
      */
     public String completeCertificateSignature(String signerAccessCode, String token) {
+        return completeCertificateSignature(signerAccessCode, token, false);
+    }
+
+    /**
+     * Same wire contract as {@link #completeCertificateSignature(String, String)}, with optional
+     * {@code scrolled_to_end=true}. Only declare scrolling after the signer reaches the end
+     * of every requested document. Missing a required declaration returns 400
+     * {@code ScrollToEndRequired}.
+     * @param signerAccessCode signer query credential
+     * @param token the Web PKI token from {@link #startCertificateSignature(String)}, after the
+     *              browser has signed it with the signer's certificate
+     * @param scrolledToEnd whether the signing page observed scrolling to the end
+     * @return the certificate holder's name as reported by the signature
+     * @throws ValidationException if the access code or token is blank, or the response carries no
+     *         signer name
+     */
+    public String completeCertificateSignature(String signerAccessCode, String token, boolean scrolledToEnd) {
         requireId(signerAccessCode, "Signer access code");
         requireId(token, "Certificate token");
         Map<String, Object> body = new LinkedHashMap<>();
@@ -937,7 +968,7 @@ public class SignerResource extends BaseResource {
         body.put("token", token);
         String json = serialise(body);
         Map<String, Object> data = callMap("Failed to complete certificate signature",
-                () -> http.post(withAccessCode("/signers/certificate/complete", signerAccessCode), json));
+                () -> http.post(signingPath("/signers/certificate/complete", signerAccessCode, scrolledToEnd), json));
         return requireStringField(data, "signerName", "Certificate signature completion");
     }
 
@@ -1549,11 +1580,27 @@ public class SignerResource extends BaseResource {
      * @return a map holding the API's empty success list: {@code {"data": []}}
      */
     public Map<String, Object> signMultiple(String signerAccessCode, List<String> documentIds) {
+        return signMultiple(signerAccessCode, documentIds, false);
+    }
+
+    /**
+     * Same wire contract as {@link #signMultiple(String, List)}, with optional
+     * {@code scrolled_to_end=true}. Only declare scrolling after the signer reaches the end
+     * of every requested document. Missing a required declaration returns 400
+     * {@code ScrollToEndRequired}.
+     * @param signerAccessCode signer query credential
+     * @param documentIds document IDs, forwarded as supplied (an empty list or blank entries reach the
+     *        API, which validates them); only a null list or null element is rejected locally
+     * @param scrolledToEnd whether the signing page observed scrolling to the end
+     * @return a map holding the API's empty success list: {@code {"data": []}}
+     */
+    public Map<String, Object> signMultiple(String signerAccessCode, List<String> documentIds,
+                                            boolean scrolledToEnd) {
         requireId(signerAccessCode, "Signer access code");
         validateDocumentIds(documentIds);
         String json = serialise(Map.of("document_ids", documentIds));
         return callMap("Failed to sign multiple documents",
-                () -> http.put(withAccessCode("/signers/documents/sign-multiple", signerAccessCode), json));
+                () -> http.put(signingPath("/signers/documents/sign-multiple", signerAccessCode, scrolledToEnd), json));
     }
 
     /**

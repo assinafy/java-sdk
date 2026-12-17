@@ -42,6 +42,7 @@ class ScheduledSendResourceTest {
         var http = new MockApiHttpClient().enqueue(200, RESPONSE);
         var request = assignment();
         request.setCopyReceivers(List.of("copy"));
+        request.setRequireScrollToEnd(true);
         Instant sendAt = Instant.now().plusSeconds(86400);
         request.setExpiresAt(sendAt.plusSeconds(10800).toString());
         var result = new ScheduledSendResource(http, "account").createAssignment("d/a", request, sendAt);
@@ -52,6 +53,7 @@ class ScheduledSendResourceTest {
         assertThat(http.lastCaptured().getPath()).isEqualTo("/documents/d%2Fa/scheduled-sends");
         var body = new ObjectMapper().readTree(http.lastCaptured().getJsonBody());
         assertThat(body.get("copy_receiver_ids").get(0).asText()).isEqualTo("copy");
+        assertThat(body.get("require_scroll_to_end").booleanValue()).isTrue();
         assertThat(body.has("copy_receivers")).isFalse();
         assertThat(body.get("send_at").asText()).isEqualTo(sendAt.toString());
         assertThat(body.get("expires_at").asText()).isEqualTo(request.getExpiresAt());
@@ -67,12 +69,14 @@ class ScheduledSendResourceTest {
         var http = new MockApiHttpClient().enqueue(200, RESPONSE.replace("assignment", "envelope"));
         Instant sendAt = Instant.now().plusSeconds(86400);
         var request = envelope();
+        request.getSigners().getFirst().setSignAs("Witness");
         assertThat(new ScheduledSendResource(http, "default").createEnvelope(request, sendAt, "a/b").getType())
                 .isEqualTo("envelope");
         assertThat(http.lastCaptured().getPath()).isEqualTo("/accounts/a%2Fb/scheduled-sends");
         var body = new ObjectMapper().readTree(http.lastCaptured().getJsonBody());
         assertThat(body.get("documents").get(0).get("signer_ids").get(0).asText()).isEqualTo("signer");
         assertThat(body.get("max_total_credits").decimalValue()).isEqualByComparingTo("1.25");
+        assertThat(body.at("/signers/0/sign_as").asText()).isEqualTo("Witness");
         assertThat(body.get("reminder").asText()).isEqualTo("weekly");
         assertThat(body.get("send_at").asText()).isEqualTo(sendAt.toString());
     }
@@ -111,7 +115,7 @@ class ScheduledSendResourceTest {
         assertThatThrownBy(() -> resource.createEnvelope(envelope, later)).isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> resource.createAssignment("doc", null, later)).isInstanceOf(ValidationException.class);
         var capacityEnvelope = envelope();
-        capacityEnvelope.getSigners().getFirst().setSignAs("Witness");
+        capacityEnvelope.getSigners().getFirst().setSignAs("witness");
         assertThatThrownBy(() -> resource.createEnvelope(capacityEnvelope, later)).isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> new EnvelopeResource(http, "account").estimateCost(capacityEnvelope)).isInstanceOf(ValidationException.class);
         request.setExpiresAt(null);

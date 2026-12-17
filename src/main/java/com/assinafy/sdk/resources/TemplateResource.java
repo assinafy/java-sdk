@@ -62,6 +62,9 @@ public class TemplateResource extends BaseResource {
      * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
+     * <li>{@code status}: comma-separated New, Uploading, Uploaded, Processing, Ready or Failed.</li>
+     * <li>{@code tags}: comma-separated IDs. A match must have every tag.</li>
+     * <li>{@code sort}: name or updated_at, prefixed with a minus for descending (default -updated_at).</li>
      * <li><code>search</code> (query, optional): Search term.</li>
      * <li><code>page</code> (query, optional): Page number.</li>
      * <li><code>per-page</code> (query, optional): 20 by default, at most 50; a larger value returns 50.</li>
@@ -79,7 +82,8 @@ public class TemplateResource extends BaseResource {
      *       "name": "template.pdf",
      *       "document_name": null,
      *       "message": null,
-     *       "status": "ready",
+     *       "status": "Ready",
+     *       "team_id": null,
      *       "pages": [
      *         {
      *           "id": "id_example",
@@ -129,7 +133,7 @@ public class TemplateResource extends BaseResource {
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
      * <p>Documented HTTP statuses: 200 A page of templates (default_document_tags omitted in the
-     * list); 401 Missing or invalid credentials; 500 Unexpected server error. Non-2xx HTTP or
+     * list); 400 Invalid status; 401 Missing or invalid credentials; 403 Insufficient permissions; 500 Unexpected server error. Non-2xx HTTP or
      * numeric envelope statuses raise <code>ApiException</code>; 401/403 raise
      * <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
      * failures raise <code>NetworkException</code>. Invalid local arguments raise

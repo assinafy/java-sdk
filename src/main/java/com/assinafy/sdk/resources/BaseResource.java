@@ -443,6 +443,10 @@ public abstract class BaseResource {
         return path + sep + "signer-access-code=" + encode(signerAccessCode);
     }
 
+    static String signingPath(String path, String signerAccessCode, boolean scrolledToEnd) {
+        return withAccessCode(path, signerAccessCode) + (scrolledToEnd ? "&scrolled_to_end=true" : "");
+    }
+
     /**
      * Build the query shared by account and user document-statistics endpoints.
      *

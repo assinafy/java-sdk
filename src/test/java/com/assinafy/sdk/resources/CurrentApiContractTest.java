@@ -18,6 +18,40 @@ import static org.assertj.core.api.Assertions.*;
 
 class CurrentApiContractTest {
     @Test
+    void requestsScrollInformationIndependentlyOfEnvelopeMembership() {
+        var http = new MockApiHttpClient()
+                .enqueue(200, "{\"status\":200,\"data\":{\"require_scroll_to_end\":false}}")
+                .enqueue(200, "{\"status\":200,\"data\":{\"require_scroll_to_end\":true}}");
+        var assignments = new AssignmentResource(http);
+        assertThat(assignments.getForSignerTyped("c", null, null, false, true).getRequireScrollToEnd()).isFalse();
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/sign?signer-access-code=c&expand=require_scroll_to_end");
+        assertThat(assignments.getForSignerTyped("c", null, "d", true, true).getRequireScrollToEnd()).isTrue();
+        assertThat(http.lastCaptured().getPath())
+                .isEqualTo("/sign?signer-access-code=c&document_id=d&expand=envelope,require_scroll_to_end");
+    }
+
+    @Test
+    void sendsScrollDeclarationOnlyOnExplicitSignatureRequests() {
+        var http = new MockApiHttpClient()
+                .enqueue(200, "{\"status\":200,\"data\":{}}")
+                .enqueue(200, "{\"status\":200,\"data\":[]}")
+                .enqueue(200, "{\"status\":200,\"data\":{\"token\":\"op\"}}")
+                .enqueue(200, "{\"status\":200,\"data\":{\"signerName\":\"Signer\"}}");
+        var signers = new SignerResource(http);
+        String query = "?signer-access-code=c%2B&scrolled_to_end=true";
+        new AssignmentResource(http).sign("d", "a", "c+", List.of(), true);
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/documents/d/assignments/a" + query);
+        assertThat(http.lastCaptured().getJsonBody()).isEqualTo("[]");
+        signers.signMultiple("c+", List.of("d"), true);
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/signers/documents/sign-multiple" + query);
+        assertThat(http.lastCaptured().getJsonBody()).isEqualTo("{\"document_ids\":[\"d\"]}");
+        assertThat(signers.startCertificateSignature("c+", true)).isEqualTo("op");
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/signers/certificate/start" + query);
+        assertThat(signers.completeCertificateSignature("c+", "op", true)).isEqualTo("Signer");
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/signers/certificate/complete" + query);
+    }
+
+    @Test
     void rejectsMalformedDownloadTokensBeforeSending() {
         var http = new MockApiHttpClient();
         var signers = new SignerResource(http);
@@ -197,14 +231,16 @@ class CurrentApiContractTest {
         assertThat(json.get("max_total_credits").decimalValue()).isEqualByComparingTo("1.25");
         assertThat(json.get("signers").get(0).get("embedded").booleanValue()).isTrue();
         var template = CreateDocumentFromTemplateRequest.builder()
-                .signers(List.of(TemplateSigner.builder().id("s").roleId("r").embedded(true).build()))
+                .signers(List.of(TemplateSigner.builder().id("s").roleId("r").embedded(true).signAs("Party").build()))
                 .teamId("team").maxTotalCredits(BigDecimal.ZERO).build();
         var docs = new DocumentResource(http, "account");
         docs.createFromTemplate("t/a", template, null, "template-key");
         assertThat(http.lastCaptured().getPath()).isEqualTo("/accounts/account/templates/t%2Fa/documents");
         assertThat(http.lastCaptured().getIdempotencyKey()).isEqualTo("template-key");
         assertThat(http.lastCaptured().getJsonBody()).contains("\"team_id\":\"team\"", "\"embedded\":true", "\"max_total_credits\":0");
+        assertThat(http.lastCaptured().getJsonBody()).contains("\"sign_as\":\"Party\"");
         docs.estimateCostFromTemplate("template", template);
+        assertThat(http.lastCaptured().getJsonBody()).contains("\"sign_as\":\"Party\"");
         assertThat(http.lastCaptured().getJsonBody()).doesNotContain("team_id", "embedded", "max_total_credits", "\"id\"");
         template.setMaxTotalCredits(new BigDecimal("-1"));
         assertThatThrownBy(() -> docs.createFromTemplate("template", template)).isInstanceOf(ValidationException.class);

@@ -8,6 +8,17 @@ import java.util.Map;
  */
 public class UploadAndRequestSignaturesRequest {
 
+    private Boolean requireScrollToEnd;
+
+    /** {@return whether each signer must scroll to the end before signing (null omits the option)} */
+    public Boolean getRequireScrollToEnd() { return requireScrollToEnd; }
+
+    /**
+     * Sets whether each signer must scroll to the end before signing (null omits the option).
+     * @param value whether each signer must scroll to the end before signing (null omits the option)
+     */
+    public void setRequireScrollToEnd(Boolean value) { requireScrollToEnd = value; }
+
     private String teamId;
 
     /** {@return the team ID, or null for workspace-wide visibility} */
@@ -375,6 +386,13 @@ public class UploadAndRequestSignaturesRequest {
          * @return this builder
          */
         public Builder copyReceivers(List<String> receivers) { req.setCopyReceivers(receivers); return this; }
+
+        /**
+         * Sets whether each signer must scroll to the end before signing (null omits the option).
+         * @param value whether each signer must scroll to the end before signing (null omits the option)
+         * @return this builder
+         */
+        public Builder requireScrollToEnd(Boolean value) { req.setRequireScrollToEnd(value); return this; }
 
         /**
          * Sets the account ID for the object being built.

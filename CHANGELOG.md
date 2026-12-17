@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-17
+
+### Added
+
+- Move templates with `teams().moveTemplate(...)`. New documents inherit the template's team.
+  Bulk team moves return the number of templates moved.
+- Set `requireScrollToEnd(true)` on assignments, scheduled assignments and the upload workflow.
+  Read the requirement on signer views and submit the scroll declaration with individual,
+  bulk or digital certificate signatures.
+- Assign signing capacities to template roles and envelope signers. One contact can sign
+  an assignment in two capacities with a single signature.
+- Read and update the workspace MFA policy. Use `uploadLogoWithMetadata` for the stored
+  image type, version and update time.
+
+### Fixed
+
+- Assignment estimates preserve contact IDs, signing order and embedded settings so that
+  two capacities for one contact can be priced together.
+- The default transport no longer repeats individual, bulk or certificate signing requests.
+
+Migration: Include the trailing `templates` component in `TeamMoveResult` record patterns.
+The two-argument constructor remains available. Supply valid signer steps and embedded
+settings on estimates, which now validate them as on creation.
+
 ## [2.10.0] - 2026-12-14
 
 ### Added

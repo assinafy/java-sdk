@@ -14,9 +14,9 @@ import java.util.List;
  * {@code notification_methods} array contains one channel matching Email/WhatsApp verification;
  * DigitalCertificate, IdDocumentFaceMatchBasic and Bypass permit either, and a Bypass signer may
  * also name {@code Bypass} (no invitation). Null lets the API infer delivery
- * defaults; an empty array requests no notification. Signing steps are all-or-none and
+ * defaults. The SDK forwards an empty array unchanged. The API can infer a channel from it. Signing steps are all-or-none and
  * contiguous from 1. A digital-certificate signer requires {@code method: virtual} and is alone
- * in its step. Envelopes do not accept steps or signing capacities.
+ * in its step. Envelope signers have one capacity across all their documents and no steps.
  *
  * @see com.assinafy.sdk.resources.AssignmentResource#create(String, CreateAssignmentRequest)
  * @see com.assinafy.sdk.resources.EnvelopeResource#create(CreateEnvelopeRequest)
@@ -199,7 +199,7 @@ public class SignerReference {
     @JsonProperty("sign_as")
     private String signAs;
 
-    /** Assignment signing capacity printed on the certificate; null means Sign. Envelopes do not accept this field.
+    /** Assignment signing capacity printed on the certificate; null means Sign.
      * @return the sign_as value, or null when absent
      */
     public String getSignAs() { return signAs; }

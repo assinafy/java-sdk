@@ -212,7 +212,8 @@ public class AssinafyClient {
      * reused by email); (4) persist a supplied CPF/CNPJ through the signer's documented
      * {@code government_id} update; (5) create a {@code virtual} assignment for those signers,
      * which sends the signature-request notifications. WhatsApp-only entries automatically use
-     * WhatsApp for verification and notification.
+     * WhatsApp for verification and notification. The assignment receives the optional
+     * {@code require_scroll_to_end} flag unchanged.
      *
      * <p>This method has externally-visible side effects (it creates signer resources and dispatches
      * notifications) and blocks by default. At least one signer is required. If a step after upload
@@ -338,6 +339,7 @@ public class AssinafyClient {
                     .message(request.getMessage())
                     .expiresAt(request.getExpiresAt())
                     .copyReceivers(request.getCopyReceivers())
+                    .requireScrollToEnd(request.getRequireScrollToEnd())
                     .build();
 
             Assignment assignment;

@@ -9,6 +9,18 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class UpdateWorkspaceRequest {
 
+    @JsonProperty("require_mfa")
+    private Boolean requireMfa;
+
+    /** {@return the member login MFA requirement, or null to leave it unchanged} */
+    public Boolean getRequireMfa() { return requireMfa; }
+
+    /**
+     * Sets the member login MFA requirement, or null to leave it unchanged.
+     * @param value the member login MFA requirement, or null to leave it unchanged
+     */
+    public void setRequireMfa(Boolean value) { requireMfa = value; }
+
     @JsonProperty("name")
     private String name;
 
@@ -135,6 +147,13 @@ public class UpdateWorkspaceRequest {
          * @return this builder
          */
         public Builder notificationSenderType(String type) { req.setNotificationSenderType(type); return this; }
+
+        /**
+         * Sets the member login MFA requirement, or null to leave it unchanged.
+         * @param value the member login MFA requirement, or null to leave it unchanged
+         * @return this builder
+         */
+        public Builder requireMfa(Boolean value) { req.setRequireMfa(value); return this; }
 
         /**
          * Builds the configured workspace-update request.

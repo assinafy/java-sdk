@@ -46,7 +46,7 @@ class AssinafyClientWorkflowTest {
                         .fileName("c.pdf")
                         .signers(List.of(SignerEntry.builder()
                                 .name("Maria").whatsappPhoneNumber("+15555550123").build()))
-                        .copyReceivers(List.of("receiver"))
+                        .copyReceivers(List.of("receiver")).requireScrollToEnd(true)
                         .message("Please sign")
                         .waitForReady(true)
                         .build());
@@ -68,6 +68,7 @@ class AssinafyClientWorkflowTest {
                 .contains("\"method\":\"virtual\"")
                 .contains("\"verification_method\":\"Whatsapp\"")
                 .contains("\"notification_methods\":[\"Whatsapp\"]")
+                .contains("\"require_scroll_to_end\":true")
                 .contains("\"copy_receiver_ids\":[\"receiver\"]")
                 .contains("sig1");
     }

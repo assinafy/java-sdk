@@ -7,9 +7,66 @@ import com.assinafy.sdk.request.SignerReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import java.util.List;
+import java.util.Map;
 import static org.assertj.core.api.Assertions.*;
 
 class DocumentDeliveryTest {
+    @Test
+    void oneCertificateCanCoverTwoCapacitiesInOneStep() throws Exception {
+        var signers = List.of("Party", "Witness").stream().map(capacity -> SignerReference.builder()
+                .id("s").verificationMethod("DigitalCertificate").step(1).signAs(capacity).build()).toList();
+        var request = CreateAssignmentRequest.builder().signers(signers).build();
+        var http = new MockApiHttpClient().enqueue(200, "{\"status\":200,\"data\":{}}")
+                .enqueue(200, "{\"status\":200,\"data\":{\"id\":\"a\"}}");
+        var resource = new AssignmentResource(http);
+        resource.estimateCost("d", request);
+        resource.create("d", request);
+        var mapper = new ObjectMapper();
+        var expected = mapper.readTree("""
+                [{"id":"s","step":1,"verification_method":"DigitalCertificate","sign_as":"Party"},
+                 {"id":"s","step":1,"verification_method":"DigitalCertificate","sign_as":"Witness"}]
+                """);
+        for (var call : http.getCaptured()) {
+            assertThat(mapper.readTree(call.getJsonBody()).get("signers")).isEqualTo(expected);
+        }
+    }
+
+    @Test
+    void rejectsMismatchedOrExcessCapacitiesLocally() {
+        var http = new MockApiHttpClient();
+        var resource = new AssignmentResource(http);
+        var first = SignerReference.builder().id("s").signAs("Party").build();
+        var second = SignerReference.builder().id("s").signAs("Witness").build();
+        for (var signers : List.of(List.of(first, first), List.of(first, second, first),
+                List.of(first, SignerReference.ofId("s")),
+                List.of(first, SignerReference.builder().id("S ").signAs("Witness").build()),
+                List.of(first, SignerReference.builder().id("s").signAs("Witness").embedded(true).build()),
+                List.of(first, SignerReference.builder().id("s").signAs("Witness").step(1).build()))) {
+            var request = CreateAssignmentRequest.builder().signers(signers).build();
+            assertThatThrownBy(() -> resource.create("d", request)).isInstanceOf(ValidationException.class);
+        }
+        assertThat(http.capturedCount()).isZero();
+    }
+
+    @Test
+    void collectRequiresAFieldForEachCapacityIncludingOnEstimates() {
+        var signers = List.of("Party", "Witness").stream().map(capacity ->
+                SignerReference.builder().id("s").signAs(capacity).build()).toList();
+        var request = CreateAssignmentRequest.builder().method("collect").signers(signers).build();
+        var http = new MockApiHttpClient().enqueue(200, "{\"status\":200,\"data\":{\"id\":\"a\"}}");
+        var resource = new AssignmentResource(http);
+        var geometry = Map.of("left", 0, "top", 0, "width", 10, "height", 15, "fontSize", 12);
+        var fields = signers.stream().map(s -> Map.of("signer_id", "s", "field_id", "f",
+                "display_settings", geometry, "sign_as", s.getSignAs())).toList();
+        request.setEntries(List.of(Map.of("page_id", "p", "fields", List.of(fields.getFirst()))));
+        assertThatThrownBy(() -> resource.create("d", request)).isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> resource.estimateCost("d", request)).isInstanceOf(ValidationException.class);
+        assertThat(http.capturedCount()).isZero();
+        request.setEntries(List.of(Map.of("page_id", "p", "fields", fields)));
+        resource.create("d", request);
+        assertThat(http.lastCaptured().getJsonBody()).contains("\"sign_as\":\"Witness\"", "\"sign_as\":\"Party\"");
+    }
+
     @Test
     void capacitiesAreValidatedAndIncludedInCreationAndEstimates() throws Exception {
         for (String capacity : SigningRules.SIGNER_CAPACITIES) {
@@ -24,7 +81,7 @@ class DocumentDeliveryTest {
             for (var call : http.getCaptured()) {
                 assertThat(mapper.readTree(call.getJsonBody()).get("signers").get(0).get("sign_as").asText()).isEqualTo(capacity);
             }
-            assertThat(mapper.readTree(http.lastCaptured().getJsonBody()).get("signers").get(0).has("id")).isFalse();
+            assertThat(mapper.readTree(http.lastCaptured().getJsonBody()).get("signers").get(0).get("id").asText()).isEqualTo("signer");
         }
         var http = new MockApiHttpClient();
         var request = CreateAssignmentRequest.builder().signers(List.of(SignerReference.builder().id("s").signAs("witness").build())).build();

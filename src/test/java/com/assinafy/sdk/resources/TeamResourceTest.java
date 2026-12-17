@@ -38,6 +38,16 @@ class TeamResourceTest {
     }
 
     @Test
+    void movesTemplatesIncludingAnExplicitNullDestination() throws Exception {
+        respond("{\"id\":\"tpl\",\"team_id\":\"t\"}");
+        assertThat(teams.moveTemplate("tpl/x", "t", "other").getTeamId()).isEqualTo("t");
+        sent("PUT", "/accounts/other/templates/tpl%2Fx/team", "{\"team_id\":\"t\"}");
+        respond("{\"id\":\"tpl\",\"team_id\":null}");
+        assertThat(teams.moveTemplate("tpl", null).getTeamId()).isNull();
+        sent("PUT", "/accounts/a%2Fb/templates/tpl/team", "{\"team_id\":null}");
+    }
+
+    @Test
     void listsCreatesAndPartiallyUpdatesTeams() throws Exception {
         assertThat(OAuthScope.fromValue("teams:read")).isEqualTo(OAuthScope.TEAMS_READ);
         assertThat(OAuthScope.TEAMS_WRITE.getValue()).isEqualTo("teams:write");
@@ -63,10 +73,11 @@ class TeamResourceTest {
         respond("{\"deleted\":true}");
         teams.deleteAndMove("t", "other&x");
         sent("DELETE", "/accounts/a%2Fb/teams/t?team_id=other%26x", null);
-        respond("{\"documents\":4,\"envelopes\":1}");
+        respond("{\"documents\":4,\"envelopes\":1,\"templates\":2}");
         var counts = teams.moveAll("t", null);
         assertThat(counts.documents()).isEqualTo(4);
         assertThat(counts.envelopes()).isOne();
+        assertThat(counts.templates()).isEqualTo(2);
         sent("PUT", "/accounts/a%2Fb/teams/t/move", "{\"team_id\":null}");
     }
 
@@ -104,6 +115,7 @@ class TeamResourceTest {
     @Test
     void rejectsInvalidInputBeforeSending() {
         for (Runnable action : List.<Runnable>of(
+                () -> teams.moveTemplate("..", null), () -> teams.moveTemplate("tpl", " "),
                 () -> teams.create(null, "sender"), () -> teams.create("a".repeat(65), null),
                 () -> teams.create("Legal", ""), () -> teams.update("t", null, null),
                 () -> teams.addMembers("t", List.of()), () -> teams.addMembers("t", List.of(" ")),

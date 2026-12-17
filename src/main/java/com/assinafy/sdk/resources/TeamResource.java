@@ -9,6 +9,7 @@ import com.assinafy.sdk.models.Team;
 import com.assinafy.sdk.models.TeamCredentialReach;
 import com.assinafy.sdk.models.TeamMembersResult;
 import com.assinafy.sdk.models.TeamMoveResult;
+import com.assinafy.sdk.models.Template;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -156,7 +157,7 @@ public final class TeamResource extends BaseResource {
      * @param teamId source team
      * @param targetTeamId another team ID, or null for workspace-wide visibility
      * @param accountId workspace ID or null for the default
-     * @return moved counts, e.g. {@code {"documents":2,"envelopes":1}}
+     * @return moved counts, e.g. {@code {"documents":2,"envelopes":1,"templates":3}}
      */
     public TeamMoveResult moveAll(String teamId, String targetTeamId, String accountId) {
         String body = moveBody(teamId, targetTeamId);
@@ -246,6 +247,32 @@ public final class TeamResource extends BaseResource {
     public DocumentEnvelope moveEnvelope(String envelopeId, String teamId, String accountId) {
         String path = accountPath(accountId) + "/envelopes/" + pathSegment(envelopeId, "Envelope ID") + "/team";
         return call("Failed to move envelope", () -> http.put(path, moveBody(null, teamId)), DocumentEnvelope.class);
+    }
+
+    /**
+     * Uses the configured workspace. See {@link #moveTemplate(String, String, String)}.
+     * @param templateId template to move
+     * @param teamId team ID or null for workspace-wide visibility (owners only)
+     * @return updated template
+     */
+    public Template moveTemplate(String templateId, String teamId) {
+        return moveTemplate(templateId, teamId, null);
+    }
+
+    /**
+     * PUT /v1/accounts/{accountId}/templates/{templateId}/team with {@code {"team_id":"t"}}
+     * or {@code {"team_id":null}}. Future documents inherit the team. Existing documents stay put.
+     * Owners may move any template. Its creator may file it in a team they belong to.
+     * OAuth requires {@code templates:write}. Invalid destinations return 400, invalid credentials
+     * 401, permission or plan restrictions 403, hidden or missing templates 404 and server errors 500.
+     * @param templateId template to move
+     * @param teamId team ID or null for workspace-wide visibility (owners only)
+     * @param accountId workspace ID or null for the configured workspace
+     * @return updated template, e.g. {@code {"id":"tpl","team_id":"t","name":"Agreement"}}
+     */
+    public Template moveTemplate(String templateId, String teamId, String accountId) {
+        String path = accountPath(accountId) + "/templates/" + pathSegment(templateId, "Template ID") + "/team";
+        return call("Failed to move template", () -> http.put(path, moveBody(null, teamId)), Template.class);
     }
 
     /**

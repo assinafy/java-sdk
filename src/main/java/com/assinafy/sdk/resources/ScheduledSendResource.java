@@ -33,7 +33,8 @@ public class ScheduledSendResource extends BaseResource {
     public ScheduledSendResource(ApiHttpClient http, String defaultAccountId) { super(http, defaultAccountId); }
 
     /**
-     * Schedule an assignment.
+     * Schedule an assignment. The optional JSON boolean {@code require_scroll_to_end}
+     * is applied at execution. Each contact may sign in two capacities as on direct creation.
      *
      * <p>Keeps a <strong>Create assignment</strong> request and makes it at <code>send_at</code>,
      * as the member who scheduled it, through the same checks and charges as <strong>Create
@@ -78,6 +79,7 @@ public class ScheduledSendResource extends BaseResource {
      *   "expires_at": "2026-12-08T12:00:00Z",
      *   "copy_receiver_ids": [],
      *   "max_total_credits": 1,
+     *   "require_scroll_to_end": true,
      *   "reminder": "weekly"
      * }</pre>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented
@@ -169,6 +171,7 @@ public class ScheduledSendResource extends BaseResource {
      *   "message": "Please sign",
      *   "signers": [
      *     {
+     *       "sign_as": "Witness",
      *       "id": "615605f50e968054a5b7c9b8",
      *       "verification_method": "Email",
      *       "notification_methods": [

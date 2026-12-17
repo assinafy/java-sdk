@@ -2,15 +2,19 @@ package com.assinafy.sdk.resources;
 
 import com.assinafy.sdk.exceptions.ValidationException;
 import com.assinafy.sdk.models.enums.AssignmentMethod;
+import com.assinafy.sdk.request.SignerReference;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.math.BigDecimal;
 
 /**
  * Signer rules shared by assignments, envelopes, scheduled sends and template documents: the
@@ -111,13 +115,68 @@ final class SigningRules {
         return count;
     }
 
-    /**
-     * One signer's ordering inputs, decoupled from the request DTO that supplied them.
-     *
-     * @param step requested signing step, or {@code null} when the caller sends no order
-     * @param verificationMethod requested verification method, or {@code null}
-     */
-    record Placement(Integer step, String verificationMethod) {}
+    static void validateCapacity(String capacity) {
+        if (capacity != null && !SIGNER_CAPACITIES.contains(capacity)) {
+            throw new ValidationException("Unsupported signer capacity");
+        }
+    }
+
+    // One contact in two capacities occupies a single signing step and verifies once.
+    static void validateAssignmentSigners(List<SignerReference> signers, String method,
+                                          List<Object> entries, boolean estimate) {
+        var contacts = new HashMap<String, SignerReference>();
+        var pairs = new HashMap<String, Set<String>>();
+        var distinct = new ArrayList<SignerReference>();
+        for (var signer : signers) {
+            String id = signer.getId();
+            if (id == null || (estimate && signer.getSignAs() == null)) {
+                distinct.add(signer);
+                continue;
+            }
+            var first = contacts.putIfAbsent(id.strip().toLowerCase(Locale.ROOT), signer);
+            if (first == null) {
+                distinct.add(signer);
+                continue;
+            }
+            if (!id.equals(first.getId()) || pairs.containsKey(id)
+                    || first.getSignAs() == null || signer.getSignAs() == null
+                    || first.getSignAs().equals(signer.getSignAs())
+                    || !Objects.equals(first.getStep(), signer.getStep())
+                    || Boolean.TRUE.equals(first.getEmbedded()) != Boolean.TRUE.equals(signer.getEmbedded())
+                    || !Objects.requireNonNullElse(first.getVerificationMethod(), "Email")
+                            .equals(Objects.requireNonNullElse(signer.getVerificationMethod(), "Email"))
+                    || !Objects.equals(first.getNotificationMethods(), signer.getNotificationMethods())) {
+                throw new ValidationException("A repeated signer needs two distinct capacities and matching signing settings");
+            }
+            pairs.put(id, Set.of(first.getSignAs(), signer.getSignAs()));
+        }
+        validateDigitalCertificateMethod(method, distinct);
+        validateSigningOrder(distinct);
+        if (AssignmentMethod.COLLECT.getValue().equals(method)) {
+            if (!estimate) {
+                var ids = new HashSet<String>();
+                for (var signer : distinct) ids.add(signer.getId());
+                validateEntries(entries, ids, true);
+            }
+            if (!pairs.isEmpty()) validateCapacityFields(entries, pairs);
+        }
+    }
+
+    private static void validateCapacityFields(List<Object> entries, Map<String, Set<String>> pairs) {
+        var placed = new HashMap<String, Set<String>>();
+        for (Object entry : entries) {
+            if (!(entry instanceof Map<?, ?> page) || !(page.get("fields") instanceof List<?> fields)) continue;
+            for (Object item : fields) {
+                if (!(item instanceof Map<?, ?> field) || !(field.get("signer_id") instanceof String id)
+                        || !pairs.containsKey(id)) continue;
+                if (!(field.get("sign_as") instanceof String capacity) || !pairs.get(id).contains(capacity)) {
+                    throw new ValidationException("Each field of a dual-capacity signer must specify one of their capacities");
+                }
+                placed.computeIfAbsent(id, key -> new HashSet<>()).add(capacity);
+            }
+        }
+        if (!placed.equals(pairs)) throw new ValidationException("Each signing capacity requires a field");
+    }
 
     /**
      * Validate an assignment {@code method} value.
@@ -166,16 +225,16 @@ final class SigningRules {
      * the supplied steps are contiguous from 1, and a digital-certificate signer is alone in its
      * step.
      *
-     * @param placements one entry per signer, in request order
+     * @param signers one entry per signer, in request order
      * @throws ValidationException if the signing order is invalid
      */
-    static void validateSigningOrder(List<Placement> placements) {
+    private static void validateSigningOrder(List<SignerReference> signers) {
         boolean anyStep = false;
         boolean missingStep = false;
         Set<Integer> steps = new HashSet<>();
         Map<Integer, Integer> signersPerStep = new HashMap<>();
-        for (Placement placement : placements) {
-            Integer step = placement.step();
+        for (SignerReference signer : signers) {
+            Integer step = signer.getStep();
             anyStep |= step != null;
             missingStep |= step == null;
             signersPerStep.merge(step != null ? step : 1, 1, Integer::sum);
@@ -189,9 +248,9 @@ final class SigningRules {
                 throw new ValidationException("Signer steps must be contiguous starting at 1");
             }
         }
-        for (Placement placement : placements) {
-            if (DIGITAL_CERTIFICATE.equals(placement.verificationMethod())
-                    && signersPerStep.get(placement.step() != null ? placement.step() : 1) > 1) {
+        for (SignerReference signer : signers) {
+            if (DIGITAL_CERTIFICATE.equals(signer.getVerificationMethod())
+                    && signersPerStep.get(signer.getStep() != null ? signer.getStep() : 1) > 1) {
                 throw new ValidationException("A DigitalCertificate signer must be alone in its step");
             }
         }
@@ -201,13 +260,13 @@ final class SigningRules {
      * Reject a certificate signer unless the assignment is known to be virtual.
      *
      * @param method effective assignment method, or {@code null} when the API derives it
-     * @param placements one entry per signer
+     * @param signers one entry per signer
      * @throws ValidationException if a certificate signer could receive an unusable assignment
      */
-    static void validateDigitalCertificateMethod(String method, List<Placement> placements) {
+    private static void validateDigitalCertificateMethod(String method, List<SignerReference> signers) {
         if (AssignmentMethod.VIRTUAL.getValue().equals(method)
-                || placements.stream().noneMatch(
-                        placement -> DIGITAL_CERTIFICATE.equals(placement.verificationMethod()))) {
+                || signers.stream().noneMatch(
+                        signer -> DIGITAL_CERTIFICATE.equals(signer.getVerificationMethod()))) {
             return;
         }
         Map<String, Object> errors = new HashMap<>();

@@ -12,6 +12,18 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class CreateAssignmentRequest {
 
+    @JsonProperty("require_scroll_to_end")
+    private Boolean requireScrollToEnd;
+
+    /** {@return whether each signer must scroll to the end before signing (null omits the option)} */
+    public Boolean getRequireScrollToEnd() { return requireScrollToEnd; }
+
+    /**
+     * Sets whether each signer must scroll to the end before signing (null omits the option).
+     * @param value whether each signer must scroll to the end before signing (null omits the option)
+     */
+    public void setRequireScrollToEnd(Boolean value) { requireScrollToEnd = value; }
+
     @JsonProperty("method")
     private String method;
 
@@ -217,6 +229,13 @@ public class CreateAssignmentRequest {
          * @return this builder
          */
         public Builder reminder(String reminder) { req.setReminder(reminder); return this; }
+
+        /**
+         * Sets whether each signer must scroll to the end before signing (null omits the option).
+         * @param value whether each signer must scroll to the end before signing (null omits the option)
+         * @return this builder
+         */
+        public Builder requireScrollToEnd(Boolean value) { req.setRequireScrollToEnd(value); return this; }
 
         /**
          * Builds the configured assignment-creation request.

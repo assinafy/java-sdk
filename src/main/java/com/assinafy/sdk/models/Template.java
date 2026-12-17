@@ -15,6 +15,18 @@ import java.util.Map;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Template {
 
+    @JsonProperty("team_id")
+    private String teamId;
+
+    /** {@return the team ID, or null for a workspace-wide template} */
+    public String getTeamId() { return teamId; }
+
+    /**
+     * Sets the team ID, or null for a workspace-wide template.
+     * @param value the team ID, or null for a workspace-wide template
+     */
+    public void setTeamId(String value) { teamId = value; }
+
     @JsonProperty("resource")
     private String resource;
 

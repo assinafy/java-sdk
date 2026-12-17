@@ -441,6 +441,8 @@ class OkHttpApiClientTest {
     @ParameterizedTest
     @ValueSource(strings = {"/accounts/a/webhooks/endpoints/e/secret/rotate",
             "/verify?signer-access-code=code", "/sign/certified-copy?signer-access-code=code",
+            "/signers/certificate/start?signer-access-code=code",
+            "/documents/d/assignments/a?signer-access-code=code&scrolled_to_end=true",
             "/signers/downloads/token/resend", "/oauth/token", "/oauth/revoke",
             "/signers/identity-verification?signer-access-code=code", "/signers/certificate/complete?signer-access-code=code",
             "/public/documents/d/send-token", "/documents/d/assignments/a/signers/s/resend",
@@ -450,6 +452,15 @@ class OkHttpApiClientTest {
         server.enqueue(response(200).body("{}").build());
         assertThat(withApiKey().post(path, "{}").getStatusCode()).isEqualTo(503);
         assertThat(server.getRequestCount()).isEqualTo(1);
+    }
+
+    @Test
+    void neverReplaysBulkSignaturesAfter503() throws Exception {
+        server.enqueue(response(503).addHeader("Retry-After", "0").body("{}").build());
+        server.enqueue(response(200).body("{}").build());
+        var result = withApiKey().put("/signers/documents/sign-multiple?signer-access-code=c", "{}");
+        assertThat(result.getStatusCode()).isEqualTo(503);
+        assertThat(server.getRequestCount()).isOne();
     }
 
     @Test

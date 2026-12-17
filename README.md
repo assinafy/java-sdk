@@ -2,25 +2,25 @@
 
 *Português · [Read in English](README.en.md)*
 
-Cliente Java thread-safe para as 159 operações de integração da [API Assinafy](https://api.assinafy.com.br/v1/docs),
+Cliente Java thread-safe para as 160 operações de integração da [API Assinafy](https://api.assinafy.com.br/v1/docs),
 incluindo documentos, assinaturas, envelopes, templates, contratos, webhooks, OAuth 2.1 e os fluxos públicos
-do signatário. Login, senhas, 2FA e chaves de API ficam no app Assinafy; o SDK usa chave de API ou OAuth. O [contrato completo](docs/API_REFERENCE.md) documenta cada rota, payload, resposta e status.
+do signatário. Gerencie senhas e chaves de API no app Assinafy. O SDK usa chave de API ou OAuth. O [contrato completo](docs/API_REFERENCE.md) documenta cada rota, payload, resposta e status.
 
 ## Requisitos e instalação
 
 - JDK 25 LTS (`>=25,<26`) e TLS 1.2 ou superior.
-- Maven 3.10.2 via Maven Wrapper para compilar o projeto.
+- Maven 3.10.3 via Maven Wrapper para compilar o projeto.
 - OkHttp e Jackson como dependências de runtime.
 
 ```xml
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.10.0</version>
+  <version>2.11.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.10.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.11.0")`.
 
 ## Fluxo completo de assinatura
 
@@ -29,8 +29,6 @@ compartilhe uma única instância de `AssinafyClient` na aplicação.
 
 ```java
 import com.assinafy.sdk.AssinafyClient;
-import com.assinafy.sdk.models.Document;
-import com.assinafy.sdk.models.UploadAndRequestSignaturesResult;
 import com.assinafy.sdk.request.UploadAndRequestSignaturesRequest;
 
 import java.nio.file.Files;
@@ -38,21 +36,17 @@ import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.util.List;
 
-AssinafyClient client = AssinafyClient.create(
-    System.getenv("ASSINAFY_API_KEY"),
-    System.getenv("ASSINAFY_ACCOUNT_ID")
-);
+var client = AssinafyClient.create(System.getenv("ASSINAFY_API_KEY"), System.getenv("ASSINAFY_ACCOUNT_ID"));
 
-UploadAndRequestSignaturesResult result = client.uploadAndRequestSignatures(
+var result = client.uploadAndRequestSignatures(
     UploadAndRequestSignaturesRequest.builder()
+        .requireScrollToEnd(true)
         .fileData(Files.readAllBytes(Path.of("contrato.pdf")))
         .fileName("contrato.pdf")
-        .signers(List.of(
-            UploadAndRequestSignaturesRequest.SignerEntry.builder()
+        .signers(List.of(UploadAndRequestSignaturesRequest.SignerEntry.builder()
                 .name("Pessoa Exemplo")
                 .email("signer@example.invalid")
-                .build()
-        ))
+                .build()))
         .message("Por favor, assine o documento")
         .expiresAt(OffsetDateTime.now().plusDays(7).toString())
         .build()
@@ -62,7 +56,7 @@ String documentId = result.getDocument().getId();
 String assignmentId = result.getAssignment().getId();
 
 // Depois do webhook de certificação:
-Document finalDocument = client.documents().details(documentId);
+var finalDocument = client.documents().details(documentId);
 if ("certificated".equals(finalDocument.getStatus())) {
     Files.write(Path.of("contrato-assinado.pdf"), client.documents().download(documentId));
     Files.write(Path.of("certificado.pdf"),
@@ -95,14 +89,16 @@ Passe IDs de signatários do workspace a `copyReceivers(...)` para enviar cópia
 
 | Verificação | Requisito | Notificação |
 |---|---|---|
-| `Email` | E-mail válido | zero ou `Email` |
-| `Whatsapp` | Número E.164, por exemplo `+15555550123` | zero ou `Whatsapp` |
-| `DigitalCertificate` | Recurso habilitado, CPF/CNPJ e atribuição `virtual` | zero, `Email` ou `Whatsapp` |
-| `IdDocumentFaceMatchBasic` | Recurso habilitado, CPF e consentimento biométrico explícito | zero, `Email` ou `Whatsapp` |
-| `Bypass` | Recurso `VerificationBypass`; assina sem código de verificação | zero, `Email`, `Whatsapp` ou `Bypass` (sem convite) |
+| `Email` | E-mail válido | `Email` |
+| `Whatsapp` | Número E.164, por exemplo `+15555550123` | `Whatsapp` |
+| `DigitalCertificate` | Recurso habilitado, CPF/CNPJ e atribuição `virtual` | `Email` ou `Whatsapp` |
+| `IdDocumentFaceMatchBasic` | Recurso habilitado, CPF e consentimento biométrico explícito | `Email` ou `Whatsapp` |
+| `Bypass` | Recurso `VerificationBypass`; assina sem código de verificação | `Email`, `Whatsapp` ou `Bypass` (sem convite) |
 
 Cada signatário aceita no máximo um canal. `step` define ordem contígua a partir de 1; signatários
-no mesmo passo assinam em paralelo. A estimativa aceita uma lista de notificações vazia.
+no mesmo passo assinam em paralelo. Uma lista vazia ou omitida permite a seleção automática do canal.
+Com `requireScrollToEnd(true)`, a página aguarda a rolagem até o fim. Em páginas próprias, siga as
+[regras de declaração de rolagem](docs/API_REFERENCE.md#signing-behavior).
 
 Biometria exige consentimento antes de `startIdentityVerification(accessCode, true)`. Não registre,
 armazene no navegador nem altere o fragmento da URL de captura. Evidências existem somente durante
@@ -136,12 +132,13 @@ Novos agendamentos exigem plano pago ativo ou contrato.
 `createEnvelope(request, sendAt)` recebem um `java.time.Instant` entre uma hora e 90 dias no futuro.
 A expiração deve ficar pelo menos duas horas depois. O mesmo recurso lista, cancela e envia agora;
 OAuth exige `documents:write`, inclusive para listar. Confira o resultado de uma falha incerta antes de repetir.
-No plano gratuito, um envio sem cota diária de e-mails fica `pending` com `getNextAttemptAt()`.
+O agendamento depende do plano. Sem cota diária de e-mails, um envio já agendado fica `pending` com `getNextAttemptAt()`.
 
 Use `documents().listWatchers(...)` / `setWatchers(...)` para até dez contatos com email (sem OAuth).
 `assignments().notificationHistory(...)` retorna horários de entrega/abertura; abertura não comprova leitura.
-`SignerReference.builder().signAs("Witness")` define a capacidade de assinatura no certificado;
-consulte com `assignments().signerCapacities(...)`. Lembretes de envelope têm
+Use `signAs("Witness")` em atribuições, papéis de template ou signatários de envelope. Para assinar em
+duas capacidades na mesma atribuição, repita o ID com capacidades distintas e opções iguais, inclusive na estimativa.
+Consulte com `assignments().signerCapacities(...)`. Lembretes de envelope têm
 `envelopes().estimateResendCost(...)`. Use `.reminder("daily")` ou `.reminder("weekly")` ao criar
 uma solicitação ou envelope. O signatário interrompe lembretes automáticos com
 `signers().stopReminders(accessCode)`; lembretes manuais e o aviso de prazo continuam. Payloads
@@ -181,6 +178,8 @@ entre elas, e pausa o endpoint após dez eventos consecutivos sem entrega.
 
 Use `teamId(...)` no fluxo de upload ou na criação por template para restringir o acesso desde o início.
 `teams()` gerencia membros e move documentos ou envelopes. Os escopos OAuth são `teams:read` e `teams:write`.
+`teams().moveTemplate(id, teamId)` exige `templates:write` no OAuth. Documentos futuros herdam a equipe.
+O proprietário pode exigir MFA no login com `UpdateWorkspaceRequest.builder().requireMfa(true)`.
 Use a chave de API do proprietário para gerenciar o alcance das credenciais e usar `workspaces().getIdentity(accountId)`.
 Use `contracts().set(...)` para contratos ou aditivos. Envie o último `updated_at` para detectar conflitos.
 `signers().setLanguage(code, "en")` salva o idioma do signatário. `acceptLanguage("en")` muda as mensagens da API.

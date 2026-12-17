@@ -935,7 +935,9 @@ public class DocumentResource extends BaseResource {
      * Create a document from a template in an explicit or default account. At least one template
      * signer is required, and each signer needs a nonblank role plus either an existing signer ID
      * or an email that the API can reuse or create; name and E.164 WhatsApp number are optional
-     * creation fields. Verification methods
+     * creation fields. Optional {@code sign_as} sets the signing capacity. Copy receivers ignore it.
+     * A filed template determines the team for new documents. Omit {@code team_id} or match that team.
+     * Verification methods
      * are {@code Email}, {@code Whatsapp}, {@code DigitalCertificate}, {@code IdDocumentFaceMatchBasic}
      * or {@code Bypass} (needs the {@code VerificationBypass} signing feature); notification methods,
      * when supplied, may be empty, but every element must be {@code Email} or {@code Whatsapp} ({@code Bypass} is also accepted
@@ -959,12 +961,13 @@ public class DocumentResource extends BaseResource {
      *   "signers": [
      *     {
      *       "role_id": "fa8c14f32d732271e071998246e",
+     *       "sign_as": "Witness",
      *       "name": "Maria Silva",
      *       "email": "maria@example.invalid",
      *       "whatsapp_phone_number": "+15555550123",
      *       "verification_method": "Email",
      *       "notification_methods": [
-     *         "notification_methods_example"
+     *         "Email"
      *       ],
      *       "step": 1
      *     }
@@ -1079,7 +1082,7 @@ public class DocumentResource extends BaseResource {
     /**
      * Estimate the cost of creating a document from a template in the default account.
      *
-     * <p>The estimate sends only signer role, verification, and notification fields; it requires
+     * <p>The estimate sends only signer role, capacity, verification and notification fields; it requires
      * nonblank role IDs, validates delivery-method values, and omits signer IDs, signer steps, and
      * creation-only document settings.
      *
@@ -1132,9 +1135,10 @@ public class DocumentResource extends BaseResource {
      *   "signers": [
      *     {
      *       "role_id": "fa8c14f32d732271e071998246e",
+     *       "sign_as": "Witness",
      *       "verification_method": "Whatsapp",
      *       "notification_methods": [
-     *         "notification_methods_example"
+     *         "Whatsapp"
      *       ]
      *     }
      *   ]
@@ -1755,6 +1759,8 @@ public class DocumentResource extends BaseResource {
         SigningRules.validateDeliveryMethods(signer.getVerificationMethod(), signer.getNotificationMethods());
         Map<String, Object> value = new HashMap<>();
         value.put("role_id", signer.getRoleId());
+        SigningRules.validateCapacity(signer.getSignAs());
+        if (signer.getSignAs() != null) value.put("sign_as", signer.getSignAs());
         if (!estimate) {
             SigningRules.validateEmbedded(signer.getEmbedded(), signer.getVerificationMethod());
             if (signer.getEmbedded() != null) value.put("embedded", signer.getEmbedded());
