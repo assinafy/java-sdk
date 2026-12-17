@@ -52,7 +52,7 @@
 
         <okhttp.version>5.5.1</okhttp.version>
         <okio.version>3.18.2</okio.version>
-        <jackson.version>2.21.9</jackson.version>
+        <jackson.version>2.21.10</jackson.version>
         <junit.version>6.1.3</junit.version>
         <assertj.version>3.27.7</assertj.version>
     </properties>
@@ -176,7 +176,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.6.1</version>
+                <version>3.7.0</version>
                 <configuration>
                     <useModulePath>false</useModulePath>
                 </configuration>
@@ -293,7 +293,7 @@
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-failsafe-plugin</artifactId>
-                        <version>3.6.1</version>
+                        <version>3.7.0</version>
                         <executions>
                             <execution>
                                 <goals>
