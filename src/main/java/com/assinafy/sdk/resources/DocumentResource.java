@@ -467,7 +467,7 @@ public class DocumentResource extends BaseResource {
      *
      * <p>Wire contract, payloads and failures: {@link #search(ListParams, String)}.</p>
      *
-     * @param params search, status, and paging parameters, or {@code null}
+     * @param params search, status, envelope, sorting, expansion and paging options, or {@code null}
      * @return matching compact documents and pagination metadata
      */
     public PaginatedResult<Document> search(ListParams params) {
@@ -483,6 +483,10 @@ public class DocumentResource extends BaseResource {
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>search</code> (query, optional): Search term.</li>
      * <li><code>status</code> (query, optional): string.</li>
+     * <li><code>expand</code> (query, optional): use {@code extra("expand", "awaiting_certification")}
+     * to distinguish a fully signed document queued for certification from other pending signatures.</li>
+     * <li><code>envelope_id</code> (query, optional): restrict to one envelope.</li>
+     * <li><code>sort</code> (query, optional): name or updated_at, prefix with - for descending.</li>
      * <li><code>page</code> (query, optional): Page number.</li>
      * <li><code>per-page</code> (query, optional): 20 by default, at most 50; a larger value returns 50.</li>
      * </ul>
@@ -500,6 +504,7 @@ public class DocumentResource extends BaseResource {
      *       "template_id": null,
      *       "name": "document.pdf",
      *       "status": "metadata_ready",
+     *       "awaiting_certification": false,
      *       "artifacts": {
      *         "original": "https://api.assinafy.com.br/v1/documents/doc1/download/original"
      *       },
@@ -538,7 +543,7 @@ public class DocumentResource extends BaseResource {
      * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
      *
-     * @param params search, status, and paging parameters, or {@code null}
+     * @param params search, status, envelope, sorting, expansion and paging options, or {@code null}
      * @param accountId explicit account ID, or {@code null} for the default
      * @return matching compact documents and pagination metadata
      */
@@ -1222,7 +1227,8 @@ public class DocumentResource extends BaseResource {
 
     /**
      * Verify a signed document by its signature hash ({@code GET /documents/{hash}/verify}). The
-     * returned map carries {@code is_valid} plus, when valid, signing metadata.
+     * returned map carries {@code is_valid} plus, when valid, signing metadata. After
+     * retention erasure the hash still verifies, with counts, dates and {@code erased_at}.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/documents/{documentSignatureHash}/verify</code>.
      * <strong>Authentication:</strong> Public (no SDK credential).</p>
@@ -1244,6 +1250,8 @@ public class DocumentResource extends BaseResource {
      *     "signer_count": null,
      *     "completed_count": null,
      *     "completed_at": null,
+     *     "certificated_at": null,
+     *     "erased_at": null,
      *     "verified_at": "2023-01-27T19:27:46Z",
      *     "is_valid": true,
      *     "message": ""

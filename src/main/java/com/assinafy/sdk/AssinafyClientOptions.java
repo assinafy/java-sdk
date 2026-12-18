@@ -6,7 +6,7 @@ public class AssinafyClientOptions {
     /** Production Assinafy API base URL. */
     public static final String DEFAULT_BASE_URL = "https://api.assinafy.com.br/v1";
 
-    /** Sandbox Assinafy API base URL for development and testing. */
+    /** Alternative Assinafy API base URL for development and testing. */
     public static final String SANDBOX_BASE_URL = "https://sandbox.assinafy.com.br/v1";
 
     /** Default call, connection, read, and write timeout in milliseconds. */

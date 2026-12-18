@@ -449,7 +449,6 @@ public class EnvelopeResource extends BaseResource {
      * <pre>{
      *   "name": "Contrato de prestação de serviços",
      *   "message": "Segue o contrato e seus anexos.",
-     *   "max_total_credits": 1.5,
      *   "reminder": "weekly",
      *   "signers": [
      *     {

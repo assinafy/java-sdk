@@ -167,11 +167,11 @@ public class UserResource extends BaseResource {
     }
 
     /**
-     * {@code GET /users/self/notification-preferences} — return all owner-facing document and contract
+     * {@code GET /users/self/notification-preferences} — return all owner-facing document, contract and plan usage
      * email switches. Account/security emails are not configurable and are not included.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/users/self/notification-preferences</code>.
-     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> <code>X-Api-Key</code>. Marketplace OAuth is refused.</p>
      * <p>Request body: none.</p>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
@@ -191,7 +191,9 @@ public class UserResource extends BaseResource {
      *     "ContractRenewalNotice": true,
      *     "ContractExpiring": true,
      *     "ContractExpired": true,
-     *     "ContractRenewed": true
+     *     "ContractRenewed": true,
+     *     "PlanLimitNear": true,
+     *     "PlanLimitReached": true
      *   }
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
@@ -199,6 +201,7 @@ public class UserResource extends BaseResource {
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: The current preferences.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>403: Restricted account or third-party OAuth.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -220,9 +223,9 @@ public class UserResource extends BaseResource {
      * current user's preferences. Omitted keys keep their existing values.
      *
      * <p><strong>HTTP:</strong> <code>PUT /v1/users/self/notification-preferences</code>.
-     * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
+     * <strong>Authentication:</strong> <code>X-Api-Key</code>. Marketplace OAuth is refused.</p>
      * <p>Request body: <code>application/json</code>. Illustrative payload with the documented fields;
-     * optional fields may be absent or null.</p>
+     * supply one or more boolean values. Omit unchanged keys.</p>
      * <pre>{
      *   "DocumentCompleted": true,
      *   "SignerDeclined": true,
@@ -236,7 +239,9 @@ public class UserResource extends BaseResource {
      *   "ContractRenewalNotice": true,
      *   "ContractExpiring": true,
      *   "ContractExpired": true,
-     *   "ContractRenewed": true
+     *   "ContractRenewed": true,
+     *   "PlanLimitNear": true,
+     *   "PlanLimitReached": true
      * }</pre>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
@@ -256,7 +261,9 @@ public class UserResource extends BaseResource {
      *     "ContractRenewalNotice": true,
      *     "ContractExpiring": true,
      *     "ContractExpired": true,
-     *     "ContractRenewed": true
+     *     "ContractRenewed": true,
+     *     "PlanLimitNear": true,
+     *     "PlanLimitReached": true
      *   }
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
@@ -265,6 +272,7 @@ public class UserResource extends BaseResource {
      * <li>200: The updated preferences.</li>
      * <li>400: One or more fields failed validation.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>403: Restricted account or third-party OAuth.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -279,9 +287,10 @@ public class UserResource extends BaseResource {
      *                {@code DocumentExpirationReset}, {@code DocumentProcessingFailed},
      *                {@code TemplateProcessingFailed}, {@code SignerWhatsappFailed},
      *                {@code ContractRenewalNotice}, {@code ContractExpiring},
-     *                {@code ContractExpired}, or {@code ContractRenewed}
+     *                {@code ContractExpired}, {@code ContractRenewed},
+     *                {@code PlanLimitNear} or {@code PlanLimitReached}
      * @return the complete updated preference map
-     * @throws ValidationException if the map is null or contains an unknown key or null value
+     * @throws ValidationException if the map is null, empty or contains an unknown key or null value
      */
     public NotificationPreferences updateNotificationPreferences(Map<String, Boolean> changes) {
         NotificationRules.validate(changes, NotificationRules.EMAIL_CODES);

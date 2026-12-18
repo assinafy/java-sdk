@@ -4,12 +4,18 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
- * Owner-facing document and contract email preferences returned by
+ * Owner-facing document, contract and plan usage email preferences returned by
  * {@code GET /users/self/notification-preferences}. Every property is present in a successful API
  * response; {@code true} means that email is enabled.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class NotificationPreferences {
+
+    @JsonProperty("PlanLimitReached")
+    private Boolean planLimitReached;
+
+    @JsonProperty("PlanLimitNear")
+    private Boolean planLimitNear;
 
     @JsonProperty("DocumentCompleted")
     private Boolean documentCompleted;
@@ -222,4 +228,22 @@ public class NotificationPreferences {
      * @param value the contract-renewed preference
      */
     public void setContractRenewed(Boolean value) { contractRenewed = value; }
+
+    /** {@return whether to email owners near the monthly Free document limit} */
+    public Boolean getPlanLimitNear() { return planLimitNear; }
+
+    /**
+     * Sets the monthly allowance warning preference.
+     * @param value whether to email owners near the monthly Free document limit
+     */
+    public void setPlanLimitNear(Boolean value) { planLimitNear = value; }
+
+    /** {@return whether to email owners at the monthly Free document limit} */
+    public Boolean getPlanLimitReached() { return planLimitReached; }
+
+    /**
+     * Sets the monthly allowance exhaustion preference.
+     * @param value whether to email owners at the monthly Free document limit
+     */
+    public void setPlanLimitReached(Boolean value) { planLimitReached = value; }
 }

@@ -7,6 +7,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class DocumentVerification {
 
+    @JsonProperty("erased_at")
+    private String erasedAt;
+
     @JsonProperty("hash")
     private String hash;
 
@@ -211,4 +214,12 @@ public class DocumentVerification {
      */
     public void setCertificatedAt(String value) { certificatedAt = value; }
 
+    /** {@return retention erasure timestamp, or null while the original remains} */
+    public String getErasedAt() { return erasedAt; }
+
+    /**
+     * Sets the retention erasure time.
+     * @param value retention erasure timestamp, or null while the original remains
+     */
+    public void setErasedAt(String value) { erasedAt = value; }
 }

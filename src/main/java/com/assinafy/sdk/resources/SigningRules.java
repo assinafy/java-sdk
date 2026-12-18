@@ -167,8 +167,13 @@ final class SigningRules {
         for (Object entry : entries) {
             if (!(entry instanceof Map<?, ?> page) || !(page.get("fields") instanceof List<?> fields)) continue;
             for (Object item : fields) {
-                if (!(item instanceof Map<?, ?> field) || !(field.get("signer_id") instanceof String id)
-                        || !pairs.containsKey(id)) continue;
+                if (!(item instanceof Map<?, ?> field)) continue;
+                Object signerId = field.get("signer_id");
+                if (!(signerId instanceof String || signerId instanceof Number)) {
+                    throw new ValidationException("Field signer_id must be text or a number");
+                }
+                String id = signerId.toString();
+                if (!pairs.containsKey(id)) continue;
                 if (!(field.get("sign_as") instanceof String capacity) || !pairs.get(id).contains(capacity)) {
                     throw new ValidationException("Each field of a dual-capacity signer must specify one of their capacities");
                 }

@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Set;
 
 final class NotificationRules {
-    static final Set<String> EMAIL_CODES = Set.of(
+    private static final Set<String> WORKSPACE_EMAIL_CODES = Set.of(
             "DocumentCompleted", "SignerDeclined", "DocumentCancelled",
             "DocumentAboutToExpire", "DocumentExpired", "DocumentExpirationReset",
             "DocumentProcessingFailed", "TemplateProcessingFailed", "SignerWhatsappFailed",
@@ -15,12 +15,18 @@ final class NotificationRules {
     static final Set<String> PUSH_CODES = Set.of(
             "SignerViewed", "SignerSigned", "DocumentCompleted", "SignerDeclined",
             "DocumentAboutToExpire", "DocumentExpired", "SignerIdentityReviewRequired", "SignerWhatsappFailed");
+    static final Set<String> EMAIL_CODES;
     static final Set<String> POLICY_CODES;
 
     static {
-        Set<String> codes = new HashSet<>(EMAIL_CODES);
-        codes.addAll(PUSH_CODES);
-        POLICY_CODES = Set.copyOf(codes);
+        Set<String> email = new HashSet<>(WORKSPACE_EMAIL_CODES);
+        email.add("PlanLimitNear");
+        email.add("PlanLimitReached");
+        EMAIL_CODES = Set.copyOf(email);
+
+        Set<String> policy = new HashSet<>(WORKSPACE_EMAIL_CODES);
+        policy.addAll(PUSH_CODES);
+        POLICY_CODES = Set.copyOf(policy);
     }
 
     private NotificationRules() {}

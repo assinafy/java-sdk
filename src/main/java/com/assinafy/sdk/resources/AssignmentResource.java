@@ -361,7 +361,9 @@ public class AssignmentResource extends BaseResource {
      * estimate payload contains only explicitly supplied {@code method}, {@code signers}, and
      * {@code entries}; optional signer IDs, steps and embedded flags are preserved, and unset
      * fields are omitted. Every estimate requires at least one signer, because the API prices per
-     * signer in both modes; a collect estimate additionally requires nonempty entries. Returns a
+     * signer in both modes. A collect estimate requires nonempty entries. For one contact in two
+     * capacities, supply a field for each capacity with matching {@code sign_as} and a text or
+     * numeric {@code signer_id}. Returns a
      * cost breakdown map ({@code credits},
      * {@code total_credits},
      * {@code document_balance}, {@code has_sufficient_resources}, …).
@@ -394,16 +396,25 @@ public class AssignmentResource extends BaseResource {
      *   "status": 200,
      *   "message": "",
      *   "data": {
-     *     "total": 0.45,
+     *     "documents": 1,
+     *     "credits": 0.45,
+     *     "needs_extra_document": false,
+     *     "extra_document_cost": 1,
+     *     "total_credits": 0.45,
      *     "breakdown": [
      *       {
-     *         "code": "NotificationWhatsappResend",
-     *         "name": "Whatsapp Notification Resend",
-     *         "cost": 0.45
+     *         "code": "NotificationWhatsapp",
+     *         "name": "Whatsapp Notification",
+     *         "cost": 0.45,
+     *         "quantity": 1,
+     *         "unit_cost": 0.45
      *       }
      *     ],
+     *     "document_balance": 2,
      *     "credit_balance": 10,
-     *     "has_sufficient_credits": true
+     *     "has_sufficient_resources": true,
+     *     "blocking_reason": null,
+     *     "message": null
      *   }
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.

@@ -157,6 +157,19 @@ class SignerResourceExtraTest {
     }
 
     @Test
+    void distinguishesSignerReadAccessFromAnOmittedWorkspaceFlag() {
+        http.enqueue(200, """
+                {"status":200,"data":[{"is_readable":false},{"is_readable":true}]}
+                """);
+        http.enqueue(200, """
+                {"status":200,"data":[{"id":"d1"}]}
+                """);
+        assertThat(signers.listDocuments("s", "code").getData())
+                .extracting(Document::getIsReadable).containsExactly(false, true);
+        assertThat(signers.listDocumentsAsWorkspace("s").getData().getFirst().getIsReadable()).isNull();
+    }
+
+    @Test
     void listDocumentsMergesAccessCodeIntoQuery() {
         http.enqueue(200, "{\"status\":200,\"data\":[]}",
                 Map.of("x-pagination-total-count", "0"));

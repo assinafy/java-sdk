@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-18
+
+### Added
+
+- Manage document retention with `retention()`. Workspace owners can set the period,
+  keep individual documents and restore hidden documents before erasure.
+- Read `awaiting_certification` in expanded document searches, `is_readable` in signer
+  document lists and `erased_at` during hash verification.
+- Configure monthly Free plan email notices with `PlanLimitNear` and `PlanLimitReached`.
+
+### Fixed
+
+- Collect estimates for one contact in two capacities reject malformed field signer IDs
+  before sending the request.
+
 ## [2.11.0] - 2026-12-17
 
 ### Added

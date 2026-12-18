@@ -2,7 +2,7 @@
 
 *[Leia em português](README.md) · English*
 
-A thread-safe Java client for the 160 integration operations of the [Assinafy API](https://api.assinafy.com.br/v1/docs),
+A thread-safe Java client for the 166 integration operations of the [Assinafy API](https://api.assinafy.com.br/v1/docs),
 including documents, signatures, envelopes, templates, contracts, webhooks, OAuth 2.1, and signer-facing flows.
 Manage login credentials and API keys in the Assinafy app. The SDK uses an API key or OAuth.
 The [complete contract](docs/API_REFERENCE.md) documents every route, payload, response, and status.
@@ -12,16 +12,15 @@ The [complete contract](docs/API_REFERENCE.md) documents every route, payload, r
 - JDK 25 LTS (`>=25,<26`) and TLS 1.2 or later.
 - Maven 3.10.3 through the Maven Wrapper to build the project.
 - OkHttp and Jackson as runtime dependencies.
-
 ```xml
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.11.0</version>
+  <version>2.12.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.11.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.12.0")`.
 
 ## Complete signing flow
 
@@ -185,6 +184,9 @@ Use `contracts().set(...)` for terms or amendments. Pass the last `updated_at` o
 `signers().setLanguage(code, "en")` saves the signer's preference. `acceptLanguage("en")` changes API messages.
 See [requests and responses](docs/API_REFERENCE.md#teams-workspace-identity-and-signer-language).
 
+Owners can [manage retention](docs/API_REFERENCE.md#document-retention) with `retention()`. Restore hidden documents before erasure, even if the period is disabled.
+Set `PlanLimitNear` and `PlanLimitReached` through `users().updateNotificationPreferences(...)` for monthly Free plan emails.
+
 ## Errors
 
 Success methods return envelope `data`; OAuth returns flat JSON and downloads return `byte[]`.
@@ -194,5 +196,4 @@ Invalid input raises `ValidationException` before the network. Remote failures u
 `FreePlanSignerLimit`, `PlanRestricted`...) and `getFieldErrors()` the per-field errors. See the [operation reference](docs/API_REFERENCE.md) for every documented
 request/response field and status code.
 
-Build with JDK 25 and `./mvnw clean verify`. Live tests require explicit configuration.
-License: [MIT](LICENSE).
+Build with JDK 25 and `./mvnw clean verify`. License: [MIT](LICENSE).

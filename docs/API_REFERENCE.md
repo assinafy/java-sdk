@@ -1,6 +1,6 @@
 # Assinafy Java SDK API reference
 
-This is the Java mapping of the official production OpenAPI document published at <https://api.assinafy.com.br/v1/docs/openapi.json>. It covers **160** of the **164** published operations across the numbered list, [teams, workspace identity and signer language](#teams-workspace-identity-and-signer-language) and [scheduling, watchers and delivery tracking](#scheduling-watchers-and-delivery-tracking). Additional routes appear under [Deployed extensions](#deployed-extensions). The four user-session operations (login and password management) are [not exposed](#not-exposed).
+This is the Java mapping of the official production OpenAPI document published at <https://api.assinafy.com.br/v1/docs/openapi.json>. It covers **166** of the **170** published operations across the numbered list, [document retention](#document-retention), [teams, workspace identity and signer language](#teams-workspace-identity-and-signer-language) and [scheduling, watchers and delivery tracking](#scheduling-watchers-and-delivery-tracking). Additional routes appear under [Deployed extensions](#deployed-extensions). The four user-session operations (login and password management) are [not exposed](#not-exposed).
 
 ## Conventions
 
@@ -372,7 +372,20 @@ Documented statuses: `200` The created assignment; `400` The body cannot make an
 - **Java:** `client.assignments()` — `AssignmentResource: public Map<String, Object> estimateCost(String documentId, CreateAssignmentRequest request)`; `client.assignments()` — `AssignmentResource: public CostEstimate estimateCostTyped(String documentId, CreateAssignmentRequest request)`
 - **HTTP:** `POST /v1/documents/{documentId}/assignments/estimate-cost`
 - **Auth:** `X-Api-Key` or OAuth with `documents:write`
-- **Contract notes:** Estimate the cost of creating an assignment without creating it, returning a cost breakdown and the current account balances. IDs are optional. Supply the same ID twice with distinct explicit capacities to price the contact once. Each assignment consumes 1 document from the plan allowance; if exhausted, an extra document is charged from credits (`needs_extra_document` = true). `blocking_reason` may be `PendingPayment`, `InsufficientDocuments` or `InsufficientCredits`. ### Pricing Per-unit costs (in credits) used to build the estimate: &#124; Item &#124; Cost &#124; &#124;------&#124;------&#124; &#124; Extra document &#124; 1 credit &#124; &#124; Email notification &#124; 0 credits &#124; &#124; WhatsApp notification &#124; depends on the plan, see the table below &#124; &#124; Digital certificate signature (per signer) &#124; 0.45 credits &#124; &#124; Identity document verification (per signer) &#124; depends on the plan, see the table below &#124; WhatsApp notification, per plan: &#124; Plan &#124; Price per signer &#124; &#124;------&#124;------------------&#124; &#124; Pro &#124; 0.4 credits &#124; &#124; Other plans and enterprise contracts &#124; 0.45 credits &#124; Identity document verification, per plan: &#124; Plan &#124; Price per signer &#124; &#124;------&#124;------------------&#124; &#124; Free &#124; 1.5 credits &#124; &#124; Standard &#124; 1 credit &#124; &#124; Pro &#124; 0.5 credits &#124; &#124; Other plans and enterprise contracts &#124; 0.25 credits &#124; `Email` and `Whatsapp` verification are not priced separately — their only line in the `breakdown` is their notification. A `Whatsapp`-verified signer therefore shows up as a WhatsApp notification, because that channel is mandatory for that verification method. A `DigitalCertificate` signer adds the digital-certificate signature cost **on top of** its notification cost; it appears in the `breakdown` under the `SignatureDigitalCertificate` code. An `IdDocumentFaceMatchBasic` signer likewise adds your plan's verification price on top of its notification, under the `VerificationIdDocumentFaceMatchBasic` code.
+- **Contract notes:** Estimate the cost of creating an assignment without creating it, returning a cost breakdown and the current account balances. IDs are optional. Supply the same ID twice with distinct explicit capacities to price the contact once. Each assignment consumes 1 document from the plan allowance; if exhausted, an extra document is charged from credits (`needs_extra_document` = true). `blocking_reason` may be `PendingPayment`, `InsufficientDocuments` or `InsufficientCredits`.
+
+| Charge | Credits |
+|---|---|
+| Extra document | 1 |
+| Email notification | 0 |
+| WhatsApp notification | 0.4 on Pro, 0.45 otherwise |
+| Digital certificate | 0.45 per signer |
+| Identity check | 1.5 on Free, 1 on Standard, 0.5 on Pro, 0.25 otherwise |
+
+Email and WhatsApp verification cost only the notification. Certificate and identity checks add
+`SignatureDigitalCertificate` and `VerificationIdDocumentFaceMatchBasic` respectively to the
+notification cost. Read `total_credits` for the current quote, including any extra document.
+
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
@@ -391,7 +404,7 @@ Request body: **required**.
 | `signers[].id` | string | no | no | Contact ID for [two capacities](#signing-behavior). Without IDs the API prices individual entries. |
 | `signers[].step` | integer | no | no | Positive contiguous order starting at 1. Supply for all signers or none. |
 | `signers[].embedded` | boolean | no | no | Requires Embed and Email, Whatsapp or Bypass verification. |
-| `entries[].fields[].sign_as` | string | conditional | no | Same rule for two capacities as on creation. |
+| `entries[].fields[].sign_as` | string | conditional | no | For two capacities, each needs a field with its own `sign_as`. Field `signer_id` must be text or a number in this estimate. |
 | `entries` | array<object> | no | no | Required for `collect`. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [CostEstimate](#schema-costestimate)}.
@@ -778,6 +791,7 @@ Documented statuses: `200` The terminated contract; `400` [Contract validation e
 | `status` | query | string | no | Status filter, e.g. `pending_signature`. |
 | `envelope_id` | query | string | no | Only the members of this envelope. Anything but text answers `400`. |
 | `method` | query | string enum[virtual, collect] | no | Signature method filter. |
+| `expand` | query | string | no | Use `ListParams.builder().extra("expand", "awaiting_certification").build()` for the certification queue flag. |
 | `search` | query | string | no | Partial match on document.name, signer.full_name, signer.email. |
 | `tags` | query | string | no | Comma-separated tag IDs; returns documents having ALL listed tags. |
 | `sort` | query | string | no | `name` or `updated_at`, ascending; prefix with `-` for descending (`-updated_at`, the default). Other values are ignored. |
@@ -977,7 +991,7 @@ Documented statuses: `200` The artifact binary; `403` A signer access code asked
 - **Java:** `client.documents()` — `DocumentResource: public Map<String, Object> verify(String hash)`; `client.documents()` — `DocumentResource: public DocumentVerification verifyTyped(String hash)`
 - **HTTP:** `GET /v1/documents/{documentSignatureHash}/verify`
 - **Auth:** Public; any path/body token is still required
-- **Contract notes:** Verify a document by its signature hash (found on a signed document) and return its certification details. Always returns `200`: when the hash is not found or the document is not signed, `is_valid` is `false`, the other fields are `null`, and `message` explains why. Public endpoint.
+- **Contract notes:** Verify a document by its signature hash (found on a signed document) and return its certification details. Always returns `200`: when the hash is not found or the document is not signed, `is_valid` is `false`, the other fields are `null`, and `message` explains why. After retention erasure the hash remains valid with signing counts, dates and `erased_at`. Public endpoint.
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
@@ -1346,7 +1360,7 @@ Request body: **required**.
 |---|---|---:|---:|---|
 | `name` | string | yes | no | What the invitation calls what is being signed, in place of a document's name. `<` is refused (`400`). minLength: `1`. maxLength: `255`. |
 | `message` | string or null | no | yes | Optional message sent to every signer; their invitation adds the names of the documents they are on. |
-| `max_total_credits` | number | no | no | Optional ceiling on what this request may spend, as on an assignment: refused with `409` and code `CreditCeilingExceeded`, nothing created or charged, when the envelope's total credits are above it. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. The estimate ignores it. minimum: `0`. |
+| `max_total_credits` | number | no | no | Only used on creation. The SDK omits the ceiling from estimates. |
 | `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders for the whole envelope, as on creation. The estimate validates this field and adds no reminder cost. |
 | `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `sign_as`: string or null}> | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. minItems: `1`. maxItems: `20`. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. For `Bypass`, omit delivery or use `["Bypass"]` for no invitation. Supply Email or Whatsapp to price that channel. |
@@ -1882,7 +1896,7 @@ Documented statuses: `200` The updated policy; `400` One or more fields failed v
 - **Java:** `client.users()` — `UserResource: public NotificationPreferences getNotificationPreferences()`
 - **HTTP:** `GET /v1/users/self/notification-preferences`
 - **Auth:** `X-Api-Key` for integrations. Third-party OAuth tokens are refused.
-- **Contract notes:** Which owner-facing document notifications the authenticated user receives by e-mail. All thirteen keys are always returned; everything defaults to `true`. Account and security e-mail (welcome, password reset, invitations, account deletion) is not configurable and never appears here. Not available to third-party OAuth applications (`403`), whatever their scopes: these are the user's personal settings. Assinafy's own apps can reach it.
+- **Contract notes:** Personal email preferences for documents, contracts and Free plan usage. All fifteen keys are always returned; everything defaults to `true`. Account and security e-mail (welcome, password reset, invitations, account deletion) is not configurable and never appears here. Not available to third-party OAuth applications (`403`), whatever their scopes: these are the user's personal settings. Assinafy's own apps can reach it.
 
 Parameters: none.
 
@@ -1926,6 +1940,8 @@ Request body: **required**.
 | `ContractExpiring` | boolean | no | no | A tracked contract ends in 45 or in 30 days. |
 | `ContractExpired` | boolean | no | no | A tracked contract ended without renewal. |
 | `ContractRenewed` | boolean | no | no | A tracked contract was auto-renewed into its next term. |
+| `PlanLimitNear` | boolean | no | no | Once a month when a Free workspace the user owns nears its document allowance. |
+| `PlanLimitReached` | boolean | no | no | Once a month when a Free workspace the user owns uses its last included document. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [NotificationPreferences](#schema-notificationpreferences)}.
 
@@ -2331,7 +2347,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no |  |
 
-Documented statuses: `200` Signer deleted; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` Signer deleted. `400` A document still references this contact, including a restorable hidden document. `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 84. Get current signer
 
@@ -2764,6 +2780,16 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Document](#schema-document)> | no | no |  |
 
+`GET /v1/signers/{signerId}/documents` adds one field per row with a signer access code.
+
+| JSON field | Type | Required | Nullable | Notes |
+|---|---|---:|---:|---|
+| `data[].is_readable` | boolean | no | no | `Document.getIsReadable()` returns null for workspace requests. False means reading data, files, pages or thumbnails returns 400. Open the document from its own link. |
+
+Certificate signers must confirm data and accept terms. Identity checks allow reading on approval
+or while in review. A true flag alone cannot establish approval. The envelope's check covers all
+its documents. Document closure and signing order still apply.
+
 Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` The signer's documents; `403` The access code belongs to another signer; or, with a user's token or key, a role, a membership or an OAuth scope refuses it.; `404` The signer is not in the caller's workspace.; `400` With a signer access code, the signer's step has not started yet (sequential signing), the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), or a digital-certificate signer has not yet confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`); or `envelope_id` is not text, an entry of `errors`.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 101. Search signer's documents
@@ -2836,14 +2862,14 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | object{`available`: boolean; `notification_method`: string enum[Email, Whatsapp]; `resends_left`: integer or null; `sent_to`: string} | no | no |  |
 
-Documented statuses: `200` Sent; `404` `document_id` names a document outside the code's envelope, or one the signer is not on.; `409` The signer has not signed, the document is not certified yet, or the request has no e-mail or WhatsApp to send to (ask the sender).; `429` E-mail: asked again within 2 minutes or more than 10 times in 24 hours. WhatsApp: already re-sent once (ask the sender).; `500` The message could not be sent; nothing was used up, so it can be asked again.; `400` The signer's step has not started yet (sequential signing), the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), a digital-certificate signer has not confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`), or, with the code of a document of an envelope, `document_id` is no document id.; `401` Missing or invalid credentials..
+Documented statuses: `410` The workspace erased the document under retention. `200` Sent; `404` `document_id` names a document outside the code's envelope, or one the signer is not on.; `409` The signer has not signed, the document is not certified yet, or the request has no e-mail or WhatsApp to send to (ask the sender).; `429` E-mail: asked again within 2 minutes or more than 10 times in 24 hours. WhatsApp: already re-sent once (ask the sender).; `500` The message could not be sent; nothing was used up, so it can be asked again.; `400` The signer's step has not started yet (sequential signing), the signer's code or identity check is not done yet (`EmailVerificationRequired`, `WhatsappVerificationRequired`, `IdentityVerificationRequired`), a digital-certificate signer has not confirmed their data (`SignerDataUnconfirmed`) or accepted the terms (`TermsNotAccepted`), or, with the code of a document of an envelope, `document_id` is no document id.; `401` Missing or invalid credentials..
 
 ### 104. Download the certified copy from a sent link
 
 - **Java:** `client.signers()` — `SignerResource: public byte[] downloadCertifiedCopy(String token, boolean pades)`
 - **HTTP:** `GET /v1/signers/downloads/{token}` with `pades=false` or `GET /v1/signers/downloads/{token}/pades` with `pades=true`
 - **Auth:** Public; any path/body token is still required
-- **Contract notes:** The link in the completion and re-send messages. Valid 7 days in the completion message and 30 minutes when re-sent. Add `/pades` for the PAdES version on documents that have one. An expired or unknown link is redirected (`302`) to the expired-link page; for a known link the redirect carries `?token=`, with which the page can ask for a new one (`POST /v1/signers/downloads/{token}/resend`).
+- **Contract notes:** The link in the completion and re-send messages. Valid seven days after completion, 30 minutes after resend or until erasure for a retention notice. Add `/pades` for the PAdES version on documents that have one. An expired or unknown link is redirected (`302`) to the expired-link page; for a known link the redirect carries `?token=`, with which the page can ask for a new one (`POST /v1/signers/downloads/{token}/resend`).
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
@@ -2854,7 +2880,7 @@ Request body: none.
 Success `200` returns the certified PDF or PAdES PDF as `byte[]` with media type `application/pdf`.
 
 
-Documented statuses: `200` The certified PDF; `302` Expired, unknown or pending certification. The SDK raises `ApiException` without following the redirect.; `404` Missing certified PDF or no PAdES version.; `500` Unexpected server error.
+Documented statuses: `410` The workspace erased the document under retention. `200` The certified PDF; `302` Expired, unknown or pending certification. The SDK raises `ApiException` without following the redirect.; `404` Missing certified PDF or no PAdES version.; `500` Unexpected server error.
 
 ### 105. Send the certified copy again from an expired link
 
@@ -2877,7 +2903,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | object{`available`: boolean; `notification_method`: string enum[Email, Whatsapp]; `resends_left`: integer or null; `sent_to`: string} | no | no |  |
 
-Documented statuses: `200` Sent; `404` Unknown link.; `409` Nothing can be sent from here (copy receiver, Bypass signer, no recorded contact, or the document is not certified): ask the sender.; `429` E-mail: asked again within 2 minutes or more than 10 times in 24 hours. WhatsApp: already re-sent once.; `500` Unexpected server error.
+Documented statuses: `410` The workspace erased the document under retention. `200` Sent; `404` Unknown link.; `409` Nothing can be sent from here (copy receiver, no recorded contact, or the document is not certified): ask the sender.; `429` E-mail: asked again within 2 minutes or more than 10 times in 24 hours. WhatsApp: already re-sent once.; `500` Unexpected server error.
 
 ### 106. Account document KPIs
 
@@ -3627,6 +3653,74 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 
 Documented statuses: `200` The cancelled document; `400` The document is not out for signature or held for an identity review.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The requested resource does not exist.; `409` The document belongs to an envelope that is still open (`EnvelopeOpen`), or every signer has signed it: it is being certificated or already is (`DocumentClosed`).; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
+## Document retention
+
+Use `client.retention()` with a workspace owner's API key. Marketplace OAuth applications cannot use
+these routes. Reading or setting the period, checking document status and keeping a document require
+a paid Pro or Enterprise plan or an eligible Enterprise contract. Owners can list and restore hidden
+documents on any plan.
+
+Pass an optional final `String accountId` to workspace operations to override the configured account.
+`documentId` and `accountId` are nonblank path segments. Only `setPeriod` sends a request body.
+Success returns HTTP 200 JSON `{"status":200,"message":"","data":...}`. The SDK returns the typed
+`data` below, with pagination metadata for lists.
+
+| Method | HTTP route | Input | Response data |
+|---|---|---|---|
+| `getPeriod()`, `getPeriod(String accountId)` | `GET /v1/accounts/{accountId}/document-retention` | None | `DocumentRetentionSetting` |
+| `setPeriod(String period)`, `setPeriod(String period, String accountId)` | `PUT /v1/accounts/{accountId}/document-retention` | `{"period":"P12M"}` or `{"period":null}` | `DocumentRetentionSetting` |
+| `get(String documentId)` | `GET /v1/documents/{documentId}/retention` | None | `DocumentRetention` |
+| `keep(String documentId)` | `PUT /v1/documents/{documentId}/retention/keep` | None | `DocumentRetention` |
+| `listHidden()`, `listHidden(ListParams params)`, `listHidden(ListParams params, String accountId)` | `GET /v1/accounts/{accountId}/document-retention/hidden` | Optional query `page` (one-based) and `per-page` (1–100, default 20) | Array of `HiddenDocument` in `PaginatedResult<HiddenDocument>`, newest hiding first |
+| `restore(String documentId)`, `restore(String documentId, String accountId)` | `PUT /v1/accounts/{accountId}/document-retention/hidden/{documentId}/restore` | None | `DocumentRetention` |
+
+All fields are required. Record accessors use Java names such as `deletesOn()` and `erasesOn()`.
+
+| Payload | JSON field | Type | Meaning |
+|---|---|---|---|
+| DocumentRetentionSetting | `period` | string or null | `P3M`, `P6M`, `P12M`, `P24M` or `P60M` in calendar months. Explicit null disables new notices. |
+| DocumentRetention | `deletes_on` | date or null | Announced hiding date, null before notice or after exemption. |
+| DocumentRetention | `kept` | boolean | An owner permanently exempted the document from retention. |
+| HiddenDocument | `id` | string | Document ID to pass to `restore`. |
+| HiddenDocument | `name` | string or null | Null for a document stored without a name. |
+| HiddenDocument | `hidden_on` | date | Day the document disappeared from normal lists. |
+| HiddenDocument | `erases_on` | date | Scheduled erasure date, 30 days after hiding. |
+
+Dates use `YYYY-MM-DD`. Pages include `X-Pagination-Total-Count`, `X-Pagination-Page-Count`,
+`X-Pagination-Current-Page` and `X-Pagination-Per-Page`. A hidden document and its restored state
+have these respective response bodies.
+
+```json
+{"status":200,"message":"","data":[{"id":"d","name":null,"hidden_on":"2027-01-08","erases_on":"2027-02-07"}]}
+```
+
+```json
+{"status":200,"message":"","data":{"deletes_on":null,"kept":true}}
+```
+
+**Changing the period affects previously finished documents.** It starts on completion, decline,
+cancellation or expiry. A period ending beyond the last day of a month ends on that last day.
+Hiding can start the following day and requires seven days' notice to at least one eligible owner.
+The API sends at most one owner notice per day covering up to 100 documents. It excludes drafts,
+open signing requests, pending identity reviews, unfinished or failed certification, open envelopes,
+tracked contracts and related instruments, and documents an owner kept.
+
+When the API hides a fully signed document it emails each distinct invited signing address a link
+valid until erasure. Erasure removes files and personal signing data. The hash still verifies.
+Changing or disabling the period withdraws pending notices. **Already hidden documents remain
+scheduled for erasure.** Loss of plan eligibility or arrears pauses erasure. On reinstatement,
+overdue hidden documents can be erased immediately and newly due documents get fresh notices.
+
+Use `keep` before hiding to cancel a notice and exempt a document permanently. Repeating it has no
+effect. Before erasure starts, `restore` returns a hidden document to its original team and keeps it
+permanently. Restoring a visible document leaves it unchanged. Hidden documents still count when
+deleting contacts or teams and follow bulk team moves.
+
+All routes use the [error envelope](#schema-errorenvelope). HTTP 401 indicates invalid credentials,
+403 insufficient access or an ineligible plan (`PlanRestricted`), 404 an unknown workspace or document
+and 500 a server failure. Setting an unsupported or missing period returns 400. Restore returns 404
+for manual deletion and 410 once erasure starts. The SDK rejects invalid periods and paging locally.
+
 ## Teams, workspace identity and signer language
 
 Path parameters are required strings. The methods on `teams()` that take `accountId` also
@@ -3940,6 +4034,7 @@ A document and its current lifecycle state.
 | `name` | string | no | no |  |
 | `status` | string | no | no | Status code — see GET /v1/documents/statuses. |
 | `artifacts` | object | no | no | Artifact download URLs keyed by name. Always `original`, plus `thumbnail` once one exists. A certificated document also carries `certificated`, `certificate-page` and `bundle`, and `pades` when it was signed with a digital certificate — the PAdES version holds the signers' ICP-Brasil signatures, which certification flattens out of the certificated PDF. |
+| `awaiting_certification` | boolean | no | no | Expanded workspace search only. True while everyone has signed and status remains `pending_signature` until certification starts. `getAwaitingCertification()` returns null when omitted. |
 | `is_closed` | boolean | no | no |  |
 | `signing_url` | string | no | no |  |
 | `verification_code` | string or null | no | yes | The code printed on the certificate page. Anyone can check it with `GET /v1/documents/{verification_code}/verify` or on `verification_url`. `null` until the document is `certificated`, and on documents certificated before verification codes existed. |
@@ -4557,7 +4652,8 @@ The verification result for a document looked up by signature hash. When not ver
 | `certificated_at` | string or null (date-time) | no | yes | When certification was first recorded by the document_ready event. Null when no certification event is available, including some historical documents. |
 | `verified_at` | string (date-time) | no | no | When this check ran (the time of the request). It says nothing about when the document was signed or certified. |
 | `is_valid` | boolean | no | no |  |
-| `message` | string | no | no | Reason when not valid. |
+| `erased_at` | string or null (date-time) | no | yes | Retention erasure time, null while the original remains. Read with `getErasedAt()`. |
+| `message` | string | no | no | Reason for an invalid result or details of erasure. |
 
 ### Schema: DocumentActivity
 
@@ -4647,7 +4743,7 @@ One period of the document-funnel KPI series. `period` is `YYYY-MM` (monthly) or
 
 ### Schema: NotificationPreferences
 
-Owner-facing document notifications, keyed by notification type. `true` means the e-mail is sent.
+Personal document, contract and Free plan notifications, keyed by notification type. `true` means the e-mail is sent.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
@@ -4664,10 +4760,12 @@ Owner-facing document notifications, keyed by notification type. `true` means th
 | `ContractExpiring` | boolean | no | no | A tracked contract ends in 45 or in 30 days. |
 | `ContractExpired` | boolean | no | no | A tracked contract ended without renewal. |
 | `ContractRenewed` | boolean | no | no | A tracked contract was auto-renewed into its next term. |
+| `PlanLimitNear` | boolean | no | no | Once a month when a Free workspace the user owns nears its document allowance. |
+| `PlanLimitReached` | boolean | no | no | Once a month when a Free workspace the user owns uses its last included document. |
 
 ### Schema: NotificationPolicyEvents
 
-Every e-mail and push alert, keyed by notification type. `false` means the workspace never sends it. New keys may be added.
+Workspace email and push alerts exclude the personal plan notices `PlanLimitNear` and `PlanLimitReached`. `false` means the workspace never sends it. New keys may be added.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|

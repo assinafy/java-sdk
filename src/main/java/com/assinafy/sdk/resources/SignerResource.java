@@ -475,6 +475,8 @@ public class SignerResource extends BaseResource {
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: Signer deleted.</li>
+     * <li>400: A document still references the contact, including a restorable hidden document.</li>
+     * <li>403: Insufficient workspace access or OAuth scope.</li>
      * <li>401: Missing or invalid credentials.</li>
      * <li>404: The requested resource does not exist.</li>
      * <li>500: Unexpected server error.</li>
@@ -1227,6 +1229,9 @@ public class SignerResource extends BaseResource {
      * endpoint takes {@code page}/{@code per-page} paging and an {@code envelope_id} filter (supply
      * through {@link ListParams}; the filter with {@code extra("envelope_id", id)}); for
      * server-side text search use {@link #searchDocuments(String, String, String)}.
+     * The signer-only {@code is_readable} flag covers certificate and identity checks.
+     * False means reading files, pages or metadata returns 400. True includes pending
+     * identity review and does not override document closure or signing order.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/signers/{signerId}/documents</code>.
      * <strong>Authentication:</strong> <code>signer-access-code</code> query credential.</p>
@@ -1254,6 +1259,7 @@ public class SignerResource extends BaseResource {
      *         "original": "https://api.assinafy.com.br/v1/documents/doc1/download/original"
      *       },
      *       "is_closed": false,
+     *       "is_readable": true,
      *       "signing_url": "https://api.assinafy.com.br/v1/sign/doc1",
      *       "decline_reason": null,
      *       "declined_by": null,
@@ -1434,7 +1440,8 @@ public class SignerResource extends BaseResource {
      * <li><code>per-page</code> (query, optional): Records per page (20 by default, at most 50; a larger value returns 50).</li>
      * </ul>
      * <p>Response and statuses are the same as {@link #listDocuments(String, String, ListParams)}:
-     * a <code>data</code> array of documents with <code>X-Pagination-*</code> headers.</p>
+     * a <code>data</code> array of documents with <code>X-Pagination-*</code> headers.
+     * Workspace rows omit {@code is_readable}.</p>
      *
      * @param signerId ID of a signer in the authenticated workspace
      * @param params paging options; {@code null} sends none
@@ -1748,6 +1755,7 @@ public class SignerResource extends BaseResource {
      * or accepted the terms (<code>TermsNotAccepted</code>), or, with the code of a document of an
      * envelope, <code>document_id</code> is no document id.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>410: Document erased by retention. Its files are gone.</li>
      * <li>404: <code>document_id</code> names a document outside the code's envelope, or one the
      * signer is not on.</li>
      * <li>409: The signer has not signed, the document is not certified yet, or the request has no
@@ -1777,13 +1785,14 @@ public class SignerResource extends BaseResource {
      * Download the certified copy from a sent link.
      * <p><strong>HTTP:</strong> {@code GET /v1/signers/downloads/{token}} or
      * {@code GET /v1/signers/downloads/{token}/pades}.
-     * The link in the completion and re-send messages. Valid 7 days in the completion message and 30 minutes when re-sent. Add <code>/pades</code> for the PAdES version on documents that have one. An expired or unknown link is redirected (<code>302</code>) to the expired-link page; for a known link the redirect carries <code>?token=</code>, with which the page can ask for a new one (<code>POST /v1/signers/downloads/{token}/resend</code>).</p>
+     * The link in the completion and re-send messages. Valid seven days after completion, 30 minutes after resend or until erasure for a retention notice. Add <code>/pades</code> for the PAdES version on documents that have one. An expired or unknown link is redirected (<code>302</code>) to the expired-link page; for a known link the redirect carries <code>?token=</code>, with which the page can ask for a new one (<code>POST /v1/signers/downloads/{token}/resend</code>).</p>
      * <p>Authentication: public token only.</p>
      * <p>Request: none.</p>
      * <p>Success (application/pdf):</p><pre>"(binary bytes)"</pre>
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: The certified PDF.</li>
      * <li>302: Expired or unknown link, or certification pending. The SDK does not follow the redirect.</li>
+     * <li>410: Document erased by retention. Its files are gone.</li>
      * <li>404: The certified PDF is missing or the document has no PAdES version.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
@@ -1814,8 +1823,9 @@ public class SignerResource extends BaseResource {
      * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": {"available": true, "notification_method": "Email", "resends_left": 1, "sent_to": "value"}}</pre>
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: Sent.</li>
+     * <li>410: Document erased by retention. Its files are gone.</li>
      * <li>404: Unknown link.</li>
-     * <li>409: Nothing can be sent from here (copy receiver, Bypass signer, no recorded contact, or
+     * <li>409: Nothing can be sent from here (copy receiver, no recorded contact, or
      * the document is not certified): ask the sender.</li>
      * <li>429: E-mail: asked again within 2 minutes or more than 10 times in 24 hours. WhatsApp:
      * already re-sent once.</li>

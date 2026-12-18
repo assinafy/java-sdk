@@ -61,10 +61,26 @@ class DocumentDeliveryTest {
         request.setEntries(List.of(Map.of("page_id", "p", "fields", List.of(fields.getFirst()))));
         assertThatThrownBy(() -> resource.create("d", request)).isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> resource.estimateCost("d", request)).isInstanceOf(ValidationException.class);
+        request.setEntries(List.of(Map.of("page_id", "p", "fields",
+                List.of(fields.getFirst(), fields.getLast(), Map.of("signer_id", List.of("s"))))));
+        assertThatThrownBy(() -> resource.estimateCost("d", request))
+                .isInstanceOf(ValidationException.class).hasMessageContaining("signer_id");
         assertThat(http.capturedCount()).isZero();
         request.setEntries(List.of(Map.of("page_id", "p", "fields", fields)));
         resource.create("d", request);
         assertThat(http.lastCaptured().getJsonBody()).contains("\"sign_as\":\"Witness\"", "\"sign_as\":\"Party\"");
+    }
+
+    @Test
+    void collectEstimateMatchesNumericFieldIdsToBothCapacities() {
+        var signers = List.of("Party", "Witness").stream().map(capacity ->
+                SignerReference.builder().id("123").signAs(capacity).build()).toList();
+        var fields = signers.stream().map(s -> Map.of("signer_id", 123, "sign_as", s.getSignAs())).toList();
+        var request = CreateAssignmentRequest.builder().method("collect").signers(signers)
+                .entries(List.of(Map.of("page_id", "p", "fields", fields))).build();
+        var http = new MockApiHttpClient().enqueue(200, "{\"status\":200,\"data\":{}}");
+        new AssignmentResource(http).estimateCost("d", request);
+        assertThat(http.lastCaptured().getJsonBody()).contains("\"signer_id\":123");
     }
 
     @Test

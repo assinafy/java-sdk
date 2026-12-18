@@ -46,6 +46,25 @@ class UserResourceTest {
     }
 
     @Test
+    void limitsPlanNoticesToPersonalEmailPreferences() {
+        var http = new MockApiHttpClient().enqueue(200, """
+                {"status":200,"data":{"PlanLimitNear":true,"PlanLimitReached":false}}
+                """);
+        var users = new UserResource(http);
+        for (String code : List.of("PlanLimitNear", "PlanLimitReached")) {
+            assertThatThrownBy(() -> users.updatePushPreferences(Map.of(code, true)))
+                    .isInstanceOf(ValidationException.class);
+            assertThatThrownBy(() -> new WorkspaceResource(http).updateNotificationPolicy(
+                    "a", Map.of("events", Map.of(code, true)))).isInstanceOf(ValidationException.class);
+        }
+        assertThat(http.capturedCount()).isZero();
+        var saved = users.updateNotificationPreferences(Map.of("PlanLimitNear", true, "PlanLimitReached", false));
+        assertThat(saved.getPlanLimitNear()).isTrue();
+        assertThat(saved.getPlanLimitReached()).isFalse();
+        assertThat(http.lastCaptured().getJsonBody()).contains("\"PlanLimitNear\":true", "\"PlanLimitReached\":false");
+    }
+
+    @Test
     void rejectsEmptyUpdateAndUnknownKeysBeforeSending() {
         MockApiHttpClient http = new MockApiHttpClient().enqueue(200, RESPONSE);
         UserResource users = new UserResource(http);

@@ -2,7 +2,7 @@
 
 *Português · [Read in English](README.en.md)*
 
-Cliente Java thread-safe para as 160 operações de integração da [API Assinafy](https://api.assinafy.com.br/v1/docs),
+Cliente Java thread-safe para as 166 operações de integração da [API Assinafy](https://api.assinafy.com.br/v1/docs),
 incluindo documentos, assinaturas, envelopes, templates, contratos, webhooks, OAuth 2.1 e os fluxos públicos
 do signatário. Gerencie senhas e chaves de API no app Assinafy. O SDK usa chave de API ou OAuth. O [contrato completo](docs/API_REFERENCE.md) documenta cada rota, payload, resposta e status.
 
@@ -11,16 +11,15 @@ do signatário. Gerencie senhas e chaves de API no app Assinafy. O SDK usa chave
 - JDK 25 LTS (`>=25,<26`) e TLS 1.2 ou superior.
 - Maven 3.10.3 via Maven Wrapper para compilar o projeto.
 - OkHttp e Jackson como dependências de runtime.
-
 ```xml
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.11.0</version>
+  <version>2.12.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.11.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.12.0")`.
 
 ## Fluxo completo de assinatura
 
@@ -185,6 +184,9 @@ Use `contracts().set(...)` para contratos ou aditivos. Envie o último `updated_
 `signers().setLanguage(code, "en")` salva o idioma do signatário. `acceptLanguage("en")` muda as mensagens da API.
 Consulte [requisições e respostas](docs/API_REFERENCE.md#teams-workspace-identity-and-signer-language).
 
+Proprietários podem [gerenciar a retenção](docs/API_REFERENCE.md#document-retention) com `retention()`. Restaure documentos ocultos antes da eliminação, mesmo com o prazo desativado.
+Configure os avisos mensais do plano gratuito com `PlanLimitNear` e `PlanLimitReached` em `users().updateNotificationPreferences(...)`.
+
 ## Erros
 
 Sucessos retornam o `data` do envelope; OAuth retorna JSON plano e downloads retornam `byte[]`.
@@ -194,5 +196,4 @@ Entradas inválidas lançam `ValidationException` antes da rede. Respostas remot
 `FreePlanSignerLimit`, `PlanRestricted`...) e `getFieldErrors()` os erros por campo. Consulte a [referência por operação](docs/API_REFERENCE.md) para todos os campos
 de requisição/resposta e códigos documentados.
 
-Compile com JDK 25 e `./mvnw clean verify`. Os testes com a API exigem configuração explícita.
-Licença: [MIT](LICENSE).
+Compile com JDK 25 e `./mvnw clean verify`. Licença: [MIT](LICENSE).

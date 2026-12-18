@@ -19,6 +19,7 @@ import com.assinafy.sdk.resources.ScheduledSendResource;
 import com.assinafy.sdk.resources.AssignmentResource;
 import com.assinafy.sdk.resources.BaseResource;
 import com.assinafy.sdk.resources.ContractResource;
+import com.assinafy.sdk.resources.RetentionResource;
 import com.assinafy.sdk.resources.DocumentResource;
 import com.assinafy.sdk.resources.EnvelopeResource;
 import com.assinafy.sdk.resources.EmbedResource;
@@ -65,6 +66,7 @@ public class AssinafyClient {
     private final WorkspaceResource workspaces;
     private final AssignmentResource assignments;
     private final ContractResource contracts;
+    private final RetentionResource retention;
     private final WebhookResource webhooks;
     private final TemplateResource templates;
     private final FieldResource fields;
@@ -118,6 +120,7 @@ public class AssinafyClient {
         this.workspaces = new WorkspaceResource(http, null, this.logger);
         this.assignments = new AssignmentResource(http, defaultAccountId, this.logger);
         this.contracts = new ContractResource(http, defaultAccountId, this.logger);
+        this.retention = new RetentionResource(http, defaultAccountId, this.logger);
         this.webhooks = new WebhookResource(http, defaultAccountId, this.logger);
         this.templates = new TemplateResource(http, defaultAccountId, this.logger);
         this.fields = new FieldResource(http, defaultAccountId, this.logger);
@@ -569,6 +572,11 @@ public class AssinafyClient {
 
     /** {@return contract lifecycle operations bound to the default account} */
     public ContractResource contracts() { return contracts; }
+
+    /** Owner operations for retention periods, exemptions and restoration.
+     * @return document retention operations
+     */
+    public RetentionResource retention() { return retention; }
 
     /** {@return webhook operations bound to the default account} */
     public WebhookResource webhooks() { return webhooks; }

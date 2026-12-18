@@ -16,6 +16,9 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Document {
 
+    @JsonProperty("awaiting_certification")
+    private Boolean awaitingCertification;
+
     @JsonProperty("require_scroll_to_end")
     private Boolean requireScrollToEnd;
 
@@ -85,6 +88,9 @@ public class Document {
 
     @JsonProperty("updated_at")
     private String updatedAt;
+
+    @JsonProperty("is_readable")
+    private Boolean isReadable;
 
     @JsonProperty("is_closed")
     private Boolean isClosed;
@@ -530,4 +536,25 @@ public class Document {
      */
     public void setCertifiedCopy(CertifiedCopy value) { certifiedCopy = value; }
 
+    /** {@return whether everyone has signed and certification is queued, or null outside expanded search} */
+    public Boolean getAwaitingCertification() { return awaitingCertification; }
+
+    /**
+     * Sets the expanded search flag.
+     * @param value whether everyone has signed and certification is queued, or null outside expanded search
+     */
+    public void setAwaitingCertification(Boolean value) { awaitingCertification = value; }
+
+    /**
+     * Whether the signer code satisfies the document's certificate or identity check for reading.
+     * An identity review in progress permits reading without implying approval.
+     * @return the access flag, or null outside a signer-code document list
+     */
+    public Boolean getIsReadable() { return isReadable; }
+
+    /**
+     * Sets the signer read permission.
+     * @param value the signer-code read flag, or null when omitted
+     */
+    public void setIsReadable(Boolean value) { isReadable = value; }
 }

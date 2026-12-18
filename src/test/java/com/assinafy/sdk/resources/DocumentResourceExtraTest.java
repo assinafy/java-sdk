@@ -9,6 +9,7 @@ import com.assinafy.sdk.models.Document;
 import com.assinafy.sdk.models.DocumentVerification;
 import com.assinafy.sdk.models.SigningProgress;
 import com.assinafy.sdk.request.CreateDocumentFromTemplateRequest;
+import com.assinafy.sdk.request.ListParams;
 import com.assinafy.sdk.request.TemplateSigner;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -121,6 +122,27 @@ class DocumentResourceExtraTest {
         Map<String, Object> result = documents.verify("X");
         assertThat(result).containsEntry("is_valid", false);
         assertThat(result.get("id")).isNull();
+    }
+
+    @Test
+    void searchDistinguishesPendingCertificationFromFalseAndAbsent() {
+        http.enqueue(200, """
+                {"status":200,"data":[{"awaiting_certification":true},{"awaiting_certification":false},{}]}
+                """);
+        var page = documents.search(ListParams.builder().extra("expand", "awaiting_certification").build());
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/accounts/acc/documents/search");
+        assertThat(http.lastCaptured().getQueryParams()).isEqualTo(Map.of("expand", "awaiting_certification"));
+        assertThat(page.getData()).extracting(Document::getAwaitingCertification).containsExactly(true, false, null);
+    }
+
+    @Test
+    void erasedDocumentStillVerifiesByHash() {
+        http.enqueue(200, """
+                {"status":200,"data":{"hash":"H","is_valid":true,"erased_at":"2027-02-07T01:00:00Z"}}
+                """);
+        var result = documents.verifyTyped("H");
+        assertThat(result.getIsValid()).isTrue();
+        assertThat(result.getErasedAt()).isEqualTo("2027-02-07T01:00:00Z");
     }
 
     @Test
