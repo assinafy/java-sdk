@@ -56,7 +56,7 @@ public class EmbedResource extends BaseResource {
      *   ]
      * }</pre>
      * <p>Documented HTTP statuses: 200 The allowed origins; 401 Missing or invalid credentials; 403
-     * Authenticated but not allowed to perform this action; 500 Unexpected server error. Non-2xx
+     * Authenticated but not allowed to perform this action; 404 Workspace not found; 500 Unexpected server error. Non-2xx
      * HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403 raise
      * <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
      * failures raise <code>NetworkException</code>. Invalid local arguments raise
@@ -112,7 +112,7 @@ public class EmbedResource extends BaseResource {
      * }</pre>
      * <p>Documented HTTP statuses: 200 The origin added; 400 One or more fields failed validation;
      * 401 Missing or invalid credentials; 403 Authenticated but not allowed to perform this action;
-     * 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
+     * 404 Workspace not found; 500 Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
      * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>

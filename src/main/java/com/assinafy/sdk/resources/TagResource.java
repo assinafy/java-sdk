@@ -1,7 +1,6 @@
 package com.assinafy.sdk.resources;
 
 import com.assinafy.sdk.Logger;
-import com.assinafy.sdk.exceptions.ValidationException;
 import com.assinafy.sdk.http.ApiHttpClient;
 import com.assinafy.sdk.models.PaginatedResult;
 import com.assinafy.sdk.models.Tag;
@@ -14,7 +13,8 @@ import java.util.Map;
 
 /**
  * Tag resource — workspace-level CRUD for the reusable tags that can be attached to
- * documents and templates.
+ * documents and templates. Tag names must fit 64 Unicode characters after trimming and
+ * collapsing whitespace. The SDK sends the original text for the server to normalize.
  *
  * <p>Maps to the {@code /accounts/{accountId}/tags} endpoints.
  */
@@ -101,7 +101,9 @@ public class TagResource extends BaseResource {
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: The workspace tags.</li>
+     * <li>400: Filters must be scalar values.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>404: Workspace not found.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -120,6 +122,10 @@ public class TagResource extends BaseResource {
         return callList("Failed to list tags",
                 () -> http.get("/accounts/" + id + "/tags", queryParams),
                 Tag.class);
+    }
+
+    static void validateName(String name) {
+        requireText(name == null ? null : name.replaceAll("(?U)\\s+", " ").strip(), "Tag name", 64);
     }
 
     /**
@@ -169,6 +175,7 @@ public class TagResource extends BaseResource {
      * <li>400: One or more fields failed validation.</li>
      * <li>401: Missing or invalid credentials.</li>
      * <li>409: A tag with the same name already exists.</li>
+     * <li>404: Workspace not found.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -183,9 +190,7 @@ public class TagResource extends BaseResource {
      */
     public Tag create(CreateTagRequest request, String accountId) {
         String id = pathSegment(accountId(accountId), "Account ID");
-        if (request == null || request.getName() == null || request.getName().isBlank()) {
-            throw new ValidationException("Tag name is required");
-        }
+        validateName(request == null ? null : request.getName());
         String body = serialise(request);
         logInfo("Creating tag", Map.of());
         return call("Failed to create tag",
@@ -262,7 +267,10 @@ public class TagResource extends BaseResource {
         // omit = leave unchanged, value = set, explicit null (clearColor) = clear.
         Map<String, Object> payload = new LinkedHashMap<>();
         if (request != null) {
-            if (request.getName() != null) payload.put("name", request.getName());
+            if (request.getName() != null) {
+                validateName(request.getName());
+                payload.put("name", request.getName());
+            }
             if (request.getColor() != null) {
                 payload.put("color", request.getColor());
             } else if (request.isClearColor()) {

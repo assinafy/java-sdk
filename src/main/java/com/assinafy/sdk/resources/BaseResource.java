@@ -10,6 +10,7 @@ import com.assinafy.sdk.http.HttpRawResponse;
 import com.assinafy.sdk.http.ThrowingSupplier;
 import com.assinafy.sdk.models.PaginatedResult;
 import com.assinafy.sdk.models.enums.DocumentArtifactName;
+import com.assinafy.sdk.request.ApproverReference;
 import com.assinafy.sdk.util.ResponseHandler;
 
 import java.net.URLEncoder;
@@ -23,9 +24,12 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Shared validation, serialization, account resolution, and response handling for API resources. */
@@ -186,6 +190,49 @@ public abstract class BaseResource {
                 }
             }
         }
+    }
+
+    static void requireUniqueIds(Object value, String label, boolean allowEmpty) {
+        if (!(value instanceof List<?> ids) || (!allowEmpty && ids.isEmpty())) {
+            throw new ValidationException(label + " must be a list of IDs");
+        }
+        Set<String> unique = new HashSet<>();
+        for (Object id : ids) {
+            if (!(id instanceof String text) || text.isBlank() || !unique.add(text)) {
+                throw new ValidationException(label + " must contain unique nonblank IDs");
+            }
+        }
+    }
+
+    static Map<String, Object> transferPayload(List<String> documentIds, String reason) {
+        requireUniqueIds(documentIds, "Document IDs", false);
+        Map<String, Object> body = new HashMap<>();
+        body.put("document_ids", documentIds);
+        body.put("reason", requireText(reason, "Transfer reason", 255));
+        return body;
+    }
+
+    /**
+     * Checks the review step before uploading or submitting an assignment.
+     * @param approvers optional workspace reviewers
+     * @return normalized IDs for checking that no reviewer also signs
+     * @throws ValidationException for missing or duplicate IDs or unsupported verification
+     */
+    public static Set<String> validateApprovers(List<ApproverReference> approvers) {
+        if (approvers == null || approvers.isEmpty()) return Set.of();
+        Set<String> ids = new HashSet<>();
+        for (var reviewer : approvers) {
+            if (reviewer == null) throw new ValidationException("Approver is required");
+            String id = requireId(reviewer.id(), "Approver ID");
+            if (!ids.add(id.strip().toLowerCase(Locale.ROOT))) {
+                throw new ValidationException("Approvers must be distinct");
+            }
+            String method = reviewer.verificationMethod();
+            if (method != null && !"Email".equals(method) && !"Whatsapp".equals(method)) {
+                throw new ValidationException("Approver verification must be Email or Whatsapp");
+            }
+        }
+        return ids;
     }
 
     /**

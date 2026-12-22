@@ -25,6 +25,18 @@ class TagResourceTest {
     }
 
     @Test
+    void tagNameLimitCountsUnicodeAfterWhitespaceNormalization() {
+        var name = "😀".repeat(62) + "  \t a ";
+        mock.enqueue(200, "{\"status\":200,\"data\":{\"id\":\"t\"}}");
+        resource.create(CreateTagRequest.builder().name(name).build());
+        assertThatThrownBy(() -> resource.create(CreateTagRequest.builder().name(name + "b").build()))
+                .isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> resource.rename("t", RenameTagRequest.builder().name("a".repeat(65)).build()))
+                .isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isOne();
+    }
+
+    @Test
     void listGetsAccountTagsAndParsesItems() {
         mock.enqueue(200, "{\"status\":200,\"data\":[{\"id\":\"t1\",\"name\":\"Contracts\",\"color\":\"FF0000\"}]}");
         PaginatedResult<Tag> result = resource.list(ListParams.builder().search("con").build());

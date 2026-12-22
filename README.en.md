@@ -2,10 +2,9 @@
 
 *[Leia em português](README.md) · English*
 
-A thread-safe Java client for the 166 integration operations of the [Assinafy API](https://api.assinafy.com.br/v1/docs),
-including documents, signatures, envelopes, templates, contracts, webhooks, OAuth 2.1, and signer-facing flows.
-Manage login credentials and API keys in the Assinafy app. The SDK uses an API key or OAuth.
-The [complete contract](docs/API_REFERENCE.md) documents every route, payload, response, and status.
+A Java client for all 171 integration operations in the [Assinafy API](https://api.assinafy.com.br/v1/docs).
+Use an API key or OAuth 2.1. Manage passwords and keys in the Assinafy app.
+The [reference](docs/API_REFERENCE.md) covers each route, request, response and error.
 
 ## Requirements and installation
 
@@ -16,11 +15,11 @@ The [complete contract](docs/API_REFERENCE.md) documents every route, payload, r
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.12.0</version>
+  <version>2.13.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.12.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.13.0")`.
 
 ## Complete signing flow
 
@@ -30,7 +29,6 @@ Use an API key to act on your own workspace. Keep credentials in environment var
 ```java
 import com.assinafy.sdk.AssinafyClient;
 import com.assinafy.sdk.request.UploadAndRequestSignaturesRequest;
-
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.OffsetDateTime;
@@ -54,7 +52,6 @@ var result = client.uploadAndRequestSignatures(
 
 String documentId = result.getDocument().getId();
 String assignmentId = result.getAssignment().getId();
-
 // After the certification webhook:
 var finalDocument = client.documents().details(documentId);
 if ("certificated".equals(finalDocument.getStatus())) {
@@ -75,15 +72,18 @@ For [choice fields](docs/API_REFERENCE.md#59-create-field), submit the exact lab
 3. Consume webhooks idempotently and wait for `certificated` before downloading final artifacts.
 4. Store the final files. Use `signers().downloadCertifiedCopy(token, true)` for the PAdES PDF from a sent link.
 
-Deadlines accept an ISO 8601 date or date-time at least one hour ahead. A date ends at 23:59 UTC; a
-date-time without an offset is UTC; an explicit offset is preserved.
+Set an ISO 8601 deadline at least an hour ahead. Dates end at 23:59 UTC. Times use UTC unless you supply an offset.
 
-Free workspaces accept up to three signers (`403`, `getCode()` = `FreePlanSignerLimit`) and have a daily
-signer e-mail limit (`429` `FreePlanEmailLimit`); wait `getRetryAfter()` before trying again.
+Free workspaces limit signers to three (`403 FreePlanSignerLimit`) and daily emails (`429 FreePlanEmailLimit`). Honor `getRetryAfter()`.
 
 Uploads accept PDF, DOC, DOCX and ODT; Word/OpenDocument files are converted to PDF by the API.
-The helper waits up to 30 seconds for metadata. For longer processing use `waitForReady(false)`
-and track readiness through webhooks or `documents().waitUntilReady(id, maxWaitMs, pollIntervalMs)`.
+For queues over 30 seconds use `waitForReady(false)` with webhooks or `documents().waitUntilReady(id, maxWaitMs, pollIntervalMs)`.
+
+On paid plans, set `approvers(List.of(new ApproverReference(id, "Email")))` on the assignment or upload workflow.
+Include reviewers in the estimate. All must approve before signing starts.
+Set `allowHandoff(true)` on an assignment or envelope to allow one transfer per eligible signer.
+Read `signers().getWorkflow(code)` after verification. Call `approve` or `handoff` only on the participant's instruction.
+See [approvals, handoff and sender replacement](docs/API_REFERENCE.md#approvals-handoff-and-signer-replacement).
 
 ## Verification and notifications
 
@@ -138,9 +138,8 @@ Use `documents().listWatchers(...)` / `setWatchers(...)` for up to ten email con
 Use `signAs("Witness")` on assignments, template roles or envelope signers. For two capacities on an
 assignment, list the same ID twice with distinct capacities and matching settings, including in estimates.
 Read capacities with `assignments().signerCapacities(...)`. Envelope reminders have `envelopes().estimateResendCost(...)`.
-Set `.reminder("daily")` or `.reminder("weekly")` when creating a request or envelope. A signer stops automatic reminders with
-`signers().stopReminders(accessCode)`; manual reminders and the deadline notice continue. Full
-payloads are in the [reference](docs/API_REFERENCE.md#scheduling-watchers-and-delivery-tracking).
+Set `.reminder("daily")` or `.reminder("weekly")` when creating a request or envelope.
+[`signers().stopReminders(accessCode)`](docs/API_REFERENCE.md#scheduling-watchers-and-delivery-tracking) stops automatic reminders. Manual reminders and the deadline notice continue.
 
 ## OAuth 2.1 for marketplace applications
 

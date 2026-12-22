@@ -1,15 +1,37 @@
 package com.assinafy.sdk.models;
 
-import java.util.List;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.util.List;
 
 /**
  * Represents the signer in an Assinafy API response.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Signer {
+
+    @JsonProperty("role")
+    private String role;
+
+    /** {@return the current participant's role, such as approver, or null if omitted} */
+    public String getRole() { return role; }
+
+    /** Sets the current participant's role.
+     * @param value role or null
+     */
+    public void setRole(String value) { role = value; }
+
+    @JsonProperty("allow_handoff")
+    private Boolean allowHandoff;
+
+    /** {@return the sender's handoff setting, or null if absent. Check the workflow for eligibility} */
+    public Boolean getAllowHandoff() { return allowHandoff; }
+
+    /** Sets the sender's permission to transfer.
+     * @param value permission or null
+     */
+    public void setAllowHandoff(Boolean value) { allowHandoff = value; }
 
     @JsonProperty("language")
     private String language;

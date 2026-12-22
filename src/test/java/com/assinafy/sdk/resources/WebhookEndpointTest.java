@@ -76,10 +76,12 @@ class WebhookEndpointTest {
 
         webhooks.createEndpoint(WebhookEndpointRequest.builder()
                 .url("https://example.com/hook").email("ops@example.invalid")
-                .events(List.of("signer_signed_document")).build());
+                .events(List.of("signer_signed_document", "document_approved", "approval_rejected",
+                        "signer_handoff", "signer_replaced")).build());
 
         assertThat(mock.lastCaptured().getJsonBody())
-                .contains("\"events\":[\"signer_signed_document\"]")
+                .contains("\"events\":[\"signer_signed_document\",\"document_approved\",\"approval_rejected\","
+                        + "\"signer_handoff\",\"signer_replaced\"]")
                 .doesNotContain("document_ready");
     }
 

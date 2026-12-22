@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
  * Entry point for Assinafy API operations. Authenticate with a workspace API key, or with an
@@ -238,7 +239,9 @@ public class AssinafyClient {
      * {@link SignerResource#create(com.assinafy.sdk.request.CreateSignerRequest, String)} and
      * {@link AssignmentResource#create(String, CreateAssignmentRequest)}. The returned composite
      * contains those typed document/assignment payloads and the resolved signer IDs; it creates no
-     * additional HTTP endpoint. Expiration is validated before uploading. For longer processing,
+     * additional HTTP endpoint. The assignment preserves approvers and handoff permission.
+     * Reviewer IDs, verification methods and expiration are checked before uploading.
+     * Signer overlap is checked once contacts are resolved. For longer processing,
      * set {@code waitForReady(false)} and observe readiness with webhooks or call
      * {@link DocumentResource#waitUntilReady(String, long, long)} with an explicit polling budget.
      *
@@ -255,6 +258,7 @@ public class AssinafyClient {
         }
         BaseResource.requireExpiration(request.getExpiresAt());
         BaseResource.validateCopyReceivers(request.getCopyReceivers());
+        BaseResource.validateApprovers(request.getApprovers());
         Set<String> emails = new HashSet<>();
         Set<String> whatsappNumbers = new HashSet<>();
         for (UploadAndRequestSignaturesRequest.SignerEntry signer : request.getSigners()) {
@@ -342,6 +346,8 @@ public class AssinafyClient {
                     .message(request.getMessage())
                     .expiresAt(request.getExpiresAt())
                     .copyReceivers(request.getCopyReceivers())
+                    .approvers(request.getApprovers())
+                    .allowHandoff(request.getAllowHandoff())
                     .requireScrollToEnd(request.getRequireScrollToEnd())
                     .build();
 
@@ -349,7 +355,7 @@ public class AssinafyClient {
             try {
                 assignment = assignments.create(document.getId(), assignmentRequest);
             } catch (RuntimeException createFailure) {
-                boolean ambiguous = isAmbiguousAssignmentFailure(createFailure);
+                boolean ambiguous = isAmbiguousCreateFailure(createFailure);
                 assignment = ambiguous ? recoverAssignment(document.getId(), createFailure) : null;
                 if (ambiguous && assignment == null) {
                     cleanupAllowed = false;
@@ -399,10 +405,11 @@ public class AssinafyClient {
         try {
             return new ResolvedSigner(signers.create(request, accountId), SignerOwnership.CREATED);
         } catch (RuntimeException createFailure) {
-            boolean duplicate = isDuplicateSignerCreateFailure(createFailure);
-            boolean ambiguous = isAmbiguousSignerCreateFailure(createFailure);
+            boolean duplicate = createFailure instanceof ApiException api && SignerResource.isDuplicateCreate(api);
+            boolean ambiguous = isAmbiguousCreateFailure(createFailure);
             if (request.getEmail() != null && (duplicate || ambiguous)) {
-                Signer recovered = recoverSigner(request.getEmail(), accountId, createFailure);
+                Signer recovered = reconcile(createFailure, "signer reconciliation",
+                        () -> signers.findByEmail(request.getEmail(), accountId));
                 if (recovered != null) {
                     return new ResolvedSigner(recovered, duplicate
                             ? SignerOwnership.REUSED : SignerOwnership.INDETERMINATE);
@@ -413,61 +420,32 @@ public class AssinafyClient {
     }
 
     private Assignment recoverAssignment(String documentId, RuntimeException createFailure) {
+        return reconcile(createFailure, "assignment reconciliation", () -> {
+            Assignment assignment = documents.details(documentId).getAssignment();
+            return assignment != null && assignment.getId() != null && !assignment.getId().isBlank()
+                    ? assignment : null;
+        });
+    }
+
+    private <T> T reconcile(RuntimeException createFailure, String action, Supplier<T> lookup) {
         for (int attempt = 1; attempt <= RECONCILIATION_ATTEMPTS; attempt++) {
             try {
-                Assignment assignment = documents.details(documentId).getAssignment();
-                if (assignment != null && assignment.getId() != null && !assignment.getId().isBlank()) {
-                    return assignment;
-                }
+                T recovered = lookup.get();
+                if (recovered != null) return recovered;
             } catch (RuntimeException recoveryFailure) {
                 if (!isTransientRecoveryFailure(recoveryFailure) || attempt == RECONCILIATION_ATTEMPTS) {
                     createFailure.addSuppressed(recoveryFailure);
                     return null;
                 }
             }
-            if (attempt < RECONCILIATION_ATTEMPTS && !pauseForRetry(createFailure, "assignment reconciliation")) {
+            if (attempt < RECONCILIATION_ATTEMPTS && !pauseForRetry(createFailure, action)) {
                 return null;
             }
         }
         return null;
     }
 
-    private Signer recoverSigner(String email, String accountId, RuntimeException createFailure) {
-        for (int attempt = 1; attempt <= RECONCILIATION_ATTEMPTS; attempt++) {
-            try {
-                Signer signer = signers.findByEmail(email, accountId);
-                if (signer != null) return signer;
-            } catch (RuntimeException lookupFailure) {
-                if (!isTransientRecoveryFailure(lookupFailure) || attempt == RECONCILIATION_ATTEMPTS) {
-                    createFailure.addSuppressed(lookupFailure);
-                    return null;
-                }
-            }
-            if (attempt < RECONCILIATION_ATTEMPTS && !pauseForRetry(createFailure, "signer reconciliation")) {
-                return null;
-            }
-        }
-        return null;
-    }
-
-    private boolean isAmbiguousAssignmentFailure(RuntimeException failure) {
-        if (failure instanceof ValidationException) return false;
-        if (failure instanceof ApiException api) return api.getStatusCode() >= 500;
-        return failure instanceof NetworkException || failure instanceof AssinafyException;
-    }
-
-    private boolean isDuplicateSignerCreateFailure(RuntimeException failure) {
-        if (failure instanceof ApiException api) {
-            if (api.getStatusCode() == 409) return true;
-            if (api.getStatusCode() != 400 || "InvalidEmail".equals(api.getCode())
-                    || api.getMessage() == null) return false;
-            String message = api.getMessage().toLowerCase(Locale.ROOT);
-            return message.contains("already exists") || message.contains("já existe");
-        }
-        return false;
-    }
-
-    private boolean isAmbiguousSignerCreateFailure(RuntimeException failure) {
+    private boolean isAmbiguousCreateFailure(RuntimeException failure) {
         if (failure instanceof ApiException api) return api.getStatusCode() >= 500;
         return failure instanceof AssinafyException && !(failure instanceof ValidationException);
     }

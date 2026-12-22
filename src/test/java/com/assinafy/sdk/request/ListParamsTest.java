@@ -3,6 +3,7 @@ package com.assinafy.sdk.request;
 import com.assinafy.sdk.exceptions.ValidationException;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.*;
@@ -14,6 +15,16 @@ import static org.assertj.core.api.Assertions.*;
  * silently change them.
  */
 class ListParamsTest {
+
+    @Test
+    void rejectsNestedFiltersAndPreservesCommaSeparatedExpansions() {
+        var params = ListParams.builder().extra("expand", "in_use,documents_count").build();
+        assertThat(params.toQueryParams()).containsEntry("expand", "in_use,documents_count");
+        for (var invalid : List.of(List.of("a"), Map.of("name", "a"), new String[]{"a"})) {
+            params.getExtra().put("search", invalid);
+            assertThatThrownBy(params::toQueryParams).isInstanceOf(ValidationException.class);
+        }
+    }
 
     @Test
     void emitsExactKeySetForAllFields() {

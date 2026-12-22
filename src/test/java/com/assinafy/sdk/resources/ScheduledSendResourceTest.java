@@ -4,6 +4,7 @@ import com.assinafy.sdk.exceptions.ApiException;
 import com.assinafy.sdk.exceptions.NetworkException;
 import com.assinafy.sdk.exceptions.ValidationException;
 import com.assinafy.sdk.helper.MockApiHttpClient;
+import com.assinafy.sdk.request.ApproverReference;
 import com.assinafy.sdk.request.CreateAssignmentRequest;
 import com.assinafy.sdk.request.CreateEnvelopeRequest;
 import com.assinafy.sdk.request.EnvelopeDocumentRequest;
@@ -43,6 +44,8 @@ class ScheduledSendResourceTest {
         var request = assignment();
         request.setCopyReceivers(List.of("copy"));
         request.setRequireScrollToEnd(true);
+        request.setApprovers(List.of(new ApproverReference("reviewer", "Whatsapp")));
+        request.setAllowHandoff(true);
         Instant sendAt = Instant.now().plusSeconds(86400);
         request.setExpiresAt(sendAt.plusSeconds(10800).toString());
         var result = new ScheduledSendResource(http, "account").createAssignment("d/a", request, sendAt);
@@ -55,6 +58,9 @@ class ScheduledSendResourceTest {
         assertThat(body.get("copy_receiver_ids").get(0).asText()).isEqualTo("copy");
         assertThat(body.get("require_scroll_to_end").booleanValue()).isTrue();
         assertThat(body.has("copy_receivers")).isFalse();
+        assertThat(body.at("/approvers/0/id").asText()).isEqualTo("reviewer");
+        assertThat(body.at("/approvers/0/verification_method").asText()).isEqualTo("Whatsapp");
+        assertThat(body.get("allow_handoff").booleanValue()).isTrue();
         assertThat(body.get("send_at").asText()).isEqualTo(sendAt.toString());
         assertThat(body.get("expires_at").asText()).isEqualTo(request.getExpiresAt());
         assertThat(body.get("max_total_credits").decimalValue()).isEqualByComparingTo("1.25");
@@ -69,6 +75,7 @@ class ScheduledSendResourceTest {
         var http = new MockApiHttpClient().enqueue(200, RESPONSE.replace("assignment", "envelope"));
         Instant sendAt = Instant.now().plusSeconds(86400);
         var request = envelope();
+        request.setAllowHandoff(false);
         request.getSigners().getFirst().setSignAs("Witness");
         assertThat(new ScheduledSendResource(http, "default").createEnvelope(request, sendAt, "a/b").getType())
                 .isEqualTo("envelope");
@@ -77,6 +84,7 @@ class ScheduledSendResourceTest {
         assertThat(body.get("documents").get(0).get("signer_ids").get(0).asText()).isEqualTo("signer");
         assertThat(body.get("max_total_credits").decimalValue()).isEqualByComparingTo("1.25");
         assertThat(body.at("/signers/0/sign_as").asText()).isEqualTo("Witness");
+        assertThat(body.get("allow_handoff").booleanValue()).isFalse();
         assertThat(body.get("reminder").asText()).isEqualTo("weekly");
         assertThat(body.get("send_at").asText()).isEqualTo(sendAt.toString());
     }

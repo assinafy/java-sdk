@@ -575,7 +575,8 @@ public class OAuthResource extends BaseResource {
      * }
      * }</pre>
      *
-     * <p>Response: {@code 200} with no payload.
+     * <p>Success: {@code 200}. The SDK returns void for both an empty response and
+     * {@code {"status":200,"message":"","data":[]}}.
      *
      * @param client the application's credentials
      * @param token the access or refresh token to revoke

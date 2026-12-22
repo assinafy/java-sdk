@@ -1,6 +1,5 @@
 package com.assinafy.sdk.resources;
 
-
 import com.assinafy.sdk.models.AccountTheme;
 import com.assinafy.sdk.models.CertifiedCopy;
 import com.assinafy.sdk.Logger;
@@ -11,6 +10,7 @@ import com.assinafy.sdk.http.ApiHttpClient;
 import com.assinafy.sdk.models.Document;
 import com.assinafy.sdk.models.PaginatedResult;
 import com.assinafy.sdk.models.Signer;
+import com.assinafy.sdk.models.SignerWorkflow;
 import com.assinafy.sdk.models.SignerIdentityVerification;
 import com.assinafy.sdk.models.enums.DocumentArtifactName;
 import com.assinafy.sdk.request.CreateSignerRequest;
@@ -112,6 +112,7 @@ public class SignerResource extends BaseResource {
      * <li>200: The created signer.</li>
      * <li>400: One or more fields failed validation.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>404: Workspace not found.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -169,7 +170,7 @@ public class SignerResource extends BaseResource {
         validateCreateRequest(request);
         String account = accountId(accountId);
         String email = request.getEmail();
-        if (email == null) return create(request, account);
+        if (email == null) return postSigner(request, account);
 
         Signer existing = findByEmail(email, account);
         if (existing != null) {
@@ -191,7 +192,14 @@ public class SignerResource extends BaseResource {
         }
     }
 
-    private static boolean isDuplicateCreate(ApiException error) {
+    /**
+     * Classifies signer creation conflicts for email lookup after a concurrent create.
+     *
+     * @param error failure from creating a signer
+     * @return true for a conflict or a duplicate contact message in a 400 response
+     */
+    public static boolean isDuplicateCreate(ApiException error) {
+        if (error == null) return false;
         if (error.getStatusCode() == 409) return true;
         if (error.getStatusCode() != 400 || "InvalidEmail".equals(error.getCode())
                 || error.getMessage() == null) return false;
@@ -325,7 +333,9 @@ public class SignerResource extends BaseResource {
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: A page of signers.</li>
+     * <li>400: Filters must be scalar values.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>404: Workspace not found.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -588,6 +598,87 @@ public class SignerResource extends BaseResource {
         return call("Failed to fetch signer self info",
                 () -> http.get(withAccessCode("/signers/self", signerAccessCode)),
                 Signer.class);
+    }
+
+    /**
+     * Read the verified participant's role and the scope they can transfer.
+     * {@code GET /v1/signers/workflow?signer-access-code=...} has no request body.
+     * <pre>{"status":200,"message":"","data":{"role":"signer","handoff":{
+     *   "documents":[{"id":"d","name":"Terms.pdf"}],"channels":["Email"],"credits":0}}}</pre>
+     * An approver receives {@code {"role":"approver","handoff":null}} in data.
+     * A signer may also have a null handoff. Only offer transfer when a scope is present.
+     *
+     * @param signerAccessCode verified participant's access code
+     * @return role and optional transfer preview
+     * @throws ValidationException if the code is blank
+     * @throws ApiException for an invalid code (401), closed access (410) or server failure (500)
+     */
+    public SignerWorkflow getWorkflow(String signerAccessCode) {
+        String path = withAccessCode("/signers/workflow", requireId(signerAccessCode, "Signer access code"));
+        return call("Failed to read signing workflow", () -> http.get(path), SignerWorkflow.class);
+    }
+
+    /**
+     * Approve without a scroll declaration. See {@link #approve(String, boolean)} for the
+     * request, response and failures. Only call after an explicit approval.
+     * @param signerAccessCode verified approver's access code
+     */
+    public void approve(String signerAccessCode) {
+        approve(signerAccessCode, false);
+    }
+
+    /**
+     * Record an explicit decision by a verified approver without signing.
+     * {@code POST /v1/signers/approve?signer-access-code=...} sends
+     * {@code {"scrolled_to_end":true}} after scrolling, otherwise {@code {}}.
+     * Success returns {@code {"status":200,"message":"","data":[]}}.
+     * All reviewers must approve before signing starts. For rejection use
+     * {@link AssignmentResource#decline(String, String, String, String)}.
+     *
+     * @param signerAccessCode verified approver's access code
+     * @param scrolledToEnd true only when the viewer observed the end of the document
+     * @throws ValidationException if the code is blank
+     * @throws ApiException for invalid access (401), a concluded review (409), closed access
+     *         (410) or server failure (500)
+     */
+    public void approve(String signerAccessCode, boolean scrolledToEnd) {
+        String path = withAccessCode("/signers/approve", requireId(signerAccessCode, "Signer access code"));
+        String json = serialise(scrolledToEnd ? Map.of("scrolled_to_end", true) : Map.of());
+        callVoid("Failed to approve document", () -> http.post(path, json));
+    }
+
+    /**
+     * Transfer all pending documents once to a new recipient after the signer's confirmation.
+     * {@code POST /v1/signers/handoff?signer-access-code=...} uses the scope from
+     * {@link #getWorkflow(String)}. Include the contacts required by its channels.
+     * <pre>{"document_ids":["d"],"full_name":"New recipient","reason":"New representative",
+     *  "email":"recipient&#64;example.invalid","whatsapp_phone_number":"+15555550123"}</pre>
+     * Success returns {@code {"status":200,"message":"","data":[]}} and expires the old links.
+     * The new participant verifies independently. A 409 requires a new preview and confirmation.
+     *
+     * @param signerAccessCode verified non-embedded signer's access code
+     * @param documentIds all pending IDs in workflow order
+     * @param recipient new contact with full name and email or WhatsApp number, without government ID
+     * @param reason plain text for the activity history, 1 to 255 Unicode characters
+     * @throws ValidationException for missing or invalid contact details, code, IDs or reason
+     * @throws ApiException for invalid access (401), changed scope (409), closed access (410)
+     *         or server failure (500)
+     */
+    public void handoff(String signerAccessCode, List<String> documentIds, CreateSignerRequest recipient, String reason) {
+        String path = withAccessCode("/signers/handoff", requireId(signerAccessCode, "Signer access code"));
+        Map<String, Object> body = transferPayload(documentIds, reason);
+        validateCreateRequest(recipient);
+        if (recipient.getGovernmentId() != null) {
+            throw new ValidationException("Handoff does not accept a government ID");
+        }
+        if (recipient.getEmail() == null && recipient.getWhatsappPhoneNumber() == null) {
+            throw new ValidationException("Handoff requires an email address or WhatsApp number");
+        }
+        body.put("full_name", recipient.getFullName());
+        if (recipient.getEmail() != null) body.put("email", recipient.getEmail());
+        if (recipient.getWhatsappPhoneNumber() != null) body.put("whatsapp_phone_number", recipient.getWhatsappPhoneNumber());
+        String json = serialise(body);
+        callVoid("Failed to transfer pending documents", () -> http.post(path, json));
     }
 
     /**
@@ -1105,6 +1196,10 @@ public class SignerResource extends BaseResource {
 
     /**
      * Fetch the signer's current document as a map.
+     *
+     * The optional {@code current_signer.role} and {@code current_signer.allow_handoff}
+     * describe this participant. Check {@link SignerResource#getWorkflow(String)} after
+     * verification for the current transfer scope.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/signers/{signerId}/document</code>.
      * <strong>Authentication:</strong> <code>signer-access-code</code> query credential.</p>

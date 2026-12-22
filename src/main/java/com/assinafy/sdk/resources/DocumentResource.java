@@ -141,7 +141,7 @@ public class DocumentResource extends BaseResource {
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
      * <p>Documented HTTP statuses: 200 The created document; 400 One or more fields failed
-     * validation; 401 Missing or invalid credentials; 500 Unexpected server error. Non-2xx HTTP or
+     * validation; 401 Missing or invalid credentials; 404 Workspace not found; 500 Unexpected server error. Non-2xx HTTP or
      * numeric envelope statuses raise <code>ApiException</code>; 401/403 raise
      * <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
      * failures raise <code>NetworkException</code>. Invalid local arguments raise
@@ -1424,7 +1424,7 @@ public class DocumentResource extends BaseResource {
      * <p>{@code PUT /accounts/{accountId}/documents/{documentId}/tags}.
      *
      * <p>Wire payloads and HTTP failures follow {@link #replaceTagIds(String, java.util.List, String)}.
-     * This overload accepts names directly, without ID resolution.</p>
+     * Names must fit 64 Unicode characters after trimming and collapsing whitespace.</p>
      *
      * @param documentId document ID
      * @param tagNames replacement tag names; {@code null} detaches all tags
@@ -1438,7 +1438,7 @@ public class DocumentResource extends BaseResource {
      * Replace document tags in an explicit or default account using tag names.
      *
      * <p>Wire payloads and HTTP failures follow {@link #replaceTagIds(String, java.util.List, String)}.
-     * This overload accepts names directly, without ID resolution.</p>
+     * Names must fit 64 Unicode characters after trimming and collapsing whitespace.</p>
      *
      * @param documentId document ID
      * @param tagNames replacement tag names; {@code null} detaches all tags
@@ -1499,7 +1499,8 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Updated tags; 401 Missing or invalid credentials;
+     * <p>Documented HTTP statuses: 200 Updated tags; 400 Invalid tag name;
+     * 401 Missing or invalid credentials;
      * 404 Resource missing or outside team visibility; 500
      * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
@@ -1525,7 +1526,7 @@ public class DocumentResource extends BaseResource {
      * <p>{@code POST /accounts/{accountId}/documents/{documentId}/tags}.
      *
      * <p>Wire payloads and HTTP failures follow {@link #appendTagIds(String, java.util.List, String)}.
-     * This overload accepts names directly, without ID resolution.</p>
+     * Names must fit 64 Unicode characters after trimming and collapsing whitespace.</p>
      *
      * @param documentId document ID
      * @param tagNames tag names to attach; {@code null} sends an empty list
@@ -1539,7 +1540,7 @@ public class DocumentResource extends BaseResource {
      * Append document tags in an explicit or default account using tag names.
      *
      * <p>Wire payloads and HTTP failures follow {@link #appendTagIds(String, java.util.List, String)}.
-     * This overload accepts names directly, without ID resolution.</p>
+     * Names must fit 64 Unicode characters after trimming and collapsing whitespace.</p>
      *
      * @param documentId document ID
      * @param tagNames tag names to attach; {@code null} sends an empty list
@@ -1600,7 +1601,8 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Attached tags; 401 Missing or invalid credentials;
+     * <p>Documented HTTP statuses: 200 Attached tags; 400 Invalid tag name;
+     * 401 Missing or invalid credentials;
      * 404 Resource missing or outside team visibility; 500
      * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
      * <code>ApiException</code>; 401/403 raise <code>AuthenticationException</code>, 429 raises
@@ -1632,6 +1634,7 @@ public class DocumentResource extends BaseResource {
     private List<Tag> sendDocumentTags(
             String documentId, List<String> tags, String accountId, boolean replace) {
         String path = "/accounts/" + accountId + "/documents/" + documentId + "/tags";
+        tags.forEach(TagResource::validateName);
         String json = serialise(Map.of("tags", tags));
         String label = replace ? "Failed to replace document tags" : "Failed to append document tags";
         return callList(label, () -> replace ? http.put(path, json) : http.post(path, json),

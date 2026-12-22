@@ -2,12 +2,25 @@ package com.assinafy.sdk.request;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import java.util.List;
+
 import java.math.BigDecimal;
+import java.util.List;
 
 /** Request for POST /accounts/{accountId}/envelopes and /envelopes/estimate-cost. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class CreateEnvelopeRequest {
+    @JsonProperty("allow_handoff")
+    private Boolean allowHandoff;
+
+    /** {@return whether eligible signers can transfer once on a paid plan, or null to omit} */
+    public Boolean getAllowHandoff() { return allowHandoff; }
+
+    /**
+     * Sets {@code allow_handoff}.
+     * @param value whether eligible signers can transfer once on a paid plan, or null to omit
+     */
+    public void setAllowHandoff(Boolean value) { allowHandoff = value; }
+
     /** Creates an empty request. */
     public CreateEnvelopeRequest() {}
 
@@ -95,6 +108,13 @@ public class CreateEnvelopeRequest {
     /** Builder for CreateEnvelopeRequest. */
     public static final class Builder {
         private final CreateEnvelopeRequest request = new CreateEnvelopeRequest();
+
+        /**
+         * Sets {@code allow_handoff}.
+         * @param value whether eligible signers can transfer once on a paid plan, or null to omit
+         * @return this builder
+         */
+        public Builder allowHandoff(Boolean value) { request.setAllowHandoff(value); return this; }
         /** Creates an empty builder. */
         public Builder() {}
         /** Sets name.

@@ -82,7 +82,8 @@ final class SigningRules {
         }
     }
 
-    static int validateEntries(List<Object> entries, Set<String> signerIds, boolean inferSigners) {
+    static int validateEntries(List<Object> entries, Set<String> signerIds, boolean inferSigners,
+                               Set<String> approvers) {
         if (entries == null || entries.isEmpty()) throw new ValidationException("Collect assignments require entries");
         Set<String> placed = new HashSet<>();
         int count = 0;
@@ -104,6 +105,7 @@ final class SigningRules {
                         throw new ValidationException("Invalid field geometry: " + key);
                     }
                 }
+                checkSignerRole(signerId, approvers);
                 placed.add(signerId);
                 count++;
             }
@@ -121,14 +123,24 @@ final class SigningRules {
         }
     }
 
+    private static void checkSignerRole(String id, Set<String> approvers) {
+        if (!approvers.isEmpty() && approvers.contains(id.strip().toLowerCase(Locale.ROOT))) {
+            throw new ValidationException("An approver cannot also sign the document");
+        }
+    }
+
     // One contact in two capacities occupies a single signing step and verifies once.
     static void validateAssignmentSigners(List<SignerReference> signers, String method,
-                                          List<Object> entries, boolean estimate) {
+                                          List<Object> entries, boolean estimate, Set<String> approvers) {
+        if (!approvers.isEmpty() && signers.stream().noneMatch(signer -> signer.getId() != null)) {
+            throw new ValidationException("Approvers require at least one signer ID");
+        }
         var contacts = new HashMap<String, SignerReference>();
         var pairs = new HashMap<String, Set<String>>();
         var distinct = new ArrayList<SignerReference>();
         for (var signer : signers) {
             String id = signer.getId();
+            if (id != null) checkSignerRole(id, approvers);
             if (id == null || (estimate && signer.getSignAs() == null)) {
                 distinct.add(signer);
                 continue;
@@ -156,7 +168,7 @@ final class SigningRules {
             if (!estimate) {
                 var ids = new HashSet<String>();
                 for (var signer : distinct) ids.add(signer.getId());
-                validateEntries(entries, ids, true);
+                validateEntries(entries, ids, true, approvers);
             }
             if (!pairs.isEmpty()) validateCapacityFields(entries, pairs);
         }

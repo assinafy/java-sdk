@@ -175,7 +175,7 @@ public class ListParams {
      * Converts these options to API query parameters.
      *
      * @return API query parameters
-     * @throws ValidationException if the effective paging values violate the API schema
+     * @throws ValidationException if paging values are invalid or a filter contains a collection, array or map
      */
     public Map<String, Object> toQueryParams() {
         Map<String, Object> params = new HashMap<>();
@@ -188,7 +188,12 @@ public class ListParams {
         if (tags != null && !tags.isBlank()) params.put("tags", tags);
         if (includeInactive != null) params.put("include_inactive", includeInactive);
         if (includeStandard != null) params.put("include_standard", includeStandard);
-        extra.keySet().forEach(ListParams::validateExtraKey);
+        extra.forEach((key, value) -> {
+            validateExtraKey(key);
+            if (value instanceof Map<?, ?> || value instanceof Iterable<?> || (value != null && value.getClass().isArray())) {
+                throw new ValidationException("Extra query parameters must be scalar values");
+            }
+        });
         params.putAll(extra);
 
         if (params.containsKey("page") && requireInteger(params, "page", "Page") < 1) {
@@ -299,7 +304,7 @@ public class ListParams {
         public Builder includeStandard(boolean includeStandard) { params.setIncludeStandard(includeStandard); return this; }
 
         /**
-         * Sets the extra for the object being built.
+         * Sets a scalar query parameter. Supply multiple expansions as one comma-separated string.
          *
          * @param key query parameter name
          * @param value query parameter value

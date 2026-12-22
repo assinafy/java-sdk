@@ -35,6 +35,8 @@ public class ScheduledSendResource extends BaseResource {
     /**
      * Schedule an assignment. The optional JSON boolean {@code require_scroll_to_end}
      * is applied at execution. Each contact may sign in two capacities as on direct creation.
+     * The same {@code approvers} and {@code allow_handoff} rules apply as in
+     * {@link AssignmentResource#create(String, CreateAssignmentRequest)}.
      *
      * <p>Keeps a <strong>Create assignment</strong> request and makes it at <code>send_at</code>,
      * as the member who scheduled it, through the same checks and charges as <strong>Create
@@ -65,6 +67,8 @@ public class ScheduledSendResource extends BaseResource {
      * <pre>{
      *   "send_at": "2026-12-01T12:00:00Z",
      *   "method": "virtual",
+     *   "approvers": [{"id": "reviewer-id"}],
+     *   "allow_handoff": true,
      *   "signers": [
      *     {
      *       "id": "615605f50e968054a5b7c9b8",
@@ -141,7 +145,7 @@ public class ScheduledSendResource extends BaseResource {
     }
 
     /**
-     * Schedule an envelope.
+     * Schedule an envelope. The assignment of {@code allow_handoff} applies to the whole envelope.
      *
      * <p>Keeps a <strong>Create envelope</strong> request and makes it at <code>send_at</code>, as
      * the member who scheduled it, through the same checks and charges as <strong>Create
@@ -168,6 +172,7 @@ public class ScheduledSendResource extends BaseResource {
      * <pre>{
      *   "send_at": "2026-12-01T12:00:00Z",
      *   "name": "Agreement",
+     *   "allow_handoff": false,
      *   "message": "Please sign",
      *   "signers": [
      *     {

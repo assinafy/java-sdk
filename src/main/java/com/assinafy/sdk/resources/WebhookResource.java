@@ -125,6 +125,7 @@ public class WebhookResource extends BaseResource {
      * <li>200: The updated subscription.</li>
      * <li>400: One or more fields failed validation.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>404: Workspace not found.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -192,6 +193,7 @@ public class WebhookResource extends BaseResource {
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: The subscription.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>404: Workspace not found.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -248,6 +250,7 @@ public class WebhookResource extends BaseResource {
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: The inactivated subscription.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>404: Workspace not found.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -267,6 +270,8 @@ public class WebhookResource extends BaseResource {
 
     /**
      * List webhook event types ({@code GET /webhooks/event-types}).
+     * Select {@code document_approved}, {@code approval_rejected}, {@code signer_handoff}
+     * and {@code signer_replaced} explicitly to receive workflow events.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/webhooks/event-types</code>.
      * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
@@ -371,8 +376,10 @@ public class WebhookResource extends BaseResource {
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: Delivery history.</li>
+     * <li>400: Filters must be scalar values.</li>
      * <li>401: Missing or invalid credentials.</li>
      * <li>403: The caller lacks the required role or access to every team.</li>
+     * <li>404: Workspace not found.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -498,6 +505,7 @@ public class WebhookResource extends BaseResource {
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: The endpoints.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>404: Workspace not found.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -587,6 +595,7 @@ public class WebhookResource extends BaseResource {
      * <li>400: One or more fields failed validation.</li>
      * <li>401: Missing or invalid credentials.</li>
      * <li>403: The account already has as many endpoints as its plan allows.</li>
+     * <li>404: Workspace not found.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link

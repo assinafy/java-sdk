@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.13.0] - 2026-12-22
+
+### Added
+
+- Require approval before signing with `approvers` on assignments, estimates, scheduled
+  assignments and the upload workflow. Verified reviewers can use `signers().approve(...)`.
+- Enable one recipient transfer with `allowHandoff(true)` on assignments and envelopes,
+  including scheduled sends. Read eligibility with `signers().getWorkflow(...)` and transfer
+  pending documents with `signers().handoff(...)`.
+- Preview the affected documents and invitation price with `assignments().previewReplacement(...)`.
+  Replace a pending signer with `assignments().replaceSigner(...)` and an optional credit ceiling.
+
+### Fixed
+
+- The default transport sends assignment creation and individual or bulk rejections only once,
+  even when the server returns HTTP 503 with `Retry-After: 0`.
+- Tag changes validate the 64-character limit after trimming and collapsing whitespace.
+  List filters reject collections, maps and arrays. Use comma-separated text for multiple expansions.
+
 ## [2.12.0] - 2026-12-18
 
 ### Added

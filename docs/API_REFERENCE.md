@@ -1,6 +1,6 @@
 # Assinafy Java SDK API reference
 
-This is the Java mapping of the official production OpenAPI document published at <https://api.assinafy.com.br/v1/docs/openapi.json>. It covers **166** of the **170** published operations across the numbered list, [document retention](#document-retention), [teams, workspace identity and signer language](#teams-workspace-identity-and-signer-language) and [scheduling, watchers and delivery tracking](#scheduling-watchers-and-delivery-tracking). Additional routes appear under [Deployed extensions](#deployed-extensions). The four user-session operations (login and password management) are [not exposed](#not-exposed).
+This is the Java mapping of the official production OpenAPI document published at <https://api.assinafy.com.br/v1/docs/openapi.json>. It covers **171** of the **175** published operations across the numbered list, [approvals and signer changes](#approvals-handoff-and-signer-replacement), [document retention](#document-retention), [teams, workspace identity and signer language](#teams-workspace-identity-and-signer-language) and [scheduling, watchers and delivery tracking](#scheduling-watchers-and-delivery-tracking). Additional routes appear under [Deployed extensions](#deployed-extensions). The four user-session operations (login and password management) are [not exposed](#not-exposed).
 
 ## Conventions
 
@@ -18,7 +18,7 @@ This is the Java mapping of the official production OpenAPI document published a
 - A `DigitalCertificate` signer requires a `virtual` assignment. Direct `collect` creation and estimation fail locally with `ValidationException.getErrors().get("code") == AssignmentResource.DIGITAL_CERTIFICATE_REQUIRES_VIRTUAL_METHOD` (`digital_certificate_requires_virtual_method`). For templates, the API derives the method from placed fields and rejects certificate signers when the result is `collect`.
 - Every rate-limited response carries `X-Rate-Limit-Limit`, `X-Rate-Limit-Remaining` and `X-Rate-Limit-Reset`, and a `429` adds `Retry-After` (seconds). `ApiException` (and so `RateLimitException`) returns them from `getRateLimitLimit()`, `getRateLimitRemaining()`, `getRateLimitReset()` and `getRetryAfter()`, each an `OptionalInt`.
 - Every method that takes a signer access code rejects a null or blank code with `ValidationException` and sends only that code — never the workspace API key or bearer token. Routes that also accept workspace credentials have separate `...AsWorkspace` methods.
-- The OAuth endpoints are the deliberate exception to the envelope rule. RFC 6749 sections 5.1 and 5.2, OIDC Core section 5.3.2 and RFC 8615 all require flat JSON, so `/oauth/token`, `/oauth/revoke`, `/oauth/userinfo` and the `.well-known` documents are neither wrapped nor unwrapped — the SDK decodes them as-is.
+- OAuth token, userinfo and discovery responses use flat JSON. Token revocation returns void. The SDK accepts an empty success body or the [revocation response](#71-revoke-a-token).
 - Pass at most one notification channel per signer. The SDK forwards `[]` unchanged. The API can infer a delivery channel from the verification method when the list is empty or omitted. For a Bypass signer use `["Bypass"]` to explicitly request no invitation.
 
 ## API operations
@@ -76,7 +76,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Account](#schema-account) | no | no |  |
 
-Documented statuses: `200` The updated account. `409 OwnerMfaRequired` means the owner must enable personal MFA first. The workspace remains unchanged; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` The updated account. `409 OwnerMfaRequired` means the owner must enable personal MFA first. The workspace remains unchanged; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `404` The workspace does not exist.
 
 ### 3. Delete account
 
@@ -128,7 +128,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [AccountTheme](#schema-accounttheme) | no | no |  |
 
-Documented statuses: `200` The theme; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` The theme; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `404` The workspace does not exist.
 
 ### 5. Get account usage
 
@@ -332,7 +332,7 @@ Documented statuses: `200` A page of assignments; `400` Neither `accountId` nor 
 - **Java:** `client.assignments()` — `AssignmentResource: public Assignment create(String documentId, CreateAssignmentRequest request)`
 - **HTTP:** `POST /v1/documents/{documentId}/assignments`
 - **Auth:** `X-Api-Key` or OAuth with `documents:write`
-- **Contract notes:** Request signatures on a document. Use `method: virtual` to sign without input fields, or `method: collect` to place input fields on specific pages.  **Digital certificate signing works only on `virtual` assignments.** A `DigitalCertificate` signer cannot sign placed fields, so a `collect` assignment with one is refused with `400` before anything is charged.  A document takes one assignment: a retry after a lost response answers `400` and charges nothing. Read the document to see whether the first request went through.  For **virtual**, the document may be in `uploaded`, `metadata_processing` or `metadata_ready`; it is promoted to `pending_signature` automatically once metadata processing completes. For **collect**, the document must be in `metadata_ready` (fields reference specific pages).  `step` controls signing order: signers sharing a step sign in parallel, and the next step is notified only after the previous step completes. If supplied, every signer must supply it and values must be contiguous starting at 1. Once a free workspace has used up its daily signer e-mail limit, this route answers `429` with code `FreePlanEmailLimit` and `Retry-After` (`RateLimitException.getRetryAfter()`), even when no signer has a notification channel; nothing is created or charged.
+- **Contract notes:** Request signatures on a document. Use `method: virtual` to sign without input fields, or `method: collect` to place input fields on specific pages.  **Digital certificate signing works only on `virtual` assignments.** A `DigitalCertificate` signer cannot sign placed fields, so a `collect` assignment with one is refused with `400` before anything is charged.  A document takes one assignment. The default transport sends it once. A second submission after a lost success response returns `400` and charges nothing. Read the document to see whether the first request went through.  For **virtual**, the document may be in `uploaded`, `metadata_processing` or `metadata_ready`; it is promoted to `pending_signature` automatically once metadata processing completes. For **collect**, the document must be in `metadata_ready` (fields reference specific pages).  `step` controls signing order: signers sharing a step sign in parallel, and the next step is notified only after the previous step completes. If supplied, every signer must supply it and values must be contiguous starting at 1. Once a free workspace has used up its daily signer e-mail limit, this route answers `429` with code `FreePlanEmailLimit` and `Retry-After` (`RateLimitException.getRetryAfter()`), even when no signer has a notification channel; nothing is created or charged.
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
@@ -340,11 +340,13 @@ Documented statuses: `200` A page of assignments; `400` Neither `accountId` nor 
 
 Request body: **required**.
 
-`application/json`: object{`method`: string enum[virtual, collect]; `signers`: array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `step`: integer; `sign_as`: string or null}>; `entries`: array<object{`page_id`: string; `fields`: array<object{`signer_id`: string; `field_id`: string; `sign_as`: string; `display_settings`: [DisplaySettings](#schema-displaysettings)}>}>; `message`: string; `expires_at`: string (date-time); `copy_receiver_ids`: array<string>; `require_scroll_to_end`: boolean or null; `reminder`: string enum[daily, weekly] or null; `max_total_credits`: number}.
+`application/json`: object{`method`: string enum[virtual, collect]; `signers`: array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `step`: integer; `sign_as`: string or null}>; `approvers`: array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp]}>; `allow_handoff`: boolean; `entries`: array<object{`page_id`: string; `fields`: array<object{`signer_id`: string; `field_id`: string; `sign_as`: string; `display_settings`: [DisplaySettings](#schema-displaysettings)}>}>; `message`: string; `expires_at`: string (date-time); `copy_receiver_ids`: array<string>; `require_scroll_to_end`: boolean or null; `reminder`: string enum[daily, weekly] or null; `max_total_credits`: number}.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
 | `method` | string enum[virtual, collect] | no | no | Defaults to `virtual`. `virtual` signs without input fields; `collect` places input fields on pages. Signers with `DigitalCertificate` verification need `virtual` (`collect` returns `400`). |
+| `approvers` | array of objects | no | no | Paid plans. Each reviewer has a distinct workspace `id` (required string) and optional `verification_method` (`Email` by default or `Whatsapp`). Include at least one signer ID. See the [workflow](#approvals-handoff-and-signer-replacement). |
+| `allow_handoff` | boolean | no | no | Paid plans. Allow one transfer by a verified non-embedded Email or Whatsapp signer. Defaults to false. See the [workflow](#approvals-handoff-and-signer-replacement). |
 | `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `step`: integer; `sign_as`: string or null}> | conditional | no | Required for `virtual`. Direct `collect` creation can infer signers from the placed fields. Estimates and scheduled sends require explicit signers. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer verifies no code. With no channel, or `["Bypass"]`, it is sent no invitation and the response returns `notification_methods` as `["Bypass"]`; `Email` or `Whatsapp` deliver an invitation. `Bypass` is not a channel for other verification methods. An `embedded` signer takes `Bypass`, `Email` or `Whatsapp`. |
 | `signers[].sign_as` | string | no | yes | [Signing capacity](#signing-behavior), such as `Witness`; omitted/null means `Sign`. |
@@ -393,11 +395,13 @@ notification cost. Read `total_credits` for the current quote, including any ext
 
 Request body: **required**.
 
-`application/json`: object{`method`: string enum[virtual, collect]; `signers`: array<object{`id`: string; `step`: integer; `embedded`: boolean; `sign_as`: string or null; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>}>; `entries`: array<object>}.
+`application/json`: object{`method`: string enum[virtual, collect]; `signers`: array<object{`id`: string; `step`: integer; `embedded`: boolean; `sign_as`: string or null; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>}>; `approvers`: array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp]}>; `allow_handoff`: boolean; `entries`: array<object>}.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
 | `method` | string enum[virtual, collect] | no | no | Send the method you will create the assignment with. With `collect`, a `DigitalCertificate` signer returns `400`, because certificate signing works only on `virtual` assignments. |
+| `approvers` | array of objects | no | no | Paid plans. Each reviewer has a distinct workspace `id` (required string) and optional `verification_method` (`Email` by default or `Whatsapp`). Include at least one signer ID. See the [workflow](#approvals-handoff-and-signer-replacement). |
+| `allow_handoff` | boolean | no | no | Paid plans. Allow one transfer by a verified non-embedded Email or Whatsapp signer. Defaults to false. See the [workflow](#approvals-handoff-and-signer-replacement). |
 | `signers` | array<object{`id`: string; `step`: integer; `embedded`: boolean; `sign_as`: string or null; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>}> | no | no | Required for both methods; each entry may be `{}` to default to Email. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. For `Bypass`, omit delivery or use `["Bypass"]` for no invitation. Supply Email or Whatsapp to price that channel. |
 | `signers[].sign_as` | string | no | yes | [Signing capacity](#signing-behavior), such as `Witness`; omitted/null means `Sign`. |
@@ -618,7 +622,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[DocumentContract](#schema-documentcontract)> | no | no |  |
 
-Documented statuses: `200` A page of contracts; `400` [Contract validation errors](#contract-validation-errors); `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` A page of contracts; `400` [Contract validation errors](#contract-validation-errors); `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `404` The workspace does not exist.
 
 ### 22. Get a document's contract terms
 
@@ -791,7 +795,6 @@ Documented statuses: `200` The terminated contract; `400` [Contract validation e
 | `status` | query | string | no | Status filter, e.g. `pending_signature`. |
 | `envelope_id` | query | string | no | Only the members of this envelope. Anything but text answers `400`. |
 | `method` | query | string enum[virtual, collect] | no | Signature method filter. |
-| `expand` | query | string | no | Use `ListParams.builder().extra("expand", "awaiting_certification").build()` for the certification queue flag. |
 | `search` | query | string | no | Partial match on document.name, signer.full_name, signer.email. |
 | `tags` | query | string | no | Comma-separated tag IDs; returns documents having ALL listed tags. |
 | `sort` | query | string | no | `name` or `updated_at`, ascending; prefix with `-` for descending (`-updated_at`, the default). Other values are ignored. |
@@ -838,7 +841,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Document](#schema-document) | no | no |  |
 
-Documented statuses: `200` The created document; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` The created document; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `404` The workspace does not exist.
 
 ### 29. Search documents (lightweight)
 
@@ -853,6 +856,7 @@ Documented statuses: `200` The created document; `400` One or more fields failed
 | `search` | query | string | no | Search term. |
 | `status` | query | string | no |  |
 | `envelope_id` | query | string | no | Only the members of this envelope. Anything but text answers `400`. |
+| `expand` | query | string | no | Use `ListParams.builder().extra("expand", "awaiting_certification").build()` for the certification queue flag. |
 | `sort` | query | string | no | `name` or `updated_at`, ascending; prefix with `-` for descending (`-updated_at`, the default). Other values are ignored. |
 | `page` | query | integer | no | Page number. |
 | `per-page` | query | integer | no | Records per page: 20 by default, at most 50; a larger value answers 50 a page. |
@@ -1051,7 +1055,7 @@ Request body: **required**.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `tags` | array<string> | no | no | Tag IDs. |
+| `tags` | array<string> | no | no | Tag names. The ID-based helpers first resolve workspace IDs to names. Missing names create tags. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: array<[Tag](#schema-tag)>}.
 
@@ -1061,7 +1065,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Tag](#schema-tag)> | no | no |  |
 
-Documented statuses: `200` Updated tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` Updated tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team. `403` Insufficient role, membership or OAuth access. `400` Each tag name must be text of at most 64 characters after trimming and collapsing whitespace.
 
 ### 38. Attach document tags
 
@@ -1081,7 +1085,7 @@ Request body: **required**.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `tags` | array<string> | no | no | Tag IDs. |
+| `tags` | array<string> | no | no | Tag names. The ID-based helpers first resolve workspace IDs to names. Missing names create tags. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: array<[Tag](#schema-tag)>}.
 
@@ -1091,7 +1095,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Tag](#schema-tag)> | no | no |  |
 
-Documented statuses: `200` Attached tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` Attached tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team. `403` Insufficient role, membership or OAuth access. `400` Each tag name must be text of at most 64 characters after trimming and collapsing whitespace.
 
 ### 39. Detach document tag
 
@@ -1139,7 +1143,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[EmbedOrigin](#schema-embedorigin)> | no | no |  |
 
-Documented statuses: `200` The allowed origins; `403` Authenticated but not allowed to perform this action.; `401` Missing or invalid credentials.; `500` Unexpected server error.
+Documented statuses: `200` The allowed origins; `403` Authenticated but not allowed to perform this action.; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The workspace does not exist.
 
 ### 41. Add embed origin
 
@@ -1168,7 +1172,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [EmbedOrigin](#schema-embedorigin) | no | no |  |
 
-Documented statuses: `200` The origin added; `400` The origin is invalid or already registered, or the workspace has 10 origins.; `403` Authenticated but not allowed to perform this action.; `401` Missing or invalid credentials.; `500` Unexpected server error.
+Documented statuses: `200` The origin added; `400` The origin is invalid or already registered, or the workspace has 10 origins.; `403` Authenticated but not allowed to perform this action.; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The workspace does not exist.
 
 ### 42. Update embed origin
 
@@ -1327,6 +1331,7 @@ Request body: **required**.
 | `message` | string or null | no | yes | Optional message sent to every signer; their invitation adds the names of the documents they are on. |
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend, as on an assignment: refused with `409` and code `CreditCeilingExceeded`, nothing created or charged, when the envelope's total credits are above it. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. The estimate ignores it. minimum: `0`. |
 | `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders for the whole envelope. Each unsigned signer receives one reminder covering every envelope document still waiting for them. Omit or send null for none; unsupported values answer `400`, and the free plan answers `403 PlanRestricted`. Stopping reminders stops them for the whole envelope. |
+| `allow_handoff` | boolean | no | no | Paid plans. Allow one transfer of all eligible pending documents at a single invitation price by a verified non-embedded Email or Whatsapp signer. Defaults to false. See the [workflow](#approvals-handoff-and-signer-replacement). |
 | `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `sign_as`: string or null}> | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. minItems: `1`. maxItems: `20`. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer verifies no code. With no channel, or `["Bypass"]`, it is sent no invitation and the response returns `notification_methods` as `["Bypass"]`; `Email` or `Whatsapp` deliver an invitation. `Bypass` is not a channel for other verification methods. An `embedded` signer takes `Bypass`, `Email` or `Whatsapp`. |
 | `documents` | array<[EnvelopeDocumentRequest](#schema-envelopedocumentrequest)> | yes | no | The documents, in the order the envelope lists them: up to 20. minItems: `1`. maxItems: `20`. |
@@ -1362,6 +1367,7 @@ Request body: **required**.
 | `message` | string or null | no | yes | Optional message sent to every signer; their invitation adds the names of the documents they are on. |
 | `max_total_credits` | number | no | no | Only used on creation. The SDK omits the ceiling from estimates. |
 | `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders for the whole envelope, as on creation. The estimate validates this field and adds no reminder cost. |
+| `allow_handoff` | boolean | no | no | Paid plans. Allow one transfer of all eligible pending documents at a single invitation price by a verified non-embedded Email or Whatsapp signer. Defaults to false. See the [workflow](#approvals-handoff-and-signer-replacement). |
 | `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `sign_as`: string or null}> | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. minItems: `1`. maxItems: `20`. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. For `Bypass`, omit delivery or use `["Bypass"]` for no invitation. Supply Email or Whatsapp to price that channel. |
 | `documents` | array<[EnvelopeDocumentRequest](#schema-envelopedocumentrequest)> | yes | no | The documents, in the order the envelope lists them: up to 20. minItems: `1`. maxItems: `20`. |
@@ -1859,7 +1865,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [NotificationPolicy](#schema-notificationpolicy) | no | no |  |
 
-Documented statuses: `200` The policy; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` The policy; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `404` The workspace does not exist.
 
 ### 67. Update the workspace notification policy
 
@@ -1889,7 +1895,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [NotificationPolicy](#schema-notificationpolicy) | no | no |  |
 
-Documented statuses: `200` The updated policy; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` The updated policy; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `404` The workspace does not exist.
 
 ### 68. Get my notification preferences
 
@@ -2039,6 +2045,8 @@ Request body: **required**.
 | `client_id` | string | yes | no |  |
 | `client_secret` | string | no | no |  |
 
+Success `200`: the SDK returns void. A JSON response contains `status` (integer), `message` (string) and `data` (empty array).
+
 Documented statuses: `200` Revoked; `401` `invalid_client` — the only case that is not reported as success. Every token outcome (revoked, already revoked, unknown, malformed) always returns 200; only failed client authentication returns 401.; `500` Unexpected server error.
 
 ### 72. OpenID Connect userinfo
@@ -2046,7 +2054,7 @@ Documented statuses: `200` Revoked; `401` `invalid_client` — the only case tha
 - **Java:** `client.oauth()` — `OAuthResource: public OAuthUserInfo userInfo()`
 - **HTTP:** `GET /v1/oauth/userinfo`
 - **Auth:** OAuth bearer token with `openid`
-- **Contract notes:** Claims about the user who authorized this token. Requires the openid scope; name requires profile and email requires email. Per OIDC Core `5.3.2, the response is a flat JSON object of claims — never this API's usual `{status, data, message}` envelope.
+- **Contract notes:** Claims about the user who authorized this token. Requires the openid scope; name requires profile and email requires email. Per OIDC Core section 5.3.2, the response is a flat JSON object of claims — never this API's usual `{status, data, message}` envelope.
 
 Parameters: none.
 
@@ -2234,7 +2242,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Signer](#schema-signer)> | no | no |  |
 
-Documented statuses: `200` A page of signers; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` A page of signers; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `400` Filters must be scalar values. `404` The workspace does not exist.
 
 ### 80. Create signer
 
@@ -2266,7 +2274,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Signer](#schema-signer) | no | no |  |
 
-Documented statuses: `200` The created signer; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` The created signer; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `404` The workspace does not exist.
 
 ### 81. Get signer
 
@@ -2549,7 +2557,7 @@ Documented statuses: `410` With a signer access code: the code is closed, becaus
 - **Java:** `client.assignments()` — `AssignmentResource: public Map<String, Object> decline(String documentId, String assignmentId, String signerAccessCode, String declineReason)`
 - **HTTP:** `PUT /v1/documents/{documentId}/assignments/{assignmentId}/reject`
 - **Auth:** `signer-access-code` query credential
-- **Contract notes:** The signer declines to sign the document, giving a reason. Uses the signer access code. With the code of a document of an envelope, it acts on the signer's request on the document the route names, if that document is in the same envelope, carrying the code's e-mail or WhatsApp verification there.
+- **Contract notes:** A signer declines to sign or an approver rejects the document, giving a reason. The default transport sends the decision once. Uses the signer access code. With the code of a document of an envelope, it acts on the signer's request on the document the route names, if that document is in the same envelope, carrying the code's e-mail or WhatsApp verification there.
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
@@ -2609,7 +2617,7 @@ Documented statuses: `410` With a signer access code: the code is closed, becaus
 - **Java:** `client.signers()` — `SignerResource: public Map<String, Object> declineMultiple(String signerAccessCode, List<String> documentIds, String declineReason)`
 - **HTTP:** `PUT /v1/signers/documents/decline-multiple`
 - **Auth:** `signer-access-code` query credential
-- **Contract notes:** Decline several documents in one request. Uses the signer access code.
+- **Contract notes:** Decline several documents in one request. Uses the signer access code. The default transport sends the decision once.
 
 Parameters: none.
 
@@ -2928,7 +2936,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[DocumentStatsRow](#schema-documentstatsrow)> | no | no |  |
 
-Documented statuses: `200` KPI series; `400` Invalid month; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` The caller lacks the required role or visibility across every team.
+Documented statuses: `200` KPI series; `400` Invalid month; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` The caller lacks the required role or visibility across every team. `404` The workspace does not exist.
 
 ### 107. My cross-account document KPIs
 
@@ -2977,7 +2985,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Tag](#schema-tag)> | no | no |  |
 
-Documented statuses: `200` The workspace tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` The workspace tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `400` Filters must be scalar values. `404` The workspace does not exist.
 
 ### 109. Create tag
 
@@ -3007,7 +3015,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Tag](#schema-tag) | no | no |  |
 
-Documented statuses: `200` The created tag; `400` One or more fields failed validation.; `409` A tag with the same name already exists.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` The created tag; `400` One or more fields failed validation.; `409` A tag with the same name already exists.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `404` The workspace does not exist.
 
 ### 110. Update tag
 
@@ -3093,7 +3101,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Template](#schema-template)> | no | no |  |
 
-Documented statuses: `200` A page of templates (default_document_tags omitted in the list); `400` Unknown status. `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` A page of templates (default_document_tags omitted in the list); `400` Unknown status. `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `404` The workspace does not exist.
 
 ### 113. Create document from template
 
@@ -3209,7 +3217,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [WebhookSubscription](#schema-webhooksubscription) | no | no |  |
 
-Documented statuses: `200` The subscription; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` The subscription; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `404` The workspace does not exist.
 
 ### 117. Update webhook subscription
 
@@ -3241,7 +3249,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [WebhookSubscription](#schema-webhooksubscription) | no | no |  |
 
-Documented statuses: `200` The updated subscription; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` The updated subscription; `400` One or more fields failed validation.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `404` The workspace does not exist.
 
 ### 118. Inactivate webhook subscription
 
@@ -3264,14 +3272,14 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [WebhookSubscription](#schema-webhooksubscription) | no | no |  |
 
-Documented statuses: `200` The inactivated subscription; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` The inactivated subscription; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `404` The workspace does not exist.
 
 ### 119. List webhook event types
 
 - **Java:** `client.webhooks()` — `WebhookResource: public List<WebhookEventTypeInfo> listEventTypes()`
 - **HTTP:** `GET /v1/webhooks/event-types`
 - **Auth:** `X-Api-Key` or OAuth with `documents:read`
-- **Contract notes:** List all available event types that can be subscribed to via webhooks. Requires the `documents:read` OAuth scope.
+- **Contract notes:** List available webhook event types, including [approval and transfer events](#workflow-webhooks). Requires the `documents:read` OAuth scope.
 
 Parameters: none.
 
@@ -3315,7 +3323,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[WebhookDispatch](#schema-webhookdispatch)> | no | no |  |
 
-Documented statuses: `200` Delivery history; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` The caller lacks the required role or visibility across every team.
+Documented statuses: `200` Delivery history; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` The caller lacks the required role or visibility across every team. `400` Filters must be scalar values. `404` The workspace does not exist.
 
 ### 121. Retry webhook delivery
 
@@ -3363,7 +3371,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[WebhookEndpoint](#schema-webhookendpoint)> | no | no |  |
 
-Documented statuses: `200` The endpoints; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` The endpoints; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `404` The workspace does not exist.
 
 ### 123. Create webhook endpoint
 
@@ -3397,7 +3405,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [WebhookEndpoint](#schema-webhookendpoint) + object{`secret`: string} | no | no |  |
 
-Documented statuses: `200` The created endpoint; `400` One or more fields failed validation.; `403` The account already has as many endpoints as its plan allows.; `401` Missing or invalid credentials.; `500` Unexpected server error.
+Documented statuses: `200` The created endpoint; `400` One or more fields failed validation.; `403` The account already has as many endpoints as its plan allows.; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The workspace does not exist.
 
 ### 124. Delete webhook endpoint by URL
 
@@ -3652,6 +3660,136 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `data` | [Document](#schema-document) | no | no | The cancelled document, `status` `rejected_by_user`. |
 
 Documented statuses: `200` The cancelled document; `400` The document is not out for signature or held for an identity review.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `404` The requested resource does not exist.; `409` The document belongs to an envelope that is still open (`EnvelopeOpen`), or every signer has signed it: it is being certificated or already is (`DocumentClosed`).; `401` Missing or invalid credentials.; `500` Unexpected server error.
+
+## Approvals, handoff and signer replacement
+
+An approver reviews a document without signing. A signer with `signAs("Approve")` **does** sign.
+On paid plans pass `approvers` on an [assignment](#13-create-assignment-request-signatures) or the
+upload workflow. Each reviewer needs a distinct workspace contact ID and cannot also sign.
+Use `Email` (default) or `Whatsapp` with a registered phone. Include the reviewers and at least
+one signer ID in the [estimate](#14-estimate-assignment-cost) so it includes their invitations.
+
+```java
+var request = CreateAssignmentRequest.builder()
+        .method("virtual")
+        .signers(List.of(SignerReference.ofId(signerId)))
+        .approvers(List.of(new ApproverReference(reviewerId, "Email")))
+        .allowHandoff(true)
+        .build();
+var estimate = client.assignments().estimateCostTyped(documentId, request);
+if (Boolean.TRUE.equals(estimate.getHasSufficientResources())) {
+    request.setMaxTotalCredits(estimate.getTotalCredits());
+    var assignment = client.assignments().create(documentId, request);
+    // Persist assignment.getId() with the document ID.
+}
+```
+
+The API first invites the reviewers. The [assignment](#schema-assignment) lists links for
+the active step in `signing_urls`. Approval adds no field or signature and does not increase
+`summary.signer_count`. Signing starts after every reviewer approves. One rejection stops the request.
+Use the same options when [scheduling](#schedule-an-assignment). Envelopes support `allow_handoff`
+but have no review step. A plan restriction returns `403 PlanRestricted`.
+
+### Participant operations
+
+After verification, use the participant's own `signer-access-code` query parameter on all three
+routes. The SDK encodes the code and omits both workspace headers. Never log the code or request URL.
+
+| Java method on `client.signers()` | HTTP | JSON request | Success data and Java result |
+|---|---|---|---|
+| `getWorkflow(String signerAccessCode)` | `GET /v1/signers/workflow` | No body | `SignerWorkflow` with `role` and nullable `handoff` |
+| `approve(String signerAccessCode)`, `approve(String signerAccessCode, boolean scrolledToEnd)` | `POST /v1/signers/approve` | `{}` by default or `{"scrolled_to_end":true}` | `[]` → `void` |
+| `handoff(String signerAccessCode, List<String> documentIds, CreateSignerRequest recipient, String reason)` | `POST /v1/signers/handoff` | [Transfer fields](#transfer-fields) with a new contact | `[]` → `void` |
+
+A successful workflow read returns one of these shapes. A signer who cannot transfer has
+`"role":"signer","handoff":null`.
+
+```json
+{"status":200,"message":"","data":{"role":"approver","handoff":null}}
+```
+
+```json
+{"status":200,"message":"","data":{"role":"signer","handoff":{"documents":[{"id":"d","name":"Terms.pdf"}],"channels":["Email"],"credits":0}}}
+```
+
+Show the document to the approver and wait for their decision. Set `scrolled_to_end` in the approval
+**body** only after the viewer reaches the end. Signing uses a query parameter. For rejection use
+[`assignments().decline(...)`](#92-reject-decline-assignment) with `decline_reason`.
+
+Offer transfer only for a non-null `handoff`. The sender must permit it. Verified non-embedded Email
+or Whatsapp signers can transfer once to someone new to the workspace. Confirm all affected documents
+and channels. A successful transfer expires the previous pending links. The recipient verifies
+independently and cannot transfer again. An envelope incurs one invitation at the original channel price.
+
+```json
+{"document_ids":["d"],"full_name":"New recipient","email":"new@example.invalid","reason":"New representative"}
+```
+
+### Sender operations
+
+Use the original sender's API key. Third-party OAuth grants do not cover these routes. The sender
+must have access to every affected document. A pending Email or Whatsapp signer can be replaced
+even if handoff is disabled. Approvers and embedded signers are ineligible.
+
+| Java method on `client.assignments()` | HTTP | JSON request | Success data and Java result |
+|---|---|---|---|
+| `previewReplacement(String documentId, String signerId)` | `GET /v1/documents/{documentId}/signers/{signerId}/replacement` | No body | `SignerReplacementPreview` |
+| `replaceSigner(String documentId, String signerId, String replacementId, List<String> documentIds, String reason, BigDecimal maxTotalCredits)` | `POST /v1/documents/{documentId}/signers/{signerId}/replacement` | [Transfer fields](#transfer-fields) with an existing contact | `[]` → `void` |
+
+Both path IDs are required. Use the current signer's ID in the path and the new contact's ID in
+the body. Neither route takes a query parameter. The preview has the same fields as `handoff`.
+
+```json
+{"status":200,"message":"","data":{"documents":[{"id":"d","name":"Terms.pdf"},{"id":"a","name":null}],"channels":["Email"],"credits":0}}
+```
+
+| Preview field | Java type | Meaning |
+|---|---|---|
+| `documents` | `List<Document>` | Ordered pending documents. Each has a string `id` and nullable string `name`. |
+| `channels` | `List<String>` | Required recipient channels, `Email` or `Whatsapp`. |
+| `credits` | `BigDecimal` | Invitation cost. Zero means no charge. |
+
+Show the preview to the sender. After confirmation send the same ordered IDs and price.
+Existing signatures, field placements and signing order remain in place.
+
+```json
+{"document_ids":["d","a"],"signer_id":"new","reason":"New representative","max_total_credits":0}
+```
+
+### Transfer fields
+
+| JSON field | Type | Required | Meaning |
+|---|---|---|---|
+| `document_ids` | array of strings | Both | Nonempty, unique IDs from the confirmed scope, in order. |
+| `reason` | string | Both | Plain text recorded in the activity history, 1–255 Unicode characters. |
+| `full_name` | string | Handoff | New recipient's name. Government ID is unsupported. |
+| `email` | string | Email handoff | New email address. Supply every required channel. |
+| `whatsapp_phone_number` | string | Whatsapp handoff | E.164 phone number. Supply at least one contact channel. |
+| `signer_id` | string | Replacement | Another existing contact outside the request, reachable on the required channels. |
+| `max_total_credits` | number | Optional for replacement | Nonnegative charge limit. Null omits the limit. Zero prohibits spending. |
+
+All three POSTs return `{"status":200,"message":"","data":[]}` on success. The default transport
+sends each decision once. After an uncertain result, read the current state before asking for
+another decision. A `409` on approval means review is no longer pending. For a transfer conflict,
+read the workflow or preview again and obtain a new confirmation.
+
+All five routes use the [error envelope](#schema-errorenvelope). A `401` indicates missing or
+invalid credentials and `500` a server failure. The sender routes return `403` for insufficient
+access or an ineligible plan. A missing pending signer returns `404` on preview. Participant routes
+return `410` when access has closed. Local validation raises `ValidationException` before sending.
+
+### Workflow webhooks
+
+Pass event IDs explicitly in `WebhookEndpointRequest.builder().events(...)`. The API sends a
+[WebhookEvent](#schema-webhookevent) for the affected document. Check the event before reading
+these fields from `WebhookPayload.getPayload()`.
+
+| Event | Subject | Payload keys |
+|---|---|---|
+| `document_approved` | Signer | `signer_full_name` |
+| `approval_rejected` | Signer | `signer_full_name`, `reason` |
+| `signer_handoff` | Signer | `signer_full_name`, `replacement_name`, `sender_name`, `sign_as`, `reason` |
+| `signer_replaced` | User | `signer_full_name`, `replacement_name`, `sender_name`, `sign_as`, `reason` |
 
 ## Document retention
 
@@ -4052,6 +4190,8 @@ A document and its current lifecycle state.
 
 ### Schema: SigningDocument
 
+The inherited `awaiting_certification` field is populated only by expanded workspace search.
+
 The document as its signer reads it with the access code: the document with `current_signer`, `is_signer_access_closed` and `certified_copy`. Once the code is closed, only `id`, `name`, `status` and these three, and `envelope` when asked for.
 
 | JSON field | Type | Required | Nullable | Notes |
@@ -4078,7 +4218,9 @@ The document as its signer reads it with the access code: the document with `cur
 | `has_contract` | boolean | no | no | Only on `GET /v1/documents/{documentId}` read by the workspace, while the environment has contract tracking on: not with a signer's access code, not in document lists or webhooks, and left out when the lookup fails, so a missing key means unknown. Whether `GET /v1/accounts/{accountId}/documents/{documentId}/contract` answers with contract terms, the document's own or those of a contract it amends whose document still exists, so a page can lay out the contract section before reading it. |
 | `created_at` | string (date-time) | no | no |  |
 | `updated_at` | string (date-time) | no | no |  |
-| `current_signer` | [Signer](#schema-signer) + object{`verification_method`: string; `notification_methods`: array or null; `completed`: boolean} | yes | no | This signer. Once the code is closed, only `id` and the last three. |
+| `current_signer` | [Signer](#schema-signer) + object{`verification_method`: string; `notification_methods`: array or null; `completed`: boolean} | yes | no | This participant. Closed access limits the returned fields. |
+| `current_signer.role` | string | no | no | `approver` for a reviewer when present. Read the [workflow](#participant-operations) for the active role. |
+| `current_signer.allow_handoff` | boolean | no | no | Sender permission when supplied. A non-null workflow handoff is required to transfer. |
 | `is_signer_access_closed` | boolean | yes | no | Whether the code is closed. |
 | `certified_copy` | object{`available!`: boolean; `notification_method!`: string or null enum[Email, Whatsapp, None]; `resends_left!`: integer or null} | yes | no | Whether the signer can ask for the certified copy again (`POST /v1/sign/certified-copy`). |
 | `require_scroll_to_end` | boolean | no | no | On an open `GET /v1/sign` with this expansion, true requires the signing page to wait until the end. `Document.getRequireScrollToEnd()` returns null if the field is absent. |
@@ -4219,7 +4361,7 @@ A document that amends, renews or terminates a contract: its link and the terms 
 
 ### Schema: SigningUrl
 
-One entry per signer whose turn has come. The link depends on how the signer gets the invitation: with `Email` it is a page that does not open the document by itself, where the signer asks for their invitation again by e-mail; with `Whatsapp` only it is `null` (the signer has their link in the WhatsApp message). An embedded signer (`embedded: true`) never gets a link: `url` is `null` and the integrator mints an embed session for them instead.
+One entry per participant whose turn has come, including reviewers during approval. The link depends on how the signer gets the invitation: with `Email` it is a page that does not open the document by itself, where the signer asks for their invitation again by e-mail; with `Whatsapp` only it is `null` (the signer has their link in the WhatsApp message). An embedded signer (`embedded: true`) never gets a link: `url` is `null` and the integrator mints an embed session for them instead.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
@@ -4261,6 +4403,8 @@ A single notification delivery record for a signer channel.
 | `error_message` | string or null | no | yes | Human-readable, localized explanation of `error_code`. Only set when `status` is `failed`. |
 | `sent_at` | string or null (date-time) | no | yes |  |
 | `failed_at` | string or null (date-time) | no | yes |  |
+| `delivered_at` | string or null (date-time) | no | yes | Provider delivery time, when available. |
+| `opened_at` | string or null (date-time) | no | yes | Provider open time, which can include automated scanners. |
 
 ### Schema: AssignmentItem
 
@@ -4316,6 +4460,7 @@ An envelope as sent: on creation, and to estimate what creating it would cost.
 | `message` | string or null | no | yes | Optional message sent to every signer; their invitation adds the names of the documents they are on. |
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend, as on an assignment: refused with `409` and code `CreditCeilingExceeded`, nothing created or charged, when the envelope's total credits are above it. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. The estimate ignores it. minimum: `0`. |
 | `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders for the whole envelope: each unsigned signer receives one for all of their documents still to sign. Omit or send null for none; unsupported values answer `400`, and the free plan answers `403 PlanRestricted`. The estimate validates the field and prices nothing for it. |
+| `allow_handoff` | boolean | no | no | Paid plans. Allow one transfer of all eligible pending documents at a single invitation price by a verified non-embedded Email or Whatsapp signer. Defaults to false. See the [workflow](#approvals-handoff-and-signer-replacement). |
 | `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `sign_as`: string or null}> | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. minItems: `1`. maxItems: `20`. |
 | `signers[].sign_as` | string or null | no | yes | One [capacity](#signing-behavior) across all documents this signer signs, including later additions. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer verifies no code. With no channel, or `["Bypass"]`, it is sent no invitation and the response returns `notification_methods` as `["Bypass"]`; `Email` or `Whatsapp` deliver an invitation. `Bypass` is not a channel for other verification methods. An `embedded` signer takes `Bypass`, `Email` or `Whatsapp`. |
@@ -4928,6 +5073,8 @@ Statuses: `200` Signature completed; `400` Invalid signed token or signing state
 | `oauth().readAuthorizationCallback(String, OAuthAuthorizationRequest)` or the `Map<String,String>` overload | Pass the callback URL or raw query and stored request. Reject duplicate parameters before using a map. Check `state` and `iss`. | The authorization code for `exchangeCode(...)`. Invalid callbacks or provider refusals raise an exception. |
 | `OAuthResource.createCodeVerifier()` and `OAuthResource.codeChallengeFor(String)` | Local PKCE helpers. Supply a verifier of 43–128 unreserved characters to the second method. | A random verifier and its S256 challenge, respectively. |
 | `BaseResource.requireEmail(String)`, `requireWhatsappPhoneNumber(String)` and `requireExpiration(String)` | Local syntax, E.164 and deadline checks. | Validated input or `ValidationException`. |
+| `BaseResource.validateApprovers(List<ApproverReference>)` | Optional list of distinct reviewers with an ID and optional Email or Whatsapp verification. | Set of normalized IDs for role checks or `ValidationException`. |
+| `SignerResource.isDuplicateCreate(ApiException)` | Signer creation error. | True for a conflict or a duplicate contact message on HTTP 400. |
 | `BaseResource.validateCopyReceivers(List<String>)` | Local check of workspace signer IDs. | Void on success or `ValidationException`. |
 
 ### Signing and workspace helpers
@@ -4946,6 +5093,8 @@ Statuses: `200` Signature completed; `400` Invalid signed token or signing state
   offset is honored. Estimates ignore expiration. Rename and decline enforce 255 and 2,000 Unicode
   character limits.
 - Contract set requests fail locally with `ValidationException`, before anything is sent, when they carry terms their `relation_type` cannot change: a `renewal` changes only `end_date` and `value`, a `termination` only `end_date`.
+- `ListParams.builder().extra(key, value)` takes scalar values. Pass a comma-separated string for multiple expansions. Collections, maps and arrays fail validation before a request.
+- Tag names must fit 64 Unicode characters after trimming and collapsing whitespace. Creation, rename and document tag changes validate names before sending the original text.
 - `ListParams` page size (`per-page`) is 20 by default and at most 50; a larger value returns 50 a page.
 - `AssignmentResource.resetExpiration(..., null)` sends `{"expires_at": null}`, which removes the expiration.
 - `AssignmentResource.list(..., accountId)` uses the `accountId` query parameter for workspace context. The API answers `400` ("account context is required") to an API-key request without it, so the SDK sends the explicit or default account.
@@ -4974,6 +5123,8 @@ signer, and assignment requests.
 | `message` | `String` | optional | Assignment invitation message. |
 | `metadata` | `Map<String,Object>` | optional | Upload metadata multipart field. |
 | `teamId` | `String` | optional | Team for the initial upload. Omit for workspace visibility. |
+| `approvers` | `List<ApproverReference>` | optional | Workspace reviewers. All must approve before signing starts. |
+| `allowHandoff` | `Boolean` | optional | Allow eligible signers to transfer once. Defaults to false. |
 | `requireScrollToEnd` | `Boolean` | optional | Require a scroll declaration on the resulting assignment. |
 | `waitForReady` | `boolean` | `true` | Poll before signer and assignment creation. |
 | `expiresAt` | `String` | optional | ISO 8601 date or date-time at least one hour ahead; date-only ends at 23:59 UTC and a date-time without an offset is UTC. |
@@ -5225,6 +5376,8 @@ Request body: **required**, `application/json`. A [Create assignment](#13-create
 |---|---|---:|---:|---|
 | `send_at` | string or integer | yes | no | When to send: ISO 8601 with its offset (none means UTC), or a Unix time. From one hour to 90 days ahead. |
 | `method` | string enum[virtual, collect] | no | no | As in **Create assignment**; `virtual` when left out. |
+| `approvers` | array of objects | no | no | Paid plans. Each reviewer has a distinct workspace `id` (required string) and optional `verification_method` (`Email` by default or `Whatsapp`). Include at least one signer ID. See the [workflow](#approvals-handoff-and-signer-replacement). |
+| `allow_handoff` | boolean | no | no | Paid plans. Allow one transfer by a verified non-embedded Email or Whatsapp signer. Defaults to false. See the [workflow](#approvals-handoff-and-signer-replacement). |
 | `signers` | array&lt;object&gt; | yes | no | As in **Create assignment**; each must be a contact of the workspace. `verification_method` takes `Bypass` under the same `VerificationBypass` feature gate. |
 | `expires_at` | string or integer or null | no | yes | As in **Create assignment**, an absolute time (ISO 8601 or a Unix time), or null for none; at least two hours after `send_at`, since the request must still have an hour left when it is made. |
 | `reminder` | string enum[daily, weekly] or null | no | yes | Preserved for assignment creation at `send_at`; the same validation and plan restriction apply. |
@@ -5260,6 +5413,7 @@ Request body: **required**, `application/json`. A [Create envelope](#47-create-e
 | `message` | string/null | no | yes | Optional message sent to every signer; their invitation adds the names of the documents they are on. |
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend, as on an assignment: refused with `409` and code `CreditCeilingExceeded`, nothing created or charged, when the envelope's total credits are above it. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. The estimate ignores it. |
 | `reminder` | string enum[daily, weekly] or null | no | yes | Preserved for envelope creation at `send_at`; the same validation and plan restriction apply. |
+| `allow_handoff` | boolean | no | no | Paid plans. Allow one transfer of all eligible pending documents at a single invitation price by a verified non-embedded Email or Whatsapp signer. Defaults to false. See the [workflow](#approvals-handoff-and-signer-replacement). |
 | `signers` | array&lt;object&gt; | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. |
 | `signers[].id` | string | yes | no | An existing signer's ID. |
 | `signers[].verification_method` | string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass] | no | no | As on an assignment. A `DigitalCertificate` signer signs only virtual documents, alone on each, each with their certificate, and is charged on each. An `IdDocumentFaceMatchBasic` signer checks their identity once for the whole envelope, and is charged for it once. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. |

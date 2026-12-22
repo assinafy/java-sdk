@@ -186,7 +186,7 @@ public class SignerReference {
     @JsonProperty("embedded")
     private Boolean embedded;
 
-    /** Sign inside the registered application iframe; requires Email or Whatsapp verification and the Embed feature.
+    /** Sign inside the registered application iframe; requires Email, Whatsapp or Bypass verification and the Embed feature.
      * @return the embedded value, or null when absent
      */
     public Boolean getEmbedded() { return embedded; }

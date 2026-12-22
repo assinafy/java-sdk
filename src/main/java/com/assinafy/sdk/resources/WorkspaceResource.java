@@ -267,6 +267,7 @@ public class WorkspaceResource extends BaseResource {
      * <li>200: The updated account.</li>
      * <li>400: One or more fields failed validation.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>404: Workspace not found.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -383,6 +384,7 @@ public class WorkspaceResource extends BaseResource {
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: The theme.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>404: Workspace not found.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -459,6 +461,7 @@ public class WorkspaceResource extends BaseResource {
      * <li>400: Invalid month.</li>
      * <li>401: Missing or invalid credentials.</li>
      * <li>403: The caller lacks the required role or access to every team.</li>
+     * <li>404: Workspace not found.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -614,6 +617,7 @@ public class WorkspaceResource extends BaseResource {
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: The policy.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>404: Workspace not found.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
@@ -641,6 +645,7 @@ public class WorkspaceResource extends BaseResource {
      * <li>200: The updated policy.</li>
      * <li>400: One or more fields failed validation.</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>404: Workspace not found.</li>
      * <li>500: Unexpected server error.</li>
      * </ul>
      * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link

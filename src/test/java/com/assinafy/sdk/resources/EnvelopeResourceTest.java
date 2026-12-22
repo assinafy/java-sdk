@@ -46,6 +46,7 @@ class EnvelopeResourceTest {
                 .enqueue(200, "{\"status\":200,\"data\":{\"documents\":1,\"total_credits\":0.45}}");
         var resource = new EnvelopeResource(http, "account");
         var request = request();
+        request.setAllowHandoff(true);
         request.getSigners().getFirst().setSignAs("Witness");
         var created = resource.create(request, "account/override", "key-1");
         assertThat(created.getDocuments().getFirst().getPosition()).isEqualTo(1);
@@ -56,7 +57,7 @@ class EnvelopeResourceTest {
         assertThat(http.capturedAt(0).getMethod()).isEqualTo("POST");
         assertThat(http.capturedAt(0).getIdempotencyKey()).isEqualTo("key-1");
         var expected = new ObjectMapper().readTree("""
-                {"name":"Agreements","max_total_credits":0.45,"reminder":"weekly",
+                {"name":"Agreements","max_total_credits":0.45,"reminder":"weekly","allow_handoff":true,
                  "signers":[{"id":"signer","verification_method":"Email","notification_methods":[],"sign_as":"Witness"}],
                  "documents":[{"id":"document","method":"virtual","signer_ids":["signer"]}]}
                 """);
@@ -64,7 +65,7 @@ class EnvelopeResourceTest {
         request.setMaxTotalCredits(new BigDecimal("-1"));
         assertThat(resource.estimateCost(request).getTotalCredits()).isEqualByComparingTo("0.45");
         assertThat(http.lastCaptured().getPath()).isEqualTo("/accounts/account/envelopes/estimate-cost");
-        assertThat(http.lastCaptured().getJsonBody()).doesNotContain("max_total_credits");
+        assertThat(http.lastCaptured().getJsonBody()).contains("\"allow_handoff\":true").doesNotContain("max_total_credits");
         assertThat(http.lastCaptured().getJsonBody()).contains("\"reminder\":\"weekly\"", "\"sign_as\":\"Witness\"");
     }
 

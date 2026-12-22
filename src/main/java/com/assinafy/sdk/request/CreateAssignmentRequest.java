@@ -1,9 +1,9 @@
 package com.assinafy.sdk.request;
 
-import java.math.BigDecimal;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -11,6 +11,29 @@ import java.util.List;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class CreateAssignmentRequest {
+    @JsonProperty("approvers")
+    private List<ApproverReference> approvers;
+
+    /** {@return distinct reviewers who must all approve before signing on a paid plan, or null to omit} */
+    public List<ApproverReference> getApprovers() { return approvers; }
+
+    /**
+     * Sets {@code approvers}.
+     * @param value distinct reviewers who must all approve before signing on a paid plan, or null to omit
+     */
+    public void setApprovers(List<ApproverReference> value) { approvers = value; }
+
+    @JsonProperty("allow_handoff")
+    private Boolean allowHandoff;
+
+    /** {@return whether eligible signers can transfer once on a paid plan, or null to omit} */
+    public Boolean getAllowHandoff() { return allowHandoff; }
+
+    /**
+     * Sets {@code allow_handoff}.
+     * @param value whether eligible signers can transfer once on a paid plan, or null to omit
+     */
+    public void setAllowHandoff(Boolean value) { allowHandoff = value; }
 
     @JsonProperty("require_scroll_to_end")
     private Boolean requireScrollToEnd;
@@ -51,7 +74,7 @@ public class CreateAssignmentRequest {
     public CreateAssignmentRequest() {}
 
     /**
-     * Creates a builder for a assignment-creation request.
+     * Creates a builder for an assignment-creation request.
      *
      * @return a new builder
      */
@@ -168,6 +191,20 @@ public class CreateAssignmentRequest {
         public Builder maxTotalCredits(BigDecimal value) { req.setMaxTotalCredits(value); return this; }
 
         private final CreateAssignmentRequest req = new CreateAssignmentRequest();
+
+        /**
+         * Sets {@code approvers}.
+         * @param value distinct reviewers who must all approve before signing on a paid plan, or null to omit
+         * @return this builder
+         */
+        public Builder approvers(List<ApproverReference> value) { req.setApprovers(value); return this; }
+
+        /**
+         * Sets {@code allow_handoff}.
+         * @param value whether eligible signers can transfer once on a paid plan, or null to omit
+         * @return this builder
+         */
+        public Builder allowHandoff(Boolean value) { req.setAllowHandoff(value); return this; }
 
         /** Creates an empty builder. */
         public Builder() {}

@@ -396,7 +396,8 @@ class OAuthResourceTest {
 
     @Test
     void revokesTokenWithOptionalHint() {
-        MockApiHttpClient http = new MockApiHttpClient().enqueue(200, "").enqueue(200, "");
+        MockApiHttpClient http = new MockApiHttpClient().enqueue(200, "")
+                .enqueue(200, "{\"status\":200,\"message\":\"\",\"data\":[]}");
         OAuthResource oauth = resource(http);
 
         oauth.revokeToken(OAuthClient.confidential("cli", "shh"), "rt", "refresh_token");

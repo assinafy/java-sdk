@@ -118,7 +118,7 @@ public class ContractResource extends BaseResource {
      * <code>errors</code> has one entry per problem, with the <code>field</code> as sent, a stable
      * <code>code</code> and a <code>message</code>, such as <code>Invalid</code>,
      * <code>InvalidDate</code>, <code>TooSmall</code> or <code>TooBig</code> for a filter; 401
-     * Missing or invalid credentials; 500 Unexpected server error. {@link
+     * Missing or invalid credentials; 404 Workspace not found; 500 Unexpected server error. {@link
      * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
      * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
      * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and

@@ -17,6 +17,14 @@ import static org.assertj.core.api.Assertions.*;
 
 class DocumentResourceTest {
     @Test
+    void invalidTagNamePreventsPartialChanges() {
+        var names = List.of("Valid", "x".repeat(65));
+        assertThatThrownBy(() -> resource.appendTags("d", names)).isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> resource.replaceTags("d", names)).isInstanceOf(ValidationException.class);
+        assertThat(mock.capturedCount()).isZero();
+    }
+
+    @Test
     void unsupportedTransportNeverDropsTeamVisibility() {
         var http = new MockApiHttpClient();
         var documents = new DocumentResource(http, "account");

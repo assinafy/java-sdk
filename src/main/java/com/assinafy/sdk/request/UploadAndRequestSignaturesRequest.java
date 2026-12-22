@@ -7,6 +7,27 @@ import java.util.Map;
  * Request payload for uploading a document and requesting signatures.
  */
 public class UploadAndRequestSignaturesRequest {
+    private List<ApproverReference> approvers;
+
+    /** {@return distinct reviewers who must all approve before signing on a paid plan, or null to omit} */
+    public List<ApproverReference> getApprovers() { return approvers; }
+
+    /**
+     * Sets {@code approvers}.
+     * @param value distinct reviewers who must all approve before signing on a paid plan, or null to omit
+     */
+    public void setApprovers(List<ApproverReference> value) { approvers = value; }
+
+    private Boolean allowHandoff;
+
+    /** {@return whether eligible signers can transfer once on a paid plan, or null to omit} */
+    public Boolean getAllowHandoff() { return allowHandoff; }
+
+    /**
+     * Sets {@code allow_handoff}.
+     * @param value whether eligible signers can transfer once on a paid plan, or null to omit
+     */
+    public void setAllowHandoff(Boolean value) { allowHandoff = value; }
 
     private Boolean requireScrollToEnd;
 
@@ -312,6 +333,20 @@ public class UploadAndRequestSignaturesRequest {
      */
     public static final class Builder {
         private final UploadAndRequestSignaturesRequest req = new UploadAndRequestSignaturesRequest();
+
+        /**
+         * Sets {@code approvers}.
+         * @param value distinct reviewers who must all approve before signing on a paid plan, or null to omit
+         * @return this builder
+         */
+        public Builder approvers(List<ApproverReference> value) { req.setApprovers(value); return this; }
+
+        /**
+         * Sets {@code allow_handoff}.
+         * @param value whether eligible signers can transfer once on a paid plan, or null to omit
+         * @return this builder
+         */
+        public Builder allowHandoff(Boolean value) { req.setAllowHandoff(value); return this; }
 
         /**
          * Files the document under a team at creation.

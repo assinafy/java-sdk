@@ -2,9 +2,9 @@
 
 *Português · [Read in English](README.en.md)*
 
-Cliente Java thread-safe para as 166 operações de integração da [API Assinafy](https://api.assinafy.com.br/v1/docs),
-incluindo documentos, assinaturas, envelopes, templates, contratos, webhooks, OAuth 2.1 e os fluxos públicos
-do signatário. Gerencie senhas e chaves de API no app Assinafy. O SDK usa chave de API ou OAuth. O [contrato completo](docs/API_REFERENCE.md) documenta cada rota, payload, resposta e status.
+Cliente Java para as 171 operações de integração da [API Assinafy](https://api.assinafy.com.br/v1/docs).
+Use chave de API ou OAuth 2.1. Gerencie senhas e chaves no app Assinafy.
+A [referência](docs/API_REFERENCE.md) detalha rotas, campos, respostas e erros.
 
 ## Requisitos e instalação
 
@@ -15,11 +15,11 @@ do signatário. Gerencie senhas e chaves de API no app Assinafy. O SDK usa chave
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.12.0</version>
+  <version>2.13.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.12.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.13.0")`.
 
 ## Fluxo completo de assinatura
 
@@ -29,7 +29,6 @@ compartilhe uma única instância de `AssinafyClient` na aplicação.
 ```java
 import com.assinafy.sdk.AssinafyClient;
 import com.assinafy.sdk.request.UploadAndRequestSignaturesRequest;
-
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.OffsetDateTime;
@@ -53,7 +52,6 @@ var result = client.uploadAndRequestSignatures(
 
 String documentId = result.getDocument().getId();
 String assignmentId = result.getAssignment().getId();
-
 // Depois do webhook de certificação:
 var finalDocument = client.documents().details(documentId);
 if ("certificated".equals(finalDocument.getStatus())) {
@@ -73,15 +71,18 @@ Em [campos de escolha](docs/API_REFERENCE.md#59-create-field), envie o rótulo e
 3. Consuma webhooks de forma idempotente e espere `certificated` antes de baixar artefatos finais.
 4. Guarde os arquivos finais. Para baixar o PAdES de um link recebido, use `signers().downloadCertifiedCopy(token, true)`.
 
-Prazos aceitam data ou data/hora ISO 8601 pelo menos uma hora à frente. Uma data termina às 23:59
-UTC; data/hora sem offset usa UTC; offset explícito é preservado.
+Use prazos ISO 8601 pelo menos uma hora à frente. Datas terminam às 23:59 UTC. Sem fuso, vale UTC. Com fuso, vale o indicado.
 
-Workspaces gratuitos aceitam até três signatários (`403`, `getCode()` = `FreePlanSignerLimit`) e têm
-limite diário de e-mails a signatários (`429` `FreePlanEmailLimit`); espere `getRetryAfter()` antes de repetir.
+O plano gratuito limita signatários a três (`403 FreePlanSignerLimit`) e e-mails por dia (`429 FreePlanEmailLimit`). Respeite `getRetryAfter()`.
 
 Uploads aceitam PDF, DOC, DOCX e ODT; a API converte Word/OpenDocument para PDF.
-O helper espera até 30 segundos pelos metadados. Para processos mais longos, use `waitForReady(false)`
-e acompanhe por webhook ou `documents().waitUntilReady(id, maxWaitMs, pollIntervalMs)`.
+Para filas acima de 30 segundos, use `waitForReady(false)` com webhooks ou `documents().waitUntilReady(id, maxWaitMs, pollIntervalMs)`.
+
+Em planos pagos, use `approvers(List.of(new ApproverReference(id, "Email")))` na atribuição ou no fluxo de upload.
+Inclua os aprovadores na estimativa. Todos precisam aprovar antes das assinaturas.
+Use `allowHandoff(true)` na atribuição ou no envelope para permitir uma transferência por signatário elegível.
+Use `signers().getWorkflow(code)` após a verificação. Só chame `approve` ou `handoff` por decisão do participante.
+Veja [aprovação, transferência e substituição pelo remetente](docs/API_REFERENCE.md#approvals-handoff-and-signer-replacement).
 
 ## Verificação e notificações
 Passe IDs de signatários do workspace a `copyReceivers(...)` para enviar cópias certificadas.
@@ -137,11 +138,9 @@ Use `documents().listWatchers(...)` / `setWatchers(...)` para até dez contatos 
 `assignments().notificationHistory(...)` retorna horários de entrega/abertura; abertura não comprova leitura.
 Use `signAs("Witness")` em atribuições, papéis de template ou signatários de envelope. Para assinar em
 duas capacidades na mesma atribuição, repita o ID com capacidades distintas e opções iguais, inclusive na estimativa.
-Consulte com `assignments().signerCapacities(...)`. Lembretes de envelope têm
-`envelopes().estimateResendCost(...)`. Use `.reminder("daily")` ou `.reminder("weekly")` ao criar
-uma solicitação ou envelope. O signatário interrompe lembretes automáticos com
-`signers().stopReminders(accessCode)`; lembretes manuais e o aviso de prazo continuam. Payloads
-completos na [referência](docs/API_REFERENCE.md#scheduling-watchers-and-delivery-tracking).
+Consulte `assignments().signerCapacities(...)`. Estime lembretes com `envelopes().estimateResendCost(...)`.
+Use `.reminder("daily")` ou `.reminder("weekly")` ao criar uma solicitação ou envelope.
+[`signers().stopReminders(accessCode)`](docs/API_REFERENCE.md#scheduling-watchers-and-delivery-tracking) interrompe apenas lembretes automáticos. Lembretes manuais e avisos de prazo continuam.
 
 ## OAuth 2.1 para aplicativos de marketplace
 

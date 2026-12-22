@@ -54,6 +54,8 @@ class OkHttpApiClientTest {
     @ParameterizedTest
     @ValueSource(strings = {"/public/documents/doc",
             "/public/documents/doc/send-token", "/documents/hash/verify", "/oauth/token", "/oauth/revoke",
+            "/signers/workflow?signer-access-code=code", "/signers/approve?signer-access-code=code",
+            "/signers/handoff?signer-access-code=code",
             "/signers/self?signer-access-code=code", "/sign?signer-access-code=code",
             "/signers/identity-verification?signer-access-code=code",
             "/signers/stop-reminders?signer-access-code=code", "/signers/language?signer-access-code=code",
@@ -442,6 +444,8 @@ class OkHttpApiClientTest {
     @ValueSource(strings = {"/accounts/a/webhooks/endpoints/e/secret/rotate",
             "/verify?signer-access-code=code", "/sign/certified-copy?signer-access-code=code",
             "/signers/certificate/start?signer-access-code=code",
+            "/signers/approve?signer-access-code=code", "/signers/handoff?signer-access-code=code",
+            "/documents/d/signers/s/replacement", "/documents/d/assignments",
             "/documents/d/assignments/a?signer-access-code=code&scrolled_to_end=true",
             "/signers/downloads/token/resend", "/oauth/token", "/oauth/revoke",
             "/signers/identity-verification?signer-access-code=code", "/signers/certificate/complete?signer-access-code=code",
@@ -454,11 +458,13 @@ class OkHttpApiClientTest {
         assertThat(server.getRequestCount()).isEqualTo(1);
     }
 
-    @Test
-    void neverReplaysBulkSignaturesAfter503() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"/signers/documents/sign-multiple", "/signers/documents/decline-multiple",
+            "/documents/d/assignments/a/reject"})
+    void neverReplaysParticipantDecisionsAfter503(String path) throws Exception {
         server.enqueue(response(503).addHeader("Retry-After", "0").body("{}").build());
         server.enqueue(response(200).body("{}").build());
-        var result = withApiKey().put("/signers/documents/sign-multiple?signer-access-code=c", "{}");
+        var result = withApiKey().put(path + "?signer-access-code=c", "{}");
         assertThat(result.getStatusCode()).isEqualTo(503);
         assertThat(server.getRequestCount()).isOne();
     }
@@ -472,11 +478,12 @@ class OkHttpApiClientTest {
         assertThat(server.takeRequest().getHeaders().get("X-Api-Key")).isEqualTo("secret-key");
     }
 
-    @Test
-    void replaysAnOrdinaryRequestAfter503WithZeroRetryAfter() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"/accounts/a/signers", "/documents/d/assignments/estimate-cost"})
+    void replaysAnOrdinaryRequestAfter503WithZeroRetryAfter(String path) throws Exception {
         server.enqueue(response(503).addHeader("Retry-After", "0").body("{}").build());
         server.enqueue(response(200).body("{}").build());
-        assertThat(withApiKey().post("/accounts/a/signers", "{}").getStatusCode()).isEqualTo(200);
+        assertThat(withApiKey().post(path, "{}").getStatusCode()).isEqualTo(200);
         assertThat(server.getRequestCount()).isEqualTo(2);
     }
 }

@@ -4,6 +4,7 @@ import com.assinafy.sdk.helper.MockApiHttpClient;
 import com.assinafy.sdk.exceptions.AssinafyException;
 import com.assinafy.sdk.exceptions.ApiException;
 import com.assinafy.sdk.models.UploadAndRequestSignaturesResult;
+import com.assinafy.sdk.request.ApproverReference;
 import com.assinafy.sdk.request.UploadAndRequestSignaturesRequest;
 import com.assinafy.sdk.request.UploadAndRequestSignaturesRequest.SignerEntry;
 import org.junit.jupiter.api.Test;
@@ -21,12 +22,16 @@ class AssinafyClientWorkflowTest {
     }
 
     @Test
-    void invalidCopyRecipientsFailBeforeUpload() {
+    void invalidCopyRecipientsAndApproversFailBeforeUpload() {
         var http = new MockApiHttpClient();
         var workflow = UploadAndRequestSignaturesRequest.builder()
                 .fileData(new byte[]{1}).fileName("c.pdf")
                 .signers(List.of(SignerEntry.builder().name("Signer").email("signer@example.invalid").build()))
                 .copyReceivers(List.of(" ")).build();
+        assertThatThrownBy(() -> clientWith(http).uploadAndRequestSignatures(workflow))
+                .isInstanceOf(com.assinafy.sdk.exceptions.ValidationException.class);
+        workflow.setCopyReceivers(null);
+        workflow.setApprovers(List.of(new ApproverReference("reviewer", "DigitalCertificate")));
         assertThatThrownBy(() -> clientWith(http).uploadAndRequestSignatures(workflow))
                 .isInstanceOf(com.assinafy.sdk.exceptions.ValidationException.class);
         assertThat(http.capturedCount()).isZero();
@@ -47,6 +52,7 @@ class AssinafyClientWorkflowTest {
                         .signers(List.of(SignerEntry.builder()
                                 .name("Maria").whatsappPhoneNumber("+15555550123").build()))
                         .copyReceivers(List.of("receiver")).requireScrollToEnd(true)
+                        .approvers(List.of(new ApproverReference("reviewer", null))).allowHandoff(true)
                         .message("Please sign")
                         .waitForReady(true)
                         .build());
@@ -70,6 +76,7 @@ class AssinafyClientWorkflowTest {
                 .contains("\"notification_methods\":[\"Whatsapp\"]")
                 .contains("\"require_scroll_to_end\":true")
                 .contains("\"copy_receiver_ids\":[\"receiver\"]")
+                .contains("\"approvers\":[{\"id\":\"reviewer\"}]", "\"allow_handoff\":true")
                 .contains("sig1");
     }
 

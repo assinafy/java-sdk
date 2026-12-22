@@ -230,6 +230,8 @@ public class EnvelopeResource extends BaseResource {
     /**
      * Create an envelope. Optional {@code sign_as} applies to every document a signer signs,
      * including documents added later. List each signer once. Envelopes do not accept steps.
+     * On paid plans, {@code allow_handoff} lets eligible signers transfer all pending documents
+     * once, with a single invitation at the original channel price. It defaults to false.
      *
      * <p>Send several documents to the same signers at once. Each document gets its own assignment
      * and keeps its own status, certificate and downloads; one invitation goes to each signer,
@@ -266,6 +268,7 @@ public class EnvelopeResource extends BaseResource {
      *   "message": "Segue o contrato e seus anexos.",
      *   "max_total_credits": 1.5,
      *   "reminder": "weekly",
+     *   "allow_handoff": false,
      *   "signers": [
      *     {
      *       "id": "fa8c140cb49b79f940aab95fddd",
@@ -396,7 +399,8 @@ public class EnvelopeResource extends BaseResource {
      * this <code>Idempotency-Key</code> is still running (<code>IdempotencyKeyInUse</code>); 429 A
      * free workspace's daily signer e-mail limit is used up (<code>FreePlanEmailLimit</code>), even
      * when the request sends no notification; the <code>Retry-After</code> header gives the seconds
-     * to wait and nothing is created or charged; 500 Unexpected server error. {@link
+     * to wait and nothing is created or charged; 500 Unexpected server error.
+     * A 503 during the free plan email quota check creates no envelope and incurs no charge. {@link
      * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
      * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
      * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and
@@ -430,7 +434,7 @@ public class EnvelopeResource extends BaseResource {
     public DocumentEnvelope create(CreateEnvelopeRequest request, String accountId) { return create(request, accountId, null); }
 
     /**
-     * Estimate envelope cost. Each optional {@code sign_as} follows the creation rules.
+     * Estimate envelope cost. Optional {@code sign_as} and {@code allow_handoff} follow the creation rules.
      *
      * <p>What creating the envelope would cost, creating and charging nothing. Takes the creation
      * body and checks it as creation does (<code>max_total_credits</code> aside); answers as an
@@ -450,6 +454,7 @@ public class EnvelopeResource extends BaseResource {
      *   "name": "Contrato de prestação de serviços",
      *   "message": "Segue o contrato e seus anexos.",
      *   "reminder": "weekly",
+     *   "allow_handoff": false,
      *   "signers": [
      *     {
      *       "id": "fa8c140cb49b79f940aab95fddd",
@@ -662,7 +667,7 @@ public class EnvelopeResource extends BaseResource {
         if (body.containsKey("message") && body.get("message") != null && !(body.get("message") instanceof String)) {
             throw new ValidationException("Envelope message must be text or null");
         }
-        if (body.containsKey("document_ids")) uniqueIds(body.get("document_ids"), "Document IDs", false);
+        if (body.containsKey("document_ids")) requireUniqueIds(body.get("document_ids"), "Document IDs", false);
         String json = serialise(body);
         return call("Failed to update envelope", () -> http.patch(path, json), DocumentEnvelope.class);
     }
@@ -1126,7 +1131,7 @@ public class EnvelopeResource extends BaseResource {
         String path = envelopePath(envelopeId, accountId) + "/documents";
         Map<String, Object> body = documentPayload(request);
         if ("collect".equals(request.getMethod())) {
-            SigningRules.validateEntries(request.getEntries(), new HashSet<>(request.getSignerIds()), false);
+            SigningRules.validateEntries(request.getEntries(), new HashSet<>(request.getSignerIds()), false, Set.of());
         }
         SigningRules.validateCreditCeiling(request.getMaxTotalCredits());
         if (request.getMaxTotalCredits() != null) body.put("max_total_credits", request.getMaxTotalCredits());
@@ -1354,7 +1359,7 @@ public class EnvelopeResource extends BaseResource {
                 usedSigners.add(signerId);
             }
             totalFields += "collect".equals(document.getMethod())
-                    ? SigningRules.validateEntries(document.getEntries(), new HashSet<>(document.getSignerIds()), false)
+                    ? SigningRules.validateEntries(document.getEntries(), new HashSet<>(document.getSignerIds()), false, Set.of())
                     : document.getSignerIds().size();
             totalCopyReceivers += document.getCopyReceiverIds() == null ? 0 : document.getCopyReceiverIds().size();
             documents.add(payload);
@@ -1368,6 +1373,7 @@ public class EnvelopeResource extends BaseResource {
         body.put("name", request.getName());
         body.put("signers", request.getSigners());
         body.put("documents", documents);
+        if (request.getAllowHandoff() != null) body.put("allow_handoff", request.getAllowHandoff());
         if (request.getMessage() != null) body.put("message", request.getMessage());
         if (request.getReminder() != null) body.put("reminder", request.getReminder());
         if (!estimate) {
@@ -1380,7 +1386,7 @@ public class EnvelopeResource extends BaseResource {
     private static Map<String, Object> documentPayload(EnvelopeDocumentRequest request) {
         if (request == null) throw new ValidationException("Envelope document is required");
         requireId(request.getId(), "Document ID");
-        uniqueIds(request.getSignerIds(), "Signer IDs", false);
+        requireUniqueIds(request.getSignerIds(), "Signer IDs", false);
         SigningRules.validateMethod(request.getMethod());
         requireExpiration(request.getExpiresAt());
         Map<String, Object> body = new LinkedHashMap<>();
@@ -1390,7 +1396,7 @@ public class EnvelopeResource extends BaseResource {
         if (request.getEntries() != null) body.put("entries", request.getEntries());
         if (request.getExpiresAt() != null) body.put("expires_at", request.getExpiresAt());
         if (request.getCopyReceiverIds() != null) {
-            uniqueIds(request.getCopyReceiverIds(), "Copy receiver IDs", true);
+            requireUniqueIds(request.getCopyReceiverIds(), "Copy receiver IDs", true);
             if (request.getCopyReceiverIds().size() > 100) throw new ValidationException("Too many copy receivers");
             body.put("copy_receiver_ids", request.getCopyReceiverIds());
         }
@@ -1401,18 +1407,5 @@ public class EnvelopeResource extends BaseResource {
         if (!(value instanceof String name)) throw new ValidationException("Envelope name must be text");
         requireText(name, "Envelope name", 255);
         if (name.contains("<")) throw new ValidationException("Envelope name must not contain a less-than sign");
-    }
-
-    private static Set<String> uniqueIds(Object value, String label, boolean allowEmpty) {
-        if (!(value instanceof List<?> ids) || (!allowEmpty && ids.isEmpty())) {
-            throw new ValidationException(label + " must be a list of IDs");
-        }
-        Set<String> unique = new HashSet<>();
-        for (Object id : ids) {
-            if (!(id instanceof String text) || text.isBlank() || !unique.add(text)) {
-                throw new ValidationException(label + " must contain unique nonblank IDs");
-            }
-        }
-        return unique;
     }
 }

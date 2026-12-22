@@ -4,9 +4,9 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
- * A direct signing URL generated for a single signer, as returned inside
- * {@code assignment.signing_urls} and in an envelope's {@code signing_urls}. The {@code url} is
- * {@code null} when {@code embedded} is {@code true}.
+ * Invitation information for a participant whose turn has arrived, including an active reviewer.
+ * For Email, the link lets the participant request another invitation without opening the document.
+ * WhatsApp-only and embedded participants have a null URL. For an embedded signer, mint a session.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class SigningUrl {
@@ -39,7 +39,7 @@ public class SigningUrl {
     /**
      * Returns the URL.
      *
-     * @return the URL
+     * @return the invitation request URL, or null when unavailable
      */
     public String getUrl() { return url; }
 

@@ -133,7 +133,7 @@ public class TemplateResource extends BaseResource {
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
      * <p>Documented HTTP statuses: 200 A page of templates (default_document_tags omitted in the
-     * list); 400 Invalid status; 401 Missing or invalid credentials; 403 Insufficient permissions; 500 Unexpected server error. Non-2xx HTTP or
+     * list); 400 Invalid status; 401 Missing or invalid credentials; 403 Insufficient permissions; 404 Workspace not found; 500 Unexpected server error. Non-2xx HTTP or
      * numeric envelope statuses raise <code>ApiException</code>; 401/403 raise
      * <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and I/O
      * failures raise <code>NetworkException</code>. Invalid local arguments raise

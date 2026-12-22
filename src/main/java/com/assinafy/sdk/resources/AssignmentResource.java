@@ -3,6 +3,7 @@ package com.assinafy.sdk.resources;
 import com.assinafy.sdk.Logger;
 import com.assinafy.sdk.models.SignerNotificationHistory;
 import com.assinafy.sdk.models.SignerCapacity;
+import com.assinafy.sdk.models.SignerReplacementPreview;
 import com.assinafy.sdk.exceptions.AssinafyException;
 import com.assinafy.sdk.exceptions.ValidationException;
 import com.assinafy.sdk.http.ApiHttpClient;
@@ -20,6 +21,7 @@ import com.assinafy.sdk.request.ListParams;
 import com.assinafy.sdk.request.SignerReference;
 import com.assinafy.sdk.util.ResponseHandler;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -201,6 +203,12 @@ public class AssignmentResource extends BaseResource {
      * values and identical delivery, step and embedding settings. Each collect field for them
      * needs one of those capacities and both must appear. They sign and are priced once.
      * {@code require_scroll_to_end} requires a scroll declaration when signing.
+     * On paid plans, distinct {@code approvers} verify by Email (default) or Whatsapp and all
+     * must approve before signers receive invitations. A rejection stops the document.
+     * {@code signing_urls} initially covers the reviewers. {@code allow_handoff} defaults to
+     * false and permits one transfer by an eligible signer when true.
+     * The default transport submits the assignment once. After an uncertain result,
+     * read the document to check for an assignment before trying again.
      *
      * <p><strong>HTTP:</strong> <code>POST /v1/documents/{documentId}/assignments</code>.
      * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
@@ -211,6 +219,8 @@ public class AssignmentResource extends BaseResource {
      * optional fields may be absent or null.</p>
      * <pre>{
      *   "method": "collect",
+     *   "approvers": [{"id": "reviewer-id", "verification_method": "Email"}],
+     *   "allow_handoff": true,
      *   "signers": [
      *     {
      *       "id": "615605f50e968054a5b7c9b8",
@@ -358,7 +368,8 @@ public class AssignmentResource extends BaseResource {
     /**
      * Estimate the credit cost of requesting signatures, without creating the assignment
      * ({@code POST /documents/{documentId}/assignments/estimate-cost}). Unlike creation, the
-     * estimate payload contains only explicitly supplied {@code method}, {@code signers}, and
+     * estimate includes reviewer invitations. Send the same {@code approvers} (with at least
+     * one signer ID) and {@code allow_handoff} as on creation, plus {@code method}, {@code signers} and
      * {@code entries}; optional signer IDs, steps and embedded flags are preserved, and unset
      * fields are omitted. Every estimate requires at least one signer, because the API prices per
      * signer in both modes. A collect estimate requires nonempty entries. For one contact in two
@@ -377,6 +388,8 @@ public class AssignmentResource extends BaseResource {
      * optional fields may be absent or null.</p>
      * <pre>{
      *   "method": "virtual",
+     *   "approvers": [{"id": "reviewer-id", "verification_method": "Email"}],
+     *   "allow_handoff": true,
      *   "signers": [
      *     {
      *       "id": "signer-id",
@@ -462,6 +475,62 @@ public class AssignmentResource extends BaseResource {
      */
     public CostEstimate estimateCostTyped(String documentId, CreateAssignmentRequest request) {
         return ResponseHandler.convert(estimateCost(documentId, request), CostEstimate.class);
+    }
+
+    /**
+     * Preview a pending signer change using the original sender's API key.
+     * {@code GET /v1/documents/{documentId}/signers/{signerId}/replacement} has no query or body.
+     * <pre>{"status":200,"message":"","data":{"documents":[{"id":"d","name":"Terms.pdf"}],
+     *  "channels":["Email"],"credits":0}}</pre>
+     * Show the sender all affected documents and the invitation price before confirming.
+     *
+     * @param documentId document in the pending request
+     * @param signerId current signer's contact ID
+     * @return ordered documents, required channels and invitation cost
+     * @throws ValidationException for invalid identifiers
+     * @throws com.assinafy.sdk.exceptions.ApiException for invalid credentials (401), plan or
+     *         access restrictions (403), absent pending participant (404) or server failure (500)
+     */
+    public SignerReplacementPreview previewReplacement(String documentId, String signerId) {
+        String path = replacementPath(documentId, signerId);
+        return call("Failed to preview signer replacement", () -> http.get(path), SignerReplacementPreview.class);
+    }
+
+    /**
+     * Replace a pending signer with an existing workspace contact using the original sender's API key.
+     * {@code POST /v1/documents/{documentId}/signers/{signerId}/replacement} takes JSON.
+     * <pre>{"document_ids":["d"],"signer_id":"new","reason":"New representative","max_total_credits":0}</pre>
+     * Success returns {@code {"status":200,"message":"","data":[]}}. Existing signatures,
+     * placements and steps remain. After a conflict, obtain a fresh preview and confirmation.
+     *
+     * @param documentId document used for the preview
+     * @param signerId current signer to replace
+     * @param replacementId different workspace contact reachable on all previewed channels
+     * @param documentIds all pending document IDs in {@link #previewReplacement(String, String)} order
+     * @param reason plain text for the activity history, 1 to 255 Unicode characters
+     * @param maxTotalCredits nonnegative invitation charge limit, or null to omit
+     * @throws ValidationException for invalid identifiers, reason or credit ceiling
+     * @throws com.assinafy.sdk.exceptions.ApiException for invalid credentials (401), plan or
+     *         access restrictions (403), changed scope, recipient or cost (409) or server failure (500)
+     */
+    public void replaceSigner(String documentId, String signerId, String replacementId,
+                              List<String> documentIds, String reason, BigDecimal maxTotalCredits) {
+        String path = replacementPath(documentId, signerId);
+        Map<String, Object> body = transferPayload(documentIds, reason);
+        requireId(replacementId, "Replacement signer ID");
+        if (signerId.strip().equalsIgnoreCase(replacementId.strip())) {
+            throw new ValidationException("Replacement signer must be a different contact");
+        }
+        SigningRules.validateCreditCeiling(maxTotalCredits);
+        body.put("signer_id", replacementId);
+        if (maxTotalCredits != null) body.put("max_total_credits", maxTotalCredits);
+        String json = serialise(body);
+        callVoid("Failed to replace signer", () -> http.post(path, json));
+    }
+
+    private String replacementPath(String documentId, String signerId) {
+        return "/documents/" + pathSegment(documentId, "Document ID")
+                + "/signers/" + pathSegment(signerId, "Signer ID") + "/replacement";
     }
 
     /**
@@ -865,6 +934,10 @@ public class AssignmentResource extends BaseResource {
      * Fetch the signer document and optionally send the documented terms-acceptance flag.
      * Digital-certificate signers must normally accept terms through {@code acceptTerms} before
      * this call because the document gate runs first.
+     *
+     * The optional {@code current_signer.role} and {@code current_signer.allow_handoff}
+     * describe this participant. Check {@link SignerResource#getWorkflow(String)} after
+     * verification for the current transfer scope.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/sign</code>.
      * <strong>Authentication:</strong> <code>signer-access-code</code> query credential.</p>
@@ -1373,11 +1446,14 @@ public class AssignmentResource extends BaseResource {
         List<Map<String, Object>> normalisedSigners = signers.stream()
                 .map(ref -> normaliseSignerRef(ref, estimate))
                 .toList();
-        SigningRules.validateAssignmentSigners(signers, method != null ? method : VIRTUAL, request.getEntries(), estimate);
+        SigningRules.validateAssignmentSigners(signers, method != null ? method : VIRTUAL,
+                request.getEntries(), estimate, validateApprovers(request.getApprovers()));
 
         Map<String, Object> body = new HashMap<>();
         if (method != null || !estimate) body.put("method", method != null ? method : VIRTUAL);
         if (!normalisedSigners.isEmpty()) body.put("signers", normalisedSigners);
+        if (request.getApprovers() != null) body.put("approvers", request.getApprovers());
+        if (request.getAllowHandoff() != null) body.put("allow_handoff", request.getAllowHandoff());
         if (request.getEntries() != null) body.put("entries", request.getEntries());
         if (!estimate) {
             requireExpiration(request.getExpiresAt());
