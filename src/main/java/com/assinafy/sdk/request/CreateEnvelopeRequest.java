@@ -9,6 +9,18 @@ import java.util.List;
 /** Request for POST /accounts/{accountId}/envelopes and /envelopes/estimate-cost. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class CreateEnvelopeRequest {
+    @JsonProperty("require_signature_image")
+    private Boolean requireSignatureImage;
+
+    /** {@return whether a stored signature image is required, or null to omit the option} */
+    public Boolean getRequireSignatureImage() { return requireSignatureImage; }
+
+    /**
+     * Requires a signature image for virtual signing, except with a digital certificate.
+     * @param value true to require an image, false for normal signing, or null to omit
+     */
+    public void setRequireSignatureImage(Boolean value) { requireSignatureImage = value; }
+
     @JsonProperty("allow_handoff")
     private Boolean allowHandoff;
 
@@ -108,6 +120,13 @@ public class CreateEnvelopeRequest {
     /** Builder for CreateEnvelopeRequest. */
     public static final class Builder {
         private final CreateEnvelopeRequest request = new CreateEnvelopeRequest();
+
+        /**
+         * Requires a signature image for virtual signing, except with a digital certificate.
+         * @param value true to require an image, false for normal signing, or null to omit
+         * @return this builder
+         */
+        public Builder requireSignatureImage(Boolean value) { request.setRequireSignatureImage(value); return this; }
 
         /**
          * Sets {@code allow_handoff}.

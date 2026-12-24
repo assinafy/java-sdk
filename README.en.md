@@ -15,16 +15,15 @@ The [reference](docs/API_REFERENCE.md) covers each route, request, response and 
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.13.0</version>
+  <version>2.14.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.13.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.14.0")`.
 
 ## Complete signing flow
 
-Use an API key to act on your own workspace. Keep credentials in environment variables and share one
-`AssinafyClient` instance across the application.
+Keep the workspace key in an environment variable. Reuse one `AssinafyClient` per configuration.
 
 ```java
 import com.assinafy.sdk.AssinafyClient;
@@ -38,7 +37,7 @@ var client = AssinafyClient.create(System.getenv("ASSINAFY_API_KEY"), System.get
 
 var result = client.uploadAndRequestSignatures(
     UploadAndRequestSignaturesRequest.builder()
-        .requireScrollToEnd(true)
+        .requireScrollToEnd(true).requireSignatureImage(true)
         .fileData(Files.readAllBytes(Path.of("contract.pdf")))
         .fileName("contract.pdf")
         .signers(List.of(UploadAndRequestSignaturesRequest.SignerEntry.builder()
@@ -73,7 +72,6 @@ For [choice fields](docs/API_REFERENCE.md#59-create-field), submit the exact lab
 4. Store the final files. Use `signers().downloadCertifiedCopy(token, true)` for the PAdES PDF from a sent link.
 
 Set an ISO 8601 deadline at least an hour ahead. Dates end at 23:59 UTC. Times use UTC unless you supply an offset.
-
 Free workspaces limit signers to three (`403 FreePlanSignerLimit`) and daily emails (`429 FreePlanEmailLimit`). Honor `getRetryAfter()`.
 
 Uploads accept PDF, DOC, DOCX and ODT; Word/OpenDocument files are converted to PDF by the API.
@@ -98,8 +96,9 @@ See [approvals, handoff and sender replacement](docs/API_REFERENCE.md#approvals-
 Pass workspace signer IDs to `copyReceivers(...)` for certified copies.
 Each signer accepts at most one channel. `step` defines a contiguous order starting at 1; signers in
 the same step sign in parallel. An empty or omitted list can trigger automatic channel selection.
-With `requireScrollToEnd(true)`, the signing page waits for the end of the document. For a custom
-page, follow the [scroll declaration rules](docs/API_REFERENCE.md#signing-behavior).
+`requireScrollToEnd(true)` asks the signer to scroll through the document. `requireSignatureImage(true)`
+requires a stored signature image for virtual signing except with a digital certificate. See
+[signing rules](docs/API_REFERENCE.md#signing-behavior) for custom pages and `SignatureMissing`.
 
 Biometrics require consent before `startIdentityVerification(accessCode, true)`. Do not log, store in
 browser storage, or alter the capture URL fragment. Evidence exists only during review and must not
@@ -115,15 +114,17 @@ method. Confirm `certificated` before download. Complete flows and payloads are 
 `envelopes().create(...)` sends up to 20 processed documents to shared signers; every document keeps
 its own signature, status and artifacts. Estimate with `envelopes().estimateCost(...)`, set
 `maxTotalCredits` to cap the charge, and persist an idempotency key for creation.
-The key is also supported by `documents().createFromTemplate(..., accountId, idempotencyKey)`.
+For direct assignments use `assignments().create(documentId, request, key)`. Save the key before sending.
+Retry with the same document and key to recover the assignment without a second invitation or charge.
+OAuth needs both `documents:read` and `documents:write` for this. Never repeat the entire upload to retry.
+Template creation accepts its own key via `documents().createFromTemplate(..., accountId, key)`.
 
 For an iframe, register its origin with `embed().addOrigin(...)`, select `embedded(true)` on an
 Email, Whatsapp or Bypass signer, then call `embed().createSession(documentId, assignmentId, signerId)`.
 Give the URL only to the authorized frontend; it expires and can be exchanged once by the Assinafy
 page. Never log the URL or access code. Biometrics and certificates use the hosted flow.
 `documents().cancel(documentId)` cancels a pending document and keeps it with its files and history.
-The [full operations](docs/API_REFERENCE.md#api-operations) cover reminders, ZIP
-downloads, push preferences, notification policy and workspace balances.
+Search with [signer filters](docs/API_REFERENCE.md#101-search-signers-documents) via `signers().searchDocumentsWithFiltersAsWorkspace(signerId, params)`.
 
 ## Scheduled sends and delivery tracking
 
@@ -133,10 +134,10 @@ expiration at least two hours later. List, cancel, or send now through the same 
 OAuth requires `documents:write`, including listing. Reconcile uncertain outcomes before retrying.
 Creating schedules requires an active paid plan or contract. A previously scheduled send without daily email capacity stays `pending` with `getNextAttemptAt()`.
 
-Use `documents().listWatchers(...)` / `setWatchers(...)` for up to ten email contacts (no OAuth).
+Use `documents().listWatchers(...)` / `setWatchers(...)` for up to ten email contacts (API key only).
+Set `SignerEmailFailed` in email preferences or workspace policy for undeliverable invitations.
 `assignments().notificationHistory(...)` returns delivery/open times; opens are not proof of reading.
-Use `signAs("Witness")` on assignments, template roles or envelope signers. For two capacities on an
-assignment, list the same ID twice with distinct capacities and matching settings, including in estimates.
+Use `signAs("Witness")` on assignments, templates or envelopes. For two capacities on an assignment, repeat the ID with distinct capacities and matching settings, including in estimates.
 Read capacities with `assignments().signerCapacities(...)`. Envelope reminders have `envelopes().estimateResendCost(...)`.
 Set `.reminder("daily")` or `.reminder("weekly")` when creating a request or envelope.
 [`signers().stopReminders(accessCode)`](docs/API_REFERENCE.md#scheduling-watchers-and-delivery-tracking) stops automatic reminders. Manual reminders and the deadline notice continue.

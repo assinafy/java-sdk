@@ -19,6 +19,32 @@ class AssignmentResourceTest {
     private static final String ASSIGNMENT_RESPONSE = "{\"status\":200,\"data\":{\"id\":\"assignment-1\"}}";
 
     @Test
+    void sendsAssignmentKeyOnlyInTheHeaderAndPreservesConflicts() {
+        var http = new MockApiHttpClient().enqueue(200, ASSIGNMENT_RESPONSE)
+                .enqueue(409, """
+                        {"status":409,"code":"IdempotencyKeyInUse","message":"Try again"}
+                        """);
+        var assignments = new AssignmentResource(http);
+        var request = CreateAssignmentRequest.builder().signers(List.of(SignerReference.ofId("s")))
+                .requireSignatureImage(true).build();
+        for (String key : List.of("", " ", "a\nb", "a\tb", "á")) {
+            assertThatThrownBy(() -> assignments.create("d", request, key)).isInstanceOf(ValidationException.class);
+        }
+        assertThat(http.capturedCount()).isZero();
+        assertThat(assignments.create("d/x", request, "Case-Key").getId()).isEqualTo("assignment-1");
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/documents/d%2Fx/assignments");
+        assertThat(http.lastCaptured().getMethod()).isEqualTo("POST");
+        assertThat(http.lastCaptured().getIdempotencyKey()).isEqualTo("Case-Key");
+        assertThat(http.lastCaptured().getJsonBody()).contains("\"require_signature_image\":true").doesNotContain("Case-Key");
+        assertThatThrownBy(() -> assignments.create("d/x", request, "Case-Key"))
+                .isInstanceOfSatisfying(com.assinafy.sdk.exceptions.ApiException.class, error -> {
+                    assertThat(error.getStatusCode()).isEqualTo(409);
+                    assertThat(error.getCode()).isEqualTo("IdempotencyKeyInUse");
+                });
+        assertThat(http.capturedCount()).isEqualTo(2);
+    }
+
+    @Test
     void validatesExpirationAndTextLimitsBeforeSending() {
         MockApiHttpClient http = new MockApiHttpClient();
         AssignmentResource assignments = new AssignmentResource(http, "acc");
@@ -124,16 +150,16 @@ class AssignmentResourceTest {
                 .message("hi")
                 .expiresAt(expiresAt)
                 .copyReceivers(List.of("c"))
-                .reminder("weekly").requireScrollToEnd(false)
+                .reminder("weekly").requireScrollToEnd(false).requireSignatureImage(false)
                 .build();
         Map<String, Object> body = AssignmentResource.buildAssignmentPayload(req, false);
 
         assertThat(body.get("message")).isEqualTo("hi");
         assertThat(body.get("expires_at")).isEqualTo(expiresAt);
         assertThat(body).containsEntry("copy_receiver_ids", List.of("c")).doesNotContainKey("copy_receivers");
-        assertThat(body).containsEntry("require_scroll_to_end", false);
+        assertThat(body).containsEntry("require_scroll_to_end", false).containsEntry("require_signature_image", false);
         assertThat(AssignmentResource.buildAssignmentPayload(req, true))
-                .doesNotContainKeys("copy_receiver_ids", "require_scroll_to_end");
+                .doesNotContainKeys("copy_receiver_ids", "require_scroll_to_end", "require_signature_image");
         assertThat(body.get("reminder")).isEqualTo("weekly");
     }
 
@@ -146,7 +172,7 @@ class AssignmentResourceTest {
 
         assertThat(body).doesNotContainKey("message");
         assertThat(body).doesNotContainKey("expires_at");
-        assertThat(body).doesNotContainKeys("reminder", "require_scroll_to_end");
+        assertThat(body).doesNotContainKeys("reminder", "require_scroll_to_end", "require_signature_image");
     }
 
     @Test

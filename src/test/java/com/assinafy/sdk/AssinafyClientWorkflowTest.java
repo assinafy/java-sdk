@@ -51,7 +51,7 @@ class AssinafyClientWorkflowTest {
                         .fileName("c.pdf")
                         .signers(List.of(SignerEntry.builder()
                                 .name("Maria").whatsappPhoneNumber("+15555550123").build()))
-                        .copyReceivers(List.of("receiver")).requireScrollToEnd(true)
+                        .copyReceivers(List.of("receiver")).requireScrollToEnd(true).requireSignatureImage(true)
                         .approvers(List.of(new ApproverReference("reviewer", null))).allowHandoff(true)
                         .message("Please sign")
                         .waitForReady(true)
@@ -74,7 +74,7 @@ class AssinafyClientWorkflowTest {
                 .contains("\"method\":\"virtual\"")
                 .contains("\"verification_method\":\"Whatsapp\"")
                 .contains("\"notification_methods\":[\"Whatsapp\"]")
-                .contains("\"require_scroll_to_end\":true")
+                .contains("\"require_scroll_to_end\":true", "\"require_signature_image\":true")
                 .contains("\"copy_receiver_ids\":[\"receiver\"]")
                 .contains("\"approvers\":[{\"id\":\"reviewer\"}]", "\"allow_handoff\":true")
                 .contains("sig1");

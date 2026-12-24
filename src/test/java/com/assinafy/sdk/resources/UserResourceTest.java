@@ -25,6 +25,23 @@ class UserResourceTest {
             "\"ContractExpired\":true,\"ContractRenewed\":true}}";
 
     @Test
+    void failedInvitationEmailsBelongToEmailPreferencesAndWorkspacePolicyOnly() {
+        var http = new MockApiHttpClient().enqueue(200, RESPONSE)
+                .enqueue(200, "{\"status\":200,\"data\":{\"SignerEmailFailed\":false}}")
+                .enqueue(200, "{\"status\":200,\"data\":{\"events\":{\"SignerEmailFailed\":true}}}");
+        var users = new UserResource(http);
+        assertThatThrownBy(() -> users.updatePushPreferences(Map.of("SignerEmailFailed", false)))
+                .isInstanceOf(ValidationException.class);
+        assertThat(http.capturedCount()).isZero();
+        assertThat(users.getNotificationPreferences().getSignerEmailFailed()).isNull();
+        assertThat(users.updateNotificationPreferences(Map.of("SignerEmailFailed", false)).getSignerEmailFailed()).isFalse();
+        assertThat(http.lastCaptured().getJsonBody()).isEqualTo("{\"SignerEmailFailed\":false}");
+        var policy = new WorkspaceResource(http).updateNotificationPolicy("a", Map.of("events", Map.of("SignerEmailFailed", true)));
+        assertThat(policy.getEvents().getSignerEmailFailed()).isTrue();
+        assertThat(http.lastCaptured().getJsonBody()).isEqualTo("{\"events\":{\"SignerEmailFailed\":true}}");
+    }
+
+    @Test
     void getsAndUpdatesNotificationPreferencesWithExactContractKeys() {
         MockApiHttpClient http = new MockApiHttpClient()
                 .enqueue(200, RESPONSE)

@@ -229,7 +229,9 @@ public class EnvelopeResource extends BaseResource {
 
     /**
      * Create an envelope. Optional {@code sign_as} applies to every document a signer signs,
-     * including documents added later. List each signer once. Envelopes do not accept steps.
+     * including documents added later. The same applies to {@code require_signature_image}:
+     * true requires a stored signature image except for digital certificate signers.
+     * List each signer once. Envelopes do not accept steps.
      * On paid plans, {@code allow_handoff} lets eligible signers transfer all pending documents
      * once, with a single invitation at the original channel price. It defaults to false.
      *
@@ -269,6 +271,7 @@ public class EnvelopeResource extends BaseResource {
      *   "max_total_credits": 1.5,
      *   "reminder": "weekly",
      *   "allow_handoff": false,
+     *   "require_signature_image": true,
      *   "signers": [
      *     {
      *       "id": "fa8c140cb49b79f940aab95fddd",
@@ -455,6 +458,7 @@ public class EnvelopeResource extends BaseResource {
      *   "message": "Segue o contrato e seus anexos.",
      *   "reminder": "weekly",
      *   "allow_handoff": false,
+     *   "require_signature_image": true,
      *   "signers": [
      *     {
      *       "id": "fa8c140cb49b79f940aab95fddd",
@@ -984,7 +988,8 @@ public class EnvelopeResource extends BaseResource {
     public EnvelopeResendResult resendNotification(String envelopeId, String signerId) { return resendNotification(envelopeId, signerId, null); }
 
     /**
-     * Add document to envelope.
+     * Add a document to an envelope. It inherits the envelope's {@code require_signature_image}
+     * setting. Digital certificate signers are exempt.
      *
      * <p>Add a document to an open envelope for some of its signers. The document is checked as on
      * creation: a <code>metadata_ready</code> document of the workspace with no assignment, signed
@@ -1373,6 +1378,9 @@ public class EnvelopeResource extends BaseResource {
         body.put("name", request.getName());
         body.put("signers", request.getSigners());
         body.put("documents", documents);
+        if (request.getRequireSignatureImage() != null) {
+            body.put("require_signature_image", request.getRequireSignatureImage());
+        }
         if (request.getAllowHandoff() != null) body.put("allow_handoff", request.getAllowHandoff());
         if (request.getMessage() != null) body.put("message", request.getMessage());
         if (request.getReminder() != null) body.put("reminder", request.getReminder());

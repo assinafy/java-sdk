@@ -11,6 +11,18 @@ import java.util.List;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class CreateAssignmentRequest {
+    @JsonProperty("require_signature_image")
+    private Boolean requireSignatureImage;
+
+    /** {@return whether a stored signature image is required, or null to omit the option} */
+    public Boolean getRequireSignatureImage() { return requireSignatureImage; }
+
+    /**
+     * Requires a signature image for virtual signing, except with a digital certificate.
+     * @param value true to require an image, false for normal signing, or null to omit
+     */
+    public void setRequireSignatureImage(Boolean value) { requireSignatureImage = value; }
+
     @JsonProperty("approvers")
     private List<ApproverReference> approvers;
 
@@ -191,6 +203,13 @@ public class CreateAssignmentRequest {
         public Builder maxTotalCredits(BigDecimal value) { req.setMaxTotalCredits(value); return this; }
 
         private final CreateAssignmentRequest req = new CreateAssignmentRequest();
+
+        /**
+         * Requires a signature image for virtual signing, except with a digital certificate.
+         * @param value true to require an image, false for normal signing, or null to omit
+         * @return this builder
+         */
+        public Builder requireSignatureImage(Boolean value) { req.setRequireSignatureImage(value); return this; }
 
         /**
          * Sets {@code approvers}.

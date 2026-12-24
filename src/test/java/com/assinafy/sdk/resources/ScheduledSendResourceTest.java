@@ -44,6 +44,7 @@ class ScheduledSendResourceTest {
         var request = assignment();
         request.setCopyReceivers(List.of("copy"));
         request.setRequireScrollToEnd(true);
+        request.setRequireSignatureImage(true);
         request.setApprovers(List.of(new ApproverReference("reviewer", "Whatsapp")));
         request.setAllowHandoff(true);
         Instant sendAt = Instant.now().plusSeconds(86400);
@@ -61,6 +62,7 @@ class ScheduledSendResourceTest {
         assertThat(body.at("/approvers/0/id").asText()).isEqualTo("reviewer");
         assertThat(body.at("/approvers/0/verification_method").asText()).isEqualTo("Whatsapp");
         assertThat(body.get("allow_handoff").booleanValue()).isTrue();
+        assertThat(body.get("require_signature_image").booleanValue()).isTrue();
         assertThat(body.get("send_at").asText()).isEqualTo(sendAt.toString());
         assertThat(body.get("expires_at").asText()).isEqualTo(request.getExpiresAt());
         assertThat(body.get("max_total_credits").decimalValue()).isEqualByComparingTo("1.25");
@@ -76,6 +78,7 @@ class ScheduledSendResourceTest {
         Instant sendAt = Instant.now().plusSeconds(86400);
         var request = envelope();
         request.setAllowHandoff(false);
+        request.setRequireSignatureImage(false);
         request.getSigners().getFirst().setSignAs("Witness");
         assertThat(new ScheduledSendResource(http, "default").createEnvelope(request, sendAt, "a/b").getType())
                 .isEqualTo("envelope");
@@ -85,6 +88,7 @@ class ScheduledSendResourceTest {
         assertThat(body.get("max_total_credits").decimalValue()).isEqualByComparingTo("1.25");
         assertThat(body.at("/signers/0/sign_as").asText()).isEqualTo("Witness");
         assertThat(body.get("allow_handoff").booleanValue()).isFalse();
+        assertThat(body.get("require_signature_image").booleanValue()).isFalse();
         assertThat(body.get("reminder").asText()).isEqualTo("weekly");
         assertThat(body.get("send_at").asText()).isEqualTo(sendAt.toString());
     }

@@ -15,11 +15,11 @@ A [referência](docs/API_REFERENCE.md) detalha rotas, campos, respostas e erros.
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.13.0</version>
+  <version>2.14.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.13.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.14.0")`.
 
 ## Fluxo completo de assinatura
 
@@ -38,7 +38,7 @@ var client = AssinafyClient.create(System.getenv("ASSINAFY_API_KEY"), System.get
 
 var result = client.uploadAndRequestSignatures(
     UploadAndRequestSignaturesRequest.builder()
-        .requireScrollToEnd(true)
+        .requireScrollToEnd(true).requireSignatureImage(true)
         .fileData(Files.readAllBytes(Path.of("contrato.pdf")))
         .fileName("contrato.pdf")
         .signers(List.of(UploadAndRequestSignaturesRequest.SignerEntry.builder()
@@ -72,8 +72,7 @@ Em [campos de escolha](docs/API_REFERENCE.md#59-create-field), envie o rótulo e
 4. Guarde os arquivos finais. Para baixar o PAdES de um link recebido, use `signers().downloadCertifiedCopy(token, true)`.
 
 Use prazos ISO 8601 pelo menos uma hora à frente. Datas terminam às 23:59 UTC. Sem fuso, vale UTC. Com fuso, vale o indicado.
-
-O plano gratuito limita signatários a três (`403 FreePlanSignerLimit`) e e-mails por dia (`429 FreePlanEmailLimit`). Respeite `getRetryAfter()`.
+O plano gratuito limita o número de signatários a três (`403 FreePlanSignerLimit`) e e-mails por dia (`429 FreePlanEmailLimit`). Respeite `getRetryAfter()`.
 
 Uploads aceitam PDF, DOC, DOCX e ODT; a API converte Word/OpenDocument para PDF.
 Para filas acima de 30 segundos, use `waitForReady(false)` com webhooks ou `documents().waitUntilReady(id, maxWaitMs, pollIntervalMs)`.
@@ -97,8 +96,8 @@ Passe IDs de signatários do workspace a `copyReceivers(...)` para enviar cópia
 
 Cada signatário aceita no máximo um canal. `step` define ordem contígua a partir de 1; signatários
 no mesmo passo assinam em paralelo. Uma lista vazia ou omitida permite a seleção automática do canal.
-Com `requireScrollToEnd(true)`, a página aguarda a rolagem até o fim. Em páginas próprias, siga as
-[regras de declaração de rolagem](docs/API_REFERENCE.md#signing-behavior).
+`requireScrollToEnd(true)` exige rolagem até o fim. `requireSignatureImage(true)` exige uma imagem de
+assinatura salva no modo virtual, exceto com certificado digital. Consulte as [regras de assinatura](docs/API_REFERENCE.md#signing-behavior) para páginas próprias e o erro `SignatureMissing`.
 
 Biometria exige consentimento antes de `startIdentityVerification(accessCode, true)`. Não registre,
 armazene no navegador nem altere o fragmento da URL de captura. Evidências existem somente durante
@@ -114,7 +113,9 @@ status `certificated` antes do download. Os fluxos completos e payloads estão n
 `envelopes().create(...)` envia até 20 documentos processados aos mesmos signatários; cada documento
 mantém assinatura, status e artefatos próprios. Estime com `envelopes().estimateCost(...)`, use
 `maxTotalCredits` para limitar a cobrança e persista uma chave de idempotência para a criação.
-A mesma chave também é aceita em `documents().createFromTemplate(..., accountId, idempotencyKey)`.
+Salve a chave antes de chamar `assignments().create(documentId, request, key)`. Se perder a resposta, repita com o mesmo documento e a mesma chave para evitar novo convite ou cobrança.
+Com OAuth, peça `documents:read` e `documents:write`. Não repita o upload.
+Para templates, use uma chave própria em `documents().createFromTemplate(..., accountId, key)`.
 
 Para iframe, registre a origem com `embed().addOrigin(...)`, selecione `embedded(true)` no signatário
 Email, Whatsapp ou Bypass e crie uma sessão com `embed().createSession(documentId, assignmentId, signerId)`.
@@ -126,19 +127,19 @@ download ZIP, preferências push, política de notificações e saldo do workspa
 
 ## Envios agendados e acompanhamento
 
-Novos agendamentos exigem plano pago ativo ou contrato.
-
 `scheduledSends().createAssignment(documentId, request, sendAt)` e
 `createEnvelope(request, sendAt)` recebem um `java.time.Instant` entre uma hora e 90 dias no futuro.
 A expiração deve ficar pelo menos duas horas depois. O mesmo recurso lista, cancela e envia agora;
 OAuth exige `documents:write`, inclusive para listar. Confira o resultado de uma falha incerta antes de repetir.
-O agendamento depende do plano. Sem cota diária de e-mails, um envio já agendado fica `pending` com `getNextAttemptAt()`.
+Novos agendamentos exigem plano pago ativo ou contrato. Sem cota diária de e-mails, um envio já agendado fica `pending` com `getNextAttemptAt()`.
 
-Use `documents().listWatchers(...)` / `setWatchers(...)` para até dez contatos com email (sem OAuth).
+Use `documents().listWatchers(...)` / `setWatchers(...)` para até dez contatos com e-mail (somente com chave de API).
+Ative `SignerEmailFailed` nas preferências de e-mail ou na política do workspace para receber avisos de falha na entrega dos convites.
 `assignments().notificationHistory(...)` retorna horários de entrega/abertura; abertura não comprova leitura.
 Use `signAs("Witness")` em atribuições, papéis de template ou signatários de envelope. Para assinar em
 duas capacidades na mesma atribuição, repita o ID com capacidades distintas e opções iguais, inclusive na estimativa.
 Consulte `assignments().signerCapacities(...)`. Estime lembretes com `envelopes().estimateResendCost(...)`.
+[Filtre documentos do signatário](docs/API_REFERENCE.md#101-search-signers-documents) com `signers().searchDocumentsWithFiltersAsWorkspace(signerId, params)`.
 Use `.reminder("daily")` ou `.reminder("weekly")` ao criar uma solicitação ou envelope.
 [`signers().stopReminders(accessCode)`](docs/API_REFERENCE.md#scheduling-watchers-and-delivery-tracking) interrompe apenas lembretes automáticos. Lembretes manuais e avisos de prazo continuam.
 

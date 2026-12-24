@@ -436,9 +436,7 @@ public class FieldResource extends BaseResource {
      * <pre>{
      *   "status": 200,
      *   "message": "",
-     *   "data": [
-     *     []
-     *   ]
+     *   "data": []
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>

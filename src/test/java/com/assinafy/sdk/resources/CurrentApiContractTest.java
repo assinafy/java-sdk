@@ -1,9 +1,11 @@
 package com.assinafy.sdk.resources;
 
+import com.assinafy.sdk.exceptions.ApiException;
 import com.assinafy.sdk.exceptions.ValidationException;
 import com.assinafy.sdk.helper.MockApiHttpClient;
 import com.assinafy.sdk.request.CreateAssignmentRequest;
 import com.assinafy.sdk.request.CreateDocumentFromTemplateRequest;
+import com.assinafy.sdk.request.ListParams;
 import com.assinafy.sdk.request.SignerReference;
 import com.assinafy.sdk.request.TemplateSigner;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -17,6 +19,60 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.*;
 
 class CurrentApiContractTest {
+    @Test
+    void templateTagNamesUseTheDocumentLimitWithoutRewritingTheRequest() {
+        var http = new MockApiHttpClient().enqueue(200, "{\"status\":200,\"data\":{\"id\":\"d\"}}");
+        var documents = new DocumentResource(http, "account");
+        var request = CreateDocumentFromTemplateRequest.builder()
+                .signers(List.of(TemplateSigner.builder().roleId("r").id("s").build()))
+                .tags(List.of("x".repeat(65))).build();
+        assertThatThrownBy(() -> documents.createFromTemplate("t", request)).isInstanceOf(ValidationException.class);
+        assertThat(http.capturedCount()).isZero();
+        String tag = "  " + "x".repeat(62) + "   y  ";
+        request.setTags(List.of(tag));
+        documents.createFromTemplate("t", request);
+        assertThat(http.lastCaptured().getJsonBody()).contains(tag).doesNotContain("require_signature_image");
+    }
+
+    @Test
+    void signerSearchKeepsFiltersSeparateFromCredentials() {
+        var http = new MockApiHttpClient().enqueue(200, "{\"data\":[]}", Map.of("X-Pagination-Page-Count", "3"))
+                .enqueue(200, "{\"data\":[]}");
+        var signers = new SignerResource(http);
+        var filters = ListParams.builder().status("pending_signature,certificated").method("virtual")
+                .tags("a,b").search("contract").extra("envelope_id", "env").sort("-name").page(2).perPage(5).build();
+        assertThatThrownBy(() -> signers.searchDocumentsWithFilters("s", " ", filters))
+                .isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> signers.searchDocumentsWithFiltersAsWorkspace("s",
+                ListParams.builder().extra("signer-access-code", "code").build())).isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> signers.searchDocumentsWithFiltersAsWorkspace("s",
+                ListParams.builder().extra("envelope_id", 1).build())).isInstanceOf(ValidationException.class);
+        assertThat(http.capturedCount()).isZero();
+        var result = signers.searchDocumentsWithFilters("s/x", "code", filters);
+        assertThat(result.getMeta().getLastPage()).isEqualTo(3);
+        assertThat(http.lastCaptured().getMethod()).isEqualTo("GET");
+        assertThat(http.lastCaptured().getPath()).isEqualTo("/signers/s%2Fx/documents/search");
+        assertThat(http.lastCaptured().getQueryParams()).containsEntry("signer-access-code", "code")
+                .containsEntry("page", 2).containsEntry("per-page", 5);
+        signers.searchDocumentsWithFiltersAsWorkspace("s/x", filters);
+        assertThat(http.lastCaptured().getQueryParams()).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "search", "contract", "envelope_id", "env", "tags", "a,b", "status", "pending_signature,certificated",
+                "sort", "-name", "method", "virtual", "page", 2, "per-page", 5));
+    }
+
+    @Test
+    void reportsMissingImagesForSingleAndBulkSignatures() {
+        String refusal = """
+                {"status":400,"code":"SignatureMissing","message":"A signature image is required"}
+                """;
+        var http = new MockApiHttpClient().enqueue(400, refusal).enqueue(400, refusal);
+        assertThatThrownBy(() -> new AssignmentResource(http).sign("d", "a", "code", List.of()))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getCode()).isEqualTo("SignatureMissing"));
+        assertThatThrownBy(() -> new SignerResource(http).signMultiple("code", List.of("d", "other")))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getCode()).isEqualTo("SignatureMissing"));
+        assertThat(http.capturedCount()).isEqualTo(2);
+    }
+
     @Test
     void requestsScrollInformationIndependentlyOfEnvelopeMembership() {
         var http = new MockApiHttpClient()
@@ -232,15 +288,15 @@ class CurrentApiContractTest {
         assertThat(json.get("signers").get(0).get("embedded").booleanValue()).isTrue();
         var template = CreateDocumentFromTemplateRequest.builder()
                 .signers(List.of(TemplateSigner.builder().id("s").roleId("r").embedded(true).signAs("Party").build()))
-                .teamId("team").maxTotalCredits(BigDecimal.ZERO).build();
+                .teamId("team").requireSignatureImage(false).maxTotalCredits(BigDecimal.ZERO).build();
         var docs = new DocumentResource(http, "account");
         docs.createFromTemplate("t/a", template, null, "template-key");
         assertThat(http.lastCaptured().getPath()).isEqualTo("/accounts/account/templates/t%2Fa/documents");
         assertThat(http.lastCaptured().getIdempotencyKey()).isEqualTo("template-key");
         assertThat(http.lastCaptured().getJsonBody()).contains("\"team_id\":\"team\"", "\"embedded\":true", "\"max_total_credits\":0");
-        assertThat(http.lastCaptured().getJsonBody()).contains("\"sign_as\":\"Party\"");
+        assertThat(http.lastCaptured().getJsonBody()).contains("\"sign_as\":\"Party\"", "\"require_signature_image\":false");
         docs.estimateCostFromTemplate("template", template);
-        assertThat(http.lastCaptured().getJsonBody()).contains("\"sign_as\":\"Party\"");
+        assertThat(http.lastCaptured().getJsonBody()).contains("\"sign_as\":\"Party\"", "\"require_signature_image\":false");
         assertThat(http.lastCaptured().getJsonBody()).doesNotContain("team_id", "embedded", "max_total_credits", "\"id\"");
         template.setMaxTotalCredits(new BigDecimal("-1"));
         assertThatThrownBy(() -> docs.createFromTemplate("template", template)).isInstanceOf(ValidationException.class);

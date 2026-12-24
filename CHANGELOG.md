@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.14.0] - 2026-12-24
+
+### Added
+
+- Pass a saved idempotency key to `assignments().create(documentId, request, key)` to recover
+  the assignment after a lost response. OAuth requires both `documents:write` and `documents:read`.
+- Set `requireSignatureImage(true)` on assignments, envelopes, template documents and the
+  upload workflow. Scheduled sends preserve the requirement. Digital certificates are exempt.
+- Filter and paginate signer document searches with `searchDocumentsWithFilters(...)` and
+  `searchDocumentsWithFiltersAsWorkspace(...)`.
+- Read and update `SignerEmailFailed` in email preferences and workspace notification policy.
+
+### Fixed
+
+- The default transport prevents automatic resubmission of document uploads, template document
+  creation, envelope creation and additions to envelopes.
+- Template creation checks tag names before sending, using the same 64-character limit as document tags.
+
 ## [2.13.0] - 2026-12-22
 
 ### Added

@@ -10,7 +10,7 @@ final class NotificationRules {
     private static final Set<String> WORKSPACE_EMAIL_CODES = Set.of(
             "DocumentCompleted", "SignerDeclined", "DocumentCancelled",
             "DocumentAboutToExpire", "DocumentExpired", "DocumentExpirationReset",
-            "DocumentProcessingFailed", "TemplateProcessingFailed", "SignerWhatsappFailed",
+            "DocumentProcessingFailed", "TemplateProcessingFailed", "SignerEmailFailed", "SignerWhatsappFailed",
             "ContractRenewalNotice", "ContractExpiring", "ContractExpired", "ContractRenewed");
     static final Set<String> PUSH_CODES = Set.of(
             "SignerViewed", "SignerSigned", "DocumentCompleted", "SignerDeclined",

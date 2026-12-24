@@ -50,6 +50,7 @@ public class OkHttpApiClient implements ApiHttpClient {
                     + "|/documents/[^/]+/assignments/(?!estimate-cost$)[^/]+|/signers/documents/sign-multiple"
                     + "|/signers/(?:approve|handoff)|/documents/[^/]+/signers/[^/]+/replacement"
                     + "|/documents/[^/]+/assignments(?:/[^/]+/reject)?|/signers/documents/decline-multiple"
+                    + "|/accounts/[^/]+/(?:documents|envelopes|templates/[^/]+/documents|envelopes/[^/]+/documents)"
                     + "|/public/documents/[^/]+/send-token"
                     + "|/documents/[^/]+/assignments/[^/]+/signers/[^/]+/resend"
                     + "|/accounts/[^/]+/envelopes/[^/]+/signers/[^/]+/resend"

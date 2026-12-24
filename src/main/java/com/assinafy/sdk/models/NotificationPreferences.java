@@ -5,8 +5,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Owner-facing document, contract and plan usage email preferences returned by
- * {@code GET /users/self/notification-preferences}. Every property is present in a successful API
- * response; {@code true} means that email is enabled.
+ * {@code GET /users/self/notification-preferences}. A true value enables email.
+ * A missing setting is null.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class NotificationPreferences {
@@ -33,6 +33,8 @@ public class NotificationPreferences {
     private Boolean documentProcessingFailed;
     @JsonProperty("TemplateProcessingFailed")
     private Boolean templateProcessingFailed;
+    @JsonProperty("SignerEmailFailed")
+    private Boolean signerEmailFailed;
     @JsonProperty("SignerWhatsappFailed")
     private Boolean signerWhatsappFailed;
     @JsonProperty("ContractRenewalNotice")
@@ -158,6 +160,15 @@ public class NotificationPreferences {
      * @param value the template processing failed
      */
     public void setTemplateProcessingFailed(Boolean value) { templateProcessingFailed = value; }
+
+    /** {@return whether failed signer invitation emails trigger alerts, or null if absent} */
+    public Boolean getSignerEmailFailed() { return signerEmailFailed; }
+
+    /**
+     * Sets the alert for undeliverable signature request emails.
+     * @param value whether the alert is enabled, or null if absent
+     */
+    public void setSignerEmailFailed(Boolean value) { signerEmailFailed = value; }
 
     /**
      * Whether to email when a signer WhatsApp notification cannot be delivered.

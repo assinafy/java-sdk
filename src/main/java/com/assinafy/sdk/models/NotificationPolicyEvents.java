@@ -115,6 +115,18 @@ public class NotificationPolicyEvents {
      */
     public void setTemplateProcessingFailed(Boolean value) { templateProcessingFailed = value; }
 
+    @JsonProperty("SignerEmailFailed")
+    private Boolean signerEmailFailed;
+
+    /** {@return whether failed signer invitation emails trigger alerts, or null if absent} */
+    public Boolean getSignerEmailFailed() { return signerEmailFailed; }
+
+    /**
+     * Sets the alert for undeliverable signature request emails.
+     * @param value whether the alert is enabled, or null if absent
+     */
+    public void setSignerEmailFailed(Boolean value) { signerEmailFailed = value; }
+
     @JsonProperty("SignerWhatsappFailed")
     private Boolean signerWhatsappFailed;
 

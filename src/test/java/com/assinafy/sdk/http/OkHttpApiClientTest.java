@@ -74,17 +74,20 @@ class OkHttpApiClientTest {
         }
     }
 
-    @Test
-    void signerQueryMapAlsoOmitsWorkspaceCredentials() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"/signers/signer/documents", "/signers/signer/documents/search"})
+    void signerQueryMapAlsoOmitsWorkspaceCredentials(String path) throws Exception {
         server.enqueue(response(200).body("{}").build());
-        withApiKey().get("/signers/signer/documents", Map.of("signer-access-code", "code"));
+        withApiKey().get(path, Map.of("signer-access-code", "code"));
         assertThat(server.takeRequest().getHeaders().get("X-Api-Key")).isNull();
     }
 
-    @Test
-    void sendsIdempotencyKeyAsHeaderWithoutChangingBody() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"/accounts/account/envelopes", "/documents/d/assignments",
+            "/accounts/account/templates/t/documents"})
+    void sendsIdempotencyKeyAsHeaderWithoutChangingBody(String path) throws Exception {
         server.enqueue(response(200).body("{}").build());
-        withApiKey().post("/accounts/account/envelopes", "{\"name\":\"Agreement\"}", "case-sensitive-Key");
+        withApiKey().post(path, "{\"name\":\"Agreement\"}", "case-sensitive-Key");
         RecordedRequest request = server.takeRequest();
         assertThat(request.getHeaders().get("Idempotency-Key")).isEqualTo("case-sensitive-Key");
         assertThat(request.getHeaders().get("X-Api-Key")).isEqualTo("secret-key");
@@ -446,6 +449,8 @@ class OkHttpApiClientTest {
             "/signers/certificate/start?signer-access-code=code",
             "/signers/approve?signer-access-code=code", "/signers/handoff?signer-access-code=code",
             "/documents/d/signers/s/replacement", "/documents/d/assignments",
+            "/accounts/a/documents", "/accounts/a/envelopes", "/accounts/a/envelopes/e/documents",
+            "/accounts/a/templates/t/documents",
             "/documents/d/assignments/a?signer-access-code=code&scrolled_to_end=true",
             "/signers/downloads/token/resend", "/oauth/token", "/oauth/revoke",
             "/signers/identity-verification?signer-access-code=code", "/signers/certificate/complete?signer-access-code=code",

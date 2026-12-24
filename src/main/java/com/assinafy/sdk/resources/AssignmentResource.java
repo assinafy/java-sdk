@@ -203,12 +203,15 @@ public class AssignmentResource extends BaseResource {
      * values and identical delivery, step and embedding settings. Each collect field for them
      * needs one of those capacities and both must appear. They sign and are priced once.
      * {@code require_scroll_to_end} requires a scroll declaration when signing.
+     * With {@code require_signature_image: true}, virtual signers need an existing or new
+     * signature image before signing. Collect already requires one. Certificate signers are exempt.
      * On paid plans, distinct {@code approvers} verify by Email (default) or Whatsapp and all
      * must approve before signers receive invitations. A rejection stops the document.
      * {@code signing_urls} initially covers the reviewers. {@code allow_handoff} defaults to
      * false and permits one transfer by an eligible signer when true.
      * The default transport submits the assignment once. After an uncertain result,
-     * read the document to check for an assignment before trying again.
+     * read the document before trying again. To recover by key, use
+     * {@link #create(String, CreateAssignmentRequest, String)} from the first attempt.
      *
      * <p><strong>HTTP:</strong> <code>POST /v1/documents/{documentId}/assignments</code>.
      * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
@@ -257,6 +260,7 @@ public class AssignmentResource extends BaseResource {
      *     "copy_signer_id"
      *   ],
      *   "require_scroll_to_end": true,
+     *   "require_signature_image": true,
      *   "reminder": "weekly",
      *   "max_total_credits": 1.5
      * }</pre>
@@ -353,12 +357,32 @@ public class AssignmentResource extends BaseResource {
      *         {@link #DIGITAL_CERTIFICATE_REQUIRES_VIRTUAL_METHOD} in {@code getErrors().get("code")}
      */
     public Assignment create(String documentId, CreateAssignmentRequest request) {
+        return create(documentId, request, null);
+    }
+
+    /**
+     * Creates an assignment with an optional {@code Idempotency-Key} header on
+     * {@code POST /v1/documents/{documentId}/assignments}. See
+     * {@link #create(String, CreateAssignmentRequest)} for the JSON body, response and errors.
+     * A key belongs to one document and never expires. Reusing it returns the current assignment
+     * regardless of body changes, without charging or inviting again. OAuth needs both
+     * {@code documents:write} and {@code documents:read} for this behavior. Without read access
+     * the API ignores the key. On 409 {@code IdempotencyKeyInUse}, retry later with the same key.
+     *
+     * @param documentId document receiving the assignment
+     * @param request assignment settings and participants
+     * @param idempotencyKey new case-sensitive printable ASCII key, or null to omit
+     * @return the created assignment or its current state on a repeat request
+     * @throws ValidationException for invalid input or a blank or nonprintable key
+     */
+    public Assignment create(String documentId, CreateAssignmentRequest request, String idempotencyKey) {
         String docId = pathSegment(documentId, "Document ID");
+        SigningRules.validateIdempotencyKey(idempotencyKey);
         Map<String, Object> body = buildAssignmentPayload(request, false);
         logInfo("Creating assignment", Map.of("documentId", docId));
         String json = serialise(body);
         Assignment assignment = call("Failed to create assignment",
-                () -> http.post("/documents/" + docId + "/assignments", json), Assignment.class);
+                () -> http.post("/documents/" + docId + "/assignments", json, idempotencyKey), Assignment.class);
         if (assignment == null || assignment.getId() == null || assignment.getId().isBlank()) {
             throw new AssinafyException("Assignment creation succeeded but no assignment ID was returned");
         }
@@ -535,8 +559,8 @@ public class AssignmentResource extends BaseResource {
 
     /**
      * Update an assignment's expiration. Passing {@code expiresAt = null} sends
-     * {@code expires_at: null}; use that deployment extension only when the target supports
-     * clearing expiration. A 503 checking email capacity may leave the change saved with
+     * {@code expires_at: null} to clear it. The API emails only pending signers already
+     * invited by email whose turn has arrived. A 503 may leave the change saved with
      * some signers uninformed. Read the assignment before retrying. The default transport
      * never automatically replays this change.
      *
@@ -765,8 +789,8 @@ public class AssignmentResource extends BaseResource {
     }
 
     /**
-     * Signer-side decline of an assignment. Requires the signer-access-code that was issued
-     * to the signer in the invitation flow. A non-blank {@code declineReason} is required.
+     * Declines an assignment using the signer's invitation code and a nonblank
+     * {@code declineReason}. The API returns 400 if this signer has already signed.
      *
      * <p>Maps to {@code PUT /documents/{documentId}/assignments/{assignmentId}/reject}.
      *
@@ -786,9 +810,7 @@ public class AssignmentResource extends BaseResource {
      * <pre>{
      *   "status": 200,
      *   "message": "",
-     *   "data": [
-     *     []
-     *   ]
+     *   "data": []
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
@@ -1100,7 +1122,9 @@ public class AssignmentResource extends BaseResource {
     }
 
     /**
-     * Signer-facing submission of completed assignment items.
+     * Signer-facing submission of completed assignment items. When
+     * {@code require_signature_image} is true, a missing signature image returns
+     * {@code 400 SignatureMissing}. Collect fields may also require initials ({@code InitialsMissing}).
      *
      * <p>Maps to {@code POST /documents/{documentId}/assignments/{assignmentId}?signer-access-code={code}}.
      *
@@ -1279,8 +1303,8 @@ public class AssignmentResource extends BaseResource {
      * {@code {"decision":"Approved","note":"Verified independently"}}; note is optional and
      * at most 2000 Unicode characters. It is recorded in activity and sent to the provider, hidden
      * from signers. Approval releases certification after all signatures and reviews. Rejected
-     * cancels the document as {@code rejected_by_user} and sends cancellation notices to signers
-     * and copy receivers. The signer receives no separate review-decision message.</p>
+     * cancels the document as {@code rejected_by_user} and notifies previously invited signers
+     * and all copy receivers. The signer receives no separate review-decision message.</p>
      * <p>Success 200 returns the same complete envelope as {@link #identityVerification(String,
      * String, String)}, with updated status, reviewer, reviewed_at, review_note and empty
      * images.</p>
@@ -1464,6 +1488,9 @@ public class AssignmentResource extends BaseResource {
             if (request.getExpiresAt() != null) body.put("expires_at", request.getExpiresAt());
             validateCopyReceivers(request.getCopyReceivers());
             if (request.getCopyReceivers() != null) body.put("copy_receiver_ids", request.getCopyReceivers());
+            if (request.getRequireSignatureImage() != null) {
+                body.put("require_signature_image", request.getRequireSignatureImage());
+            }
             if (request.getRequireScrollToEnd() != null) {
                 body.put("require_scroll_to_end", request.getRequireScrollToEnd());
             }

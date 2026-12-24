@@ -477,9 +477,7 @@ public class SignerResource extends BaseResource {
      * <pre>{
      *   "status": 200,
      *   "message": "",
-     *   "data": [
-     *     []
-     *   ]
+     *   "data": []
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
@@ -765,6 +763,8 @@ public class SignerResource extends BaseResource {
 
     /**
      * Record that the signer accepted the terms of use ({@code PUT /signers/accept-terms}).
+     * The {@code signer_accepted_terms} activity records the version, time and origin once
+     * per signer without sending a webhook.
      * Authenticated by the signer access code, passed as the {@code signer-access-code} query
      * parameter; the endpoint takes no request body and returns no payload.
      *
@@ -1321,9 +1321,7 @@ public class SignerResource extends BaseResource {
      * List the documents assigned to a signer ({@code GET /signers/{signerId}/documents}),
      * authenticated by the signer access code alone; the workspace API key or bearer token is never
      * sent. Use {@link #listDocumentsAsWorkspace(String, ListParams)} for workspace access. The
-     * endpoint takes {@code page}/{@code per-page} paging and an {@code envelope_id} filter (supply
-     * through {@link ListParams}; the filter with {@code extra("envelope_id", id)}); for
-     * server-side text search use {@link #searchDocuments(String, String, String)}.
+     * compact search response is available via {@link #searchDocumentsWithFilters(String, String, ListParams)}.
      * The signer-only {@code is_readable} flag covers certificate and identity checks.
      * False means reading files, pages or metadata returns 400. True includes pending
      * identity review and does not override document closure or signing order.
@@ -1333,6 +1331,10 @@ public class SignerResource extends BaseResource {
      * <p>Wire parameters:</p><ul>
      * <li><code>signerId</code> (path, required): The signer ID.</li>
      * <li><code>envelope_id</code> (query, optional): Only the documents of this envelope.</li>
+     * <li>{@code search}: partial document name, signer name or email.</li>
+     * <li>{@code status}: comma-separated alternatives. {@code method}: virtual or collect.</li>
+     * <li>{@code tags}: all comma-separated tag IDs, ignored with a signer code.</li>
+     * <li>{@code sort}: name or updated_at, with a leading minus for descending order.</li>
      * <li><code>page</code> (query, optional): Page number.</li>
      * <li><code>per-page</code> (query, optional): Records per page (20 by default, at most 50; a larger value returns 50).</li>
      * </ul>
@@ -1411,25 +1413,21 @@ public class SignerResource extends BaseResource {
      * @return paginated documents
      */
     public PaginatedResult<Document> listDocuments(String signerId, String signerAccessCode, ListParams params) {
-        String sid = pathSegment(signerId, "Signer ID");
-        requireId(signerAccessCode, "Signer access code");
-        Map<String, Object> query = params != null ? new HashMap<>(params.toQueryParams()) : new HashMap<>();
-        query.put("signer-access-code", signerAccessCode);
-        return callList("Failed to list signer's documents",
-                () -> http.get("/signers/" + sid + "/documents", query),
-                Document.class);
+        return documentPage(signerId, requireId(signerAccessCode, "Signer access code"), params, false);
     }
 
     /**
      * Search the documents a signer is party to, returning a compact representation
      * ({@code GET /signers/{signerId}/documents/search}), authenticated by the signer access code
-     * alone. Use {@link #searchDocumentsAsWorkspace(String, String)} for workspace access.
+     * alone. The code must belong to this signer. Only documents whose signing step has arrived
+     * are visible. An envelope code limits results to its envelope. The API omits signing URLs
+     * from assignments. Use {@link #searchDocumentsAsWorkspace(String, String)} for workspace access.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/signers/{signerId}/documents/search</code>.
      * <strong>Authentication:</strong> <code>signer-access-code</code> query credential.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>signerId</code> (path, required): The signer ID.</li>
-     * <li><code>search</code> (query, optional): Search term.</li>
+     * <li><code>search</code> (query, optional): Partial document name, signer name or email.</li>
      * </ul>
      * <p>Request body: none.</p>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
@@ -1531,6 +1529,10 @@ public class SignerResource extends BaseResource {
      * <p>Wire parameters:</p><ul>
      * <li><code>signerId</code> (path, required): The signer ID.</li>
      * <li><code>envelope_id</code> (query, optional): Only the documents of this envelope.</li>
+     * <li>{@code search}: partial document name, signer name or email.</li>
+     * <li>{@code status}: comma-separated alternatives. {@code method}: virtual or collect.</li>
+     * <li>{@code tags}: all comma-separated tag IDs, ignored with a signer code.</li>
+     * <li>{@code sort}: name or updated_at, with a leading minus for descending order.</li>
      * <li><code>page</code> (query, optional): Page number.</li>
      * <li><code>per-page</code> (query, optional): Records per page (20 by default, at most 50; a larger value returns 50).</li>
      * </ul>
@@ -1544,11 +1546,7 @@ public class SignerResource extends BaseResource {
      * @throws ValidationException if the signer ID is blank or paging is out of range
      */
     public PaginatedResult<Document> listDocumentsAsWorkspace(String signerId, ListParams params) {
-        String sid = pathSegment(signerId, "Signer ID");
-        Map<String, Object> query = params != null ? params.toQueryParams() : Map.of();
-        return callList("Failed to list signer's documents",
-                () -> http.get("/signers/" + sid + "/documents", query),
-                Document.class);
+        return documentPage(signerId, null, params, false);
     }
 
     /**
@@ -1560,7 +1558,7 @@ public class SignerResource extends BaseResource {
      * that workspace.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>signerId</code> (path, required): The signer ID.</li>
-     * <li><code>search</code> (query, optional): Search term.</li>
+     * <li><code>search</code> (query, optional): Partial document name, signer name or email.</li>
      * </ul>
      * <p>Response and statuses are the same as {@link #searchDocuments(String, String, String)}.</p>
      *
@@ -1631,6 +1629,8 @@ public class SignerResource extends BaseResource {
 
     /**
      * Sign multiple eligible documents ({@code PUT /signers/documents/sign-multiple}).
+     * A missing signature image on any document with {@code require_signature_image} returns
+     * {@code 400 SignatureMissing} before signing any document.
      *
      * <p><strong>HTTP:</strong> <code>PUT /v1/signers/documents/sign-multiple</code>.
      * <strong>Authentication:</strong> <code>signer-access-code</code> query credential.</p>
@@ -1646,9 +1646,7 @@ public class SignerResource extends BaseResource {
      * <pre>{
      *   "status": 200,
      *   "message": "",
-     *   "data": [
-     *     []
-     *   ]
+     *   "data": []
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
@@ -1707,6 +1705,7 @@ public class SignerResource extends BaseResource {
 
     /**
      * Decline multiple documents ({@code PUT /signers/documents/decline-multiple}).
+     * A signer cannot decline a document they have already signed (400).
      *
      * <p><strong>HTTP:</strong> <code>PUT /v1/signers/documents/decline-multiple</code>.
      * <strong>Authentication:</strong> <code>signer-access-code</code> query credential.</p>
@@ -1723,9 +1722,7 @@ public class SignerResource extends BaseResource {
      * <pre>{
      *   "status": 200,
      *   "message": "",
-     *   "data": [
-     *     []
-     *   ]
+     *   "data": []
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
@@ -1941,35 +1938,11 @@ public class SignerResource extends BaseResource {
     }
 
     /**
-     * Search signer's documents.
-     * <p><strong>HTTP:</strong> {@code GET /v1/signers/{signerId}/documents/search}.
-     * Search the documents a signer is party to (compact representation). Accepts either the signer access code or the account's own credentials (API key or bearer token) — with account credentials, the signer must belong to that account's workspace. With the signer access code, <code>signerId</code> must be the code's own signer (otherwise <code>403</code>), only documents whose signing step has been reached are listed (for the code of a document of an envelope, only that envelope's documents), and each assignment leaves out <code>signing_urls</code>.</p>
-     * <p>Authentication: signer access code only.</p>
-     * <p>Request: none.</p>
-     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": [{"resource": "value", "id": "value", "account_id": "value", "template_id": "value", "name": "value", "status": "value", "artifacts": {}, "is_closed": true, "signing_url": "value", "verification_code": "value", "verification_url": "value", "decline_reason": "value", "declined_by": {"resource": "value", "id": "value", "full_name": "value", "email": "signer@example.invalid", "whatsapp_phone_number": "value", "government_id": "value", "has_accepted_terms": true}, "assignment": {"resource": "value", "id": "value", "document_id": "value", "created_at": "2026-12-31T12:00:00Z", "sender_email": "signer@example.invalid", "method": "virtual", "expires_at": "2026-12-31T12:00:00Z", "message": "value", "signers": [{"resource": "value", "id": "value", "full_name": "value", "email": "signer@example.invalid", "whatsapp_phone_number": "value", "government_id": "value", "has_accepted_terms": true, "verification_method": "value", "notification_methods": ["value"], "step": 1, "notified": true, "identity_verification_status": "Pending", "completed": true, "notification_history": [{"event": "value", "status": "sent", "error_code": "MailboxFull", "error_message": "value", "sent_at": "2026-12-31T12:00:00Z", "failed_at": "2026-12-31T12:00:00Z"}]}], "copy_receivers": [{}], "items": [{"id": "value", "page": {"id": "value", "number": 1, "height": 1, "width": 1, "download_url": "value"}, "signer": {}, "field": {}, "display_settings": "value", "value": "value", "completed": true}], "summary": {"signer_count": 1, "completed_count": 1, "signers": [{}]}, "signing_urls": [{"signer_id": "value", "url": "value", "embedded": true}]}, "pages": [{"id": "value", "number": 1, "height": 1, "width": 1, "download_url": "value"}], "envelope_id": "value", "envelope": {"id": "value", "name": "value"}, "has_contract": true, "created_at": "2026-12-31T12:00:00Z", "updated_at": "2026-12-31T12:00:00Z"}]}</pre>
-     * <p>Documented HTTP statuses:</p><ul>
-     * <li>200: Matching documents.</li>
-     * <li>400: With a signer access code, the signer's step has not started yet (sequential
-     * signing), the signer's code or identity check is not done yet
-     * (<code>EmailVerificationRequired</code>, <code>WhatsappVerificationRequired</code>,
-     * <code>IdentityVerificationRequired</code>), or a digital-certificate signer has not yet
-     * confirmed their data (<code>SignerDataUnconfirmed</code>) or accepted the terms
-     * (<code>TermsNotAccepted</code>); or <code>envelope_id</code> is not text, an entry of
-     * <code>errors</code>.</li>
-     * <li>401: Missing or invalid credentials.</li>
-     * <li>403: The access code belongs to another signer; or, with a user's token or key, a role, a
-     * membership or an OAuth scope refuses it.</li>
-     * <li>404: The signer is not in the caller's workspace.</li>
-     * <li>410: With a signer access code: the code is closed, because its signer finished (for a
-     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
-     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
-     * <li>500: Unexpected server error.</li>
-     * </ul>
-     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
-     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
-     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
-     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
+     * Searches with only the signer access code on
+     * {@code GET /v1/signers/{signerId}/documents/search}. A non-null envelope ID adds
+     * {@code envelope_id} alongside the optional {@code search} query. Request body, response
+     * and errors follow {@link #searchDocuments(String, String, String)}.
+     *
      * @param signerId signer ID
      * @param signerAccessCode signer invitation code
      * @param search optional search text
@@ -1978,44 +1951,15 @@ public class SignerResource extends BaseResource {
      * @throws ValidationException if the signer ID, the access code or a supplied envelope ID is blank
      */
     public PaginatedResult<Document> searchDocuments(String signerId, String signerAccessCode, String search, String envelopeId) {
-        String path = "/signers/" + pathSegment(signerId, "Signer ID") + "/documents/search";
-        Map<String, Object> query = new HashMap<>();
-        query.put("signer-access-code", requireId(signerAccessCode, "Signer access code"));
-        if (search != null && !search.isBlank()) query.put("search", search);
-        if (envelopeId != null) query.put("envelope_id", requireId(envelopeId, "Envelope ID"));
-        return callList("Failed to search signer's documents", () -> http.get(path, query), Document.class);
+        return searchDocumentsWithFilters(signerId, signerAccessCode, searchParams(search, envelopeId));
     }
 
     /**
-     * Search signer's documents.
-     * <p><strong>HTTP:</strong> {@code GET /v1/signers/{signerId}/documents/search}.
-     * Search the documents a signer is party to (compact representation). Accepts either the signer access code or the account's own credentials (API key or bearer token) — with account credentials, the signer must belong to that account's workspace. With the signer access code, <code>signerId</code> must be the code's own signer (otherwise <code>403</code>), only documents whose signing step has been reached are listed (for the code of a document of an envelope, only that envelope's documents), and each assignment leaves out <code>signing_urls</code>.</p>
-     * <p>Authentication: configured API key or bearer token.</p>
-     * <p>Request: none.</p>
-     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": [{"resource": "value", "id": "value", "account_id": "value", "template_id": "value", "name": "value", "status": "value", "artifacts": {}, "is_closed": true, "signing_url": "value", "verification_code": "value", "verification_url": "value", "decline_reason": "value", "declined_by": {"resource": "value", "id": "value", "full_name": "value", "email": "signer@example.invalid", "whatsapp_phone_number": "value", "government_id": "value", "has_accepted_terms": true}, "assignment": {"resource": "value", "id": "value", "document_id": "value", "created_at": "2026-12-31T12:00:00Z", "sender_email": "signer@example.invalid", "method": "virtual", "expires_at": "2026-12-31T12:00:00Z", "message": "value", "signers": [{"resource": "value", "id": "value", "full_name": "value", "email": "signer@example.invalid", "whatsapp_phone_number": "value", "government_id": "value", "has_accepted_terms": true, "verification_method": "value", "notification_methods": ["value"], "step": 1, "notified": true, "identity_verification_status": "Pending", "completed": true, "notification_history": [{"event": "value", "status": "sent", "error_code": "MailboxFull", "error_message": "value", "sent_at": "2026-12-31T12:00:00Z", "failed_at": "2026-12-31T12:00:00Z"}]}], "copy_receivers": [{}], "items": [{"id": "value", "page": {"id": "value", "number": 1, "height": 1, "width": 1, "download_url": "value"}, "signer": {}, "field": {}, "display_settings": "value", "value": "value", "completed": true}], "summary": {"signer_count": 1, "completed_count": 1, "signers": [{}]}, "signing_urls": [{"signer_id": "value", "url": "value", "embedded": true}]}, "pages": [{"id": "value", "number": 1, "height": 1, "width": 1, "download_url": "value"}], "envelope_id": "value", "envelope": {"id": "value", "name": "value"}, "has_contract": true, "created_at": "2026-12-31T12:00:00Z", "updated_at": "2026-12-31T12:00:00Z"}]}</pre>
-     * <p>Documented HTTP statuses:</p><ul>
-     * <li>200: Matching documents.</li>
-     * <li>400: With a signer access code, the signer's step has not started yet (sequential
-     * signing), the signer's code or identity check is not done yet
-     * (<code>EmailVerificationRequired</code>, <code>WhatsappVerificationRequired</code>,
-     * <code>IdentityVerificationRequired</code>), or a digital-certificate signer has not yet
-     * confirmed their data (<code>SignerDataUnconfirmed</code>) or accepted the terms
-     * (<code>TermsNotAccepted</code>); or <code>envelope_id</code> is not text, an entry of
-     * <code>errors</code>.</li>
-     * <li>401: Missing or invalid credentials.</li>
-     * <li>403: The access code belongs to another signer; or, with a user's token or key, a role, a
-     * membership or an OAuth scope refuses it.</li>
-     * <li>404: The signer is not in the caller's workspace.</li>
-     * <li>410: With a signer access code: the code is closed, because its signer finished (for a
-     * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
-     * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
-     * <li>500: Unexpected server error.</li>
-     * </ul>
-     * <p>Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; {@link
-     * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the machine-readable code when
-     * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
-     * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
-     * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
+     * Searches with the workspace API key or bearer token on
+     * {@code GET /v1/signers/{signerId}/documents/search}. A non-null envelope ID adds
+     * {@code envelope_id} alongside the optional {@code search} query. Request body, response
+     * and errors follow {@link #searchDocumentsAsWorkspace(String, String)}.
+     *
      * @param signerId signer ID
      * @param search optional search text
      * @param envelopeId envelope to filter, or null for all
@@ -2023,11 +1967,59 @@ public class SignerResource extends BaseResource {
      * @throws ValidationException if the signer ID or a supplied envelope ID is blank
      */
     public PaginatedResult<Document> searchDocumentsAsWorkspace(String signerId, String search, String envelopeId) {
-        String path = "/signers/" + pathSegment(signerId, "Signer ID") + "/documents/search";
-        Map<String, Object> query = new HashMap<>();
-        if (search != null && !search.isBlank()) query.put("search", search);
-        if (envelopeId != null) query.put("envelope_id", requireId(envelopeId, "Envelope ID"));
-        return callList("Failed to search signer's documents", () -> http.get(path, query), Document.class);
+        return searchDocumentsWithFiltersAsWorkspace(signerId, searchParams(search, envelopeId));
     }
 
+    /**
+     * Searches with the signer's own credential via {@code GET /v1/signers/{signerId}/documents/search}.
+     * Use {@code search}, comma-separated {@code status}, {@code method}, {@code sort},
+     * {@code page}, {@code per-page} and {@code extra("envelope_id", id)}. The API ignores
+     * {@code tags} for signer access. See {@link #searchDocuments(String, String, String, String)}
+     * for the response and errors.
+     * @param signerId signer ID
+     * @param signerAccessCode signer invitation code
+     * @param params optional filters and pagination
+     * @return matching compact documents with pagination metadata
+     * @throws ValidationException for missing credentials, blank IDs or invalid filters
+     */
+    public PaginatedResult<Document> searchDocumentsWithFilters(String signerId, String signerAccessCode,
+                                                                ListParams params) {
+        return documentPage(signerId, requireId(signerAccessCode, "Signer access code"), params, true);
+    }
+
+    /**
+     * Searches with workspace credentials via {@code GET /v1/signers/{signerId}/documents/search}.
+     * In addition to {@link #searchDocumentsWithFilters(String, String, ListParams)} filters,
+     * {@code tags} requires all comma-separated tag IDs. See
+     * {@link #searchDocumentsAsWorkspace(String, String, String)} for the response and errors.
+     * @param signerId signer ID in this workspace
+     * @param params optional filters and pagination
+     * @return matching compact documents with pagination metadata
+     * @throws ValidationException for blank IDs or invalid filters
+     */
+    public PaginatedResult<Document> searchDocumentsWithFiltersAsWorkspace(String signerId, ListParams params) {
+        return documentPage(signerId, null, params, true);
+    }
+
+    private static ListParams searchParams(String search, String envelopeId) {
+        var params = ListParams.builder().search(search);
+        if (envelopeId != null) params.extra("envelope_id", envelopeId);
+        return params.build();
+    }
+
+    private PaginatedResult<Document> documentPage(String signerId, String accessCode, ListParams params, boolean search) {
+        String path = "/signers/" + pathSegment(signerId, "Signer ID") + "/documents" + (search ? "/search" : "");
+        Map<String, Object> query = params == null ? new HashMap<>() : params.toQueryParams();
+        Object envelopeId = query.get("envelope_id");
+        if (envelopeId != null && (!(envelopeId instanceof String id) || id.isBlank())) {
+            throw new ValidationException("Envelope ID must be nonblank text");
+        }
+        if (accessCode != null) {
+            query.put("signer-access-code", accessCode);
+        } else if (query.containsKey("signer-access-code")) {
+            throw new ValidationException("Workspace queries cannot include a signer access code");
+        }
+        return callList(search ? "Failed to search signer's documents" : "Failed to list signer's documents",
+                () -> http.get(path, query), Document.class);
+    }
 }

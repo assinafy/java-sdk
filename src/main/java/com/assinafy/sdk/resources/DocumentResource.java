@@ -217,7 +217,7 @@ public class DocumentResource extends BaseResource {
      * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
-     * <li><code>status</code> (query, optional): Status filter, e.g. <code>pending_signature</code>.</li>
+     * <li><code>status</code> (query, optional): Match any comma-separated status, such as {@code pending_signature,certificated}.</li>
      * <li><code>method</code> (query, optional): Signature method filter, <code>virtual</code> or
      * <code>collect</code>.</li>
      * <li><code>search</code> (query, optional): Partial match on document.name, signer.full_name, signer.email.</li>
@@ -482,7 +482,9 @@ public class DocumentResource extends BaseResource {
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>search</code> (query, optional): Search term.</li>
-     * <li><code>status</code> (query, optional): string.</li>
+     * <li><code>status</code> (query, optional): Match any comma-separated status.</li>
+     * <li><code>method</code> (query, optional): {@code virtual} or {@code collect}.</li>
+     * <li><code>tags</code> (query, optional): Match all comma-separated tag IDs.</li>
      * <li><code>expand</code> (query, optional): use {@code extra("expand", "awaiting_certification")}
      * to distinguish a fully signed document queued for certification from other pending signatures.</li>
      * <li><code>envelope_id</code> (query, optional): restrict to one envelope.</li>
@@ -827,9 +829,7 @@ public class DocumentResource extends BaseResource {
      * <pre>{
      *   "status": 200,
      *   "message": "",
-     *   "data": [
-     *     []
-     *   ]
+     *   "data": []
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
@@ -867,9 +867,9 @@ public class DocumentResource extends BaseResource {
 
     /**
      * Cancel a document and keep it. A document out for signature ({@code pending_signature}) or held
-     * for an identity review ({@code pending_identity_review}) moves to {@code rejected_by_user}; its
-     * signers and owner are notified, the cancellation is recorded, and the document, its files and
-     * its history remain. A document every signer has signed cannot be cancelled: its certification
+     * for an identity review ({@code pending_identity_review}) moves to {@code rejected_by_user}.
+     * The API notifies the owner and previously invited signers and keeps the files and history.
+     * A document every signer has signed cannot be cancelled because certification
      * is underway or done. A document of an open envelope cannot be cancelled on its own: cancel the
      * envelope with {@link EnvelopeResource#cancel(String)} or remove the document from it with
      * {@link EnvelopeResource#removeDocument(String, String)}, which cancels and keeps it.
@@ -929,8 +929,8 @@ public class DocumentResource extends BaseResource {
      * @param templateId template ID
      * @param request signer assignments and document settings
      * @return the created document
-     * @throws ValidationException if signer selection, roles, delivery methods, a nonpositive step,
-     *         or an editor field are invalid
+     * @throws ValidationException for invalid signer selection, roles, delivery methods,
+     *         steps, editor fields or tag names
      */
     public Document createFromTemplate(String templateId, CreateDocumentFromTemplateRequest request) {
         return createFromTemplate(templateId, request, null);
@@ -941,6 +941,9 @@ public class DocumentResource extends BaseResource {
      * signer is required, and each signer needs a nonblank role plus either an existing signer ID
      * or an email that the API can reuse or create; name and E.164 WhatsApp number are optional
      * creation fields. Optional {@code sign_as} sets the signing capacity. Copy receivers ignore it.
+     * With {@code require_signature_image: true}, virtual signers need a stored signature
+     * image unless they use a digital certificate. Tag names may contain at most 64 Unicode
+     * characters after trimming and collapsing whitespace.
      * A filed template determines the team for new documents. Omit {@code team_id} or match that team.
      * Verification methods
      * are {@code Email}, {@code Whatsapp}, {@code DigitalCertificate}, {@code IdDocumentFaceMatchBasic}
@@ -963,6 +966,7 @@ public class DocumentResource extends BaseResource {
      * <p>Request body: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
      * <pre>{
+     *   "require_signature_image": true,
      *   "signers": [
      *     {
      *       "role_id": "fa8c14f32d732271e071998246e",
@@ -1053,8 +1057,8 @@ public class DocumentResource extends BaseResource {
      * @param request signer assignments and document settings
      * @param accountId explicit account ID, or {@code null} for the default
      * @return the created document
-     * @throws ValidationException if signer selection, roles, delivery methods, a nonpositive step,
-     *         or an editor field are invalid
+     * @throws ValidationException for invalid signer selection, roles, delivery methods,
+     *         steps, editor fields or tag names
      */
     public Document createFromTemplate(String templateId, CreateDocumentFromTemplateRequest request, String accountId) {
         return createFromTemplate(templateId, request, accountId, null);
@@ -1126,6 +1130,7 @@ public class DocumentResource extends BaseResource {
      * <p>The estimate requires nonblank role IDs, validates delivery-method values, and omits
      * signer contact data, signer steps, and creation-only document settings. Certificate cost can
      * be estimated; actual template creation accepts it only when the template is virtual.
+     * The optional {@code require_signature_image} flag is forwarded and does not affect cost.
      *
      * <p><strong>HTTP:</strong> <code>POST
      * /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost</code>.
@@ -1137,6 +1142,7 @@ public class DocumentResource extends BaseResource {
      * <p>Request body: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
      * <pre>{
+     *   "require_signature_image": true,
      *   "signers": [
      *     {
      *       "role_id": "fa8c14f32d732271e071998246e",
@@ -1738,6 +1744,9 @@ public class DocumentResource extends BaseResource {
                 .toList();
         Map<String, Object> body = new HashMap<>();
         body.put("signers", signers);
+        if (request.getRequireSignatureImage() != null) {
+            body.put("require_signature_image", request.getRequireSignatureImage());
+        }
         if (!estimate) {
             requireExpiration(request.getExpiresAt());
             SigningRules.validateCreditCeiling(request.getMaxTotalCredits());
@@ -1757,7 +1766,10 @@ public class DocumentResource extends BaseResource {
                 }
                 body.put("editor_fields", request.getEditorFields());
             }
-            if (request.getTags() != null) body.put("tags", request.getTags());
+            if (request.getTags() != null) {
+                request.getTags().forEach(TagResource::validateName);
+                body.put("tags", request.getTags());
+            }
             if (request.getTeamId() != null) body.put("team_id", requireId(request.getTeamId(), "Team ID"));
         }
         return body;

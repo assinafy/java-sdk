@@ -323,9 +323,7 @@ public class WorkspaceResource extends BaseResource {
      * <pre>{
      *   "status": 200,
      *   "message": "",
-     *   "data": [
-     *     []
-     *   ]
+     *   "data": []
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
@@ -613,7 +611,7 @@ public class WorkspaceResource extends BaseResource {
      * Which document alerts this workspace sends, set by its owners. Every member can read it; <code>editable</code> says whether the requesting user can change it. Not available to third-party OAuth applications (<code>403</code>), whatever their scopes. Assinafy's own apps can reach it.</p>
      * <p>Authentication: configured API key or bearer token.</p>
      * <p>Request: none.</p>
-     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": {"editable": true, "owners_receive_all": true, "events": {"DocumentCompleted": true, "SignerDeclined": true, "DocumentCancelled": true, "DocumentAboutToExpire": true, "DocumentExpired": true, "DocumentExpirationReset": true, "DocumentProcessingFailed": true, "TemplateProcessingFailed": true, "SignerWhatsappFailed": true, "ContractRenewalNotice": true, "ContractExpiring": true, "ContractExpired": true, "ContractRenewed": true, "SignerViewed": true, "SignerSigned": true, "SignerIdentityReviewRequired": true}}}</pre>
+     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": {"editable": true, "owners_receive_all": true, "events": {"DocumentCompleted": true, "SignerDeclined": true, "DocumentCancelled": true, "DocumentAboutToExpire": true, "DocumentExpired": true, "DocumentExpirationReset": true, "DocumentProcessingFailed": true, "TemplateProcessingFailed": true, "SignerEmailFailed": true, "SignerWhatsappFailed": true, "ContractRenewalNotice": true, "ContractExpiring": true, "ContractExpired": true, "ContractRenewed": true, "SignerViewed": true, "SignerSigned": true, "SignerIdentityReviewRequired": true}}}</pre>
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: The policy.</li>
      * <li>401: Missing or invalid credentials.</li>
@@ -639,8 +637,8 @@ public class WorkspaceResource extends BaseResource {
      * <p><strong>HTTP:</strong> {@code PUT /v1/accounts/{accountId}/notification-policy}.
      * Owners only (<code>403</code> for other members). Merges the supplied fields: send only <code>events</code> keys you want to change, and/or <code>owners_receive_all</code>. An event set to <code>false</code> reaches nobody in this workspace, on any channel, whatever each member's own preferences; the identity review e-mail is the exception and is always sent, because the signer cannot continue without it. An unknown field or code, a non-boolean value or an empty body is rejected with <code>400</code> and nothing is written. Returns the full policy.</p>
      * <p>Authentication: configured API key or bearer token.</p>
-     * <p>Request: {"events": {"DocumentCompleted": true, "SignerDeclined": true, "DocumentCancelled": true, "DocumentAboutToExpire": true, "DocumentExpired": true, "DocumentExpirationReset": true, "DocumentProcessingFailed": true, "TemplateProcessingFailed": true, "SignerWhatsappFailed": true, "ContractRenewalNotice": true, "ContractExpiring": true, "ContractExpired": true, "ContractRenewed": true, "SignerViewed": true, "SignerSigned": true, "SignerIdentityReviewRequired": true}, "owners_receive_all": true}.</p>
-     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": {"editable": true, "owners_receive_all": true, "events": {"DocumentCompleted": true, "SignerDeclined": true, "DocumentCancelled": true, "DocumentAboutToExpire": true, "DocumentExpired": true, "DocumentExpirationReset": true, "DocumentProcessingFailed": true, "TemplateProcessingFailed": true, "SignerWhatsappFailed": true, "ContractRenewalNotice": true, "ContractExpiring": true, "ContractExpired": true, "ContractRenewed": true, "SignerViewed": true, "SignerSigned": true, "SignerIdentityReviewRequired": true}}}</pre>
+     * <p>Request: {"events": {"DocumentCompleted": true, "SignerDeclined": true, "DocumentCancelled": true, "DocumentAboutToExpire": true, "DocumentExpired": true, "DocumentExpirationReset": true, "DocumentProcessingFailed": true, "TemplateProcessingFailed": true, "SignerEmailFailed": true, "SignerWhatsappFailed": true, "ContractRenewalNotice": true, "ContractExpiring": true, "ContractExpired": true, "ContractRenewed": true, "SignerViewed": true, "SignerSigned": true, "SignerIdentityReviewRequired": true}, "owners_receive_all": true}.</p>
+     * <p>Success (application/json):</p><pre>{"status": 200, "message": "", "data": {"editable": true, "owners_receive_all": true, "events": {"DocumentCompleted": true, "SignerDeclined": true, "DocumentCancelled": true, "DocumentAboutToExpire": true, "DocumentExpired": true, "DocumentExpirationReset": true, "DocumentProcessingFailed": true, "TemplateProcessingFailed": true, "SignerEmailFailed": true, "SignerWhatsappFailed": true, "ContractRenewalNotice": true, "ContractExpiring": true, "ContractExpired": true, "ContractRenewed": true, "SignerViewed": true, "SignerSigned": true, "SignerIdentityReviewRequired": true}}}</pre>
      * <p>Documented HTTP statuses:</p><ul>
      * <li>200: The updated policy.</li>
      * <li>400: One or more fields failed validation.</li>
