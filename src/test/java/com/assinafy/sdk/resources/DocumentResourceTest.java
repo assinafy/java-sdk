@@ -25,6 +25,23 @@ class DocumentResourceTest {
     }
 
     @Test
+    void transportsWithoutKeySupportRefuseTheKeyAndKeepOrdinaryUploads() throws Exception {
+        var uploads = new java.util.concurrent.atomic.AtomicInteger();
+        var transport = (com.assinafy.sdk.http.ApiHttpClient) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[]{com.assinafy.sdk.http.ApiHttpClient.class},
+                (proxy, method, args) -> {
+                    if (method.isDefault()) return java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args);
+                    uploads.incrementAndGet();
+                    return null;
+                });
+        assertThatThrownBy(() -> transport.postMultipart("/p", "a.pdf", new byte[]{1}, null, null, null, "key"))
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThat(uploads).hasValue(0);
+        transport.postMultipart("/p", "a.pdf", new byte[]{1}, null, null, null, null);
+        assertThat(uploads).hasValue(1);
+    }
+
+    @Test
     void unsupportedTransportNeverDropsTeamVisibility() {
         var http = new MockApiHttpClient();
         var documents = new DocumentResource(http, "account");

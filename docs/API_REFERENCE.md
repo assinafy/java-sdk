@@ -21,6 +21,17 @@ This is the Java mapping of the official production OpenAPI document published a
 - OAuth token, userinfo and discovery responses use flat JSON. Token revocation returns void. The SDK accepts an empty success body or the [revocation response](#71-revoke-a-token).
 - Pass at most one notification channel per signer. The SDK forwards `[]` unchanged. The API can infer a delivery channel from the verification method when the list is empty or omitted. For a Bypass signer use `["Bypass"]` to explicitly request no invitation.
 
+### Creation keys
+
+Workspace, document upload, signer, field, tag and team creation accept an optional `Idempotency-Key`.
+Use a new key, for example a UUID, for each item you intend to create, and save it before sending.
+A repeat returns the item the first request created in its current state, and ignores the new body. It returns `404` when that item
+was deleted, and `409 IdempotencyKeyInUse` while the first request is still running. A refused request
+leaves its key free. A key belongs to one user or OAuth app, workspace and route. An OAuth token also needs
+the read scope (`documents:read`, or `teams:read` for teams); without it the API ignores the key.
+The SDK accepts nonblank printable ASCII.
+Custom transports must override the matching `ApiHttpClient` method, which otherwise refuses the key.
+
 ## API operations
 
 ### 1. Get account
@@ -64,8 +75,10 @@ Request body: **required**.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `name` | string | no | no |  |
+| `name` | string | no | no | Up to 255 characters. |
 | `notification_sender_type` | string enum[User, Account] | no | no | Who signers see as the notification sender for documents in this account. `User` (default) shows the document owner's name; `Account` shows this account's name. |
+| `primary_color` | string or null | no | yes | Six hex digits. `primaryColor("")` sends null, which clears it. |
+| `secondary_color` | string or null | no | yes | Six hex digits. `secondaryColor("")` sends null, which clears it. |
 | `require_mfa` | boolean | no | no | Owner only. Require MFA for dashboard and Assinafy app sign-ins. API keys and third-party OAuth grants are unaffected. Omit to keep the current policy. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [Account](#schema-account)}.
@@ -189,7 +202,7 @@ Request body: **required**.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `file` | string (binary) | yes | no |  |
+| `file` | string (binary) | yes | no | PNG, JPEG or WebP. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) with logo metadata.
 
@@ -250,11 +263,14 @@ Documented statuses: `200` The user's accounts; `401` Missing or invalid credent
 ### 10. Create account
 
 - **Java:** `client.workspaces()` — `WorkspaceResource: public Workspace create(CreateWorkspaceRequest request)`
+- `Workspace create(CreateWorkspaceRequest request, String idempotencyKey)` sends the optional [creation key](#creation-keys).
 - **HTTP:** `POST /v1/accounts`
 - **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
 - **Contract notes:** Create a workspace owned by the authenticated user. Additional workspaces require ownership of a workspace with an active paid subscription or an active user contract.
 
-Parameters: none.
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---:|---|
+| `Idempotency-Key` | header | string | no | See [creation keys](#creation-keys). |
 
 Request body: **required**.
 
@@ -262,7 +278,7 @@ Request body: **required**.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `name` | string | yes | no |  |
+| `name` | string | yes | no | Up to 255 characters. |
 | `notification_sender_type` | string enum[User, Account] | no | no | Who signers see as the notification sender for documents in this account. `User` (default) shows the document owner's name; `Account` shows this account's name. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [Account](#schema-account)}.
@@ -349,7 +365,7 @@ creates a new document, so a key on the original document cannot protect that se
 
 Request body: **required**.
 
-`application/json`: object{`method`: string enum[virtual, collect]; `signers`: array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `step`: integer; `sign_as`: string or null}>; `approvers`: array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp]}>; `allow_handoff`: boolean; `entries`: array<object{`page_id`: string; `fields`: array<object{`signer_id`: string; `field_id`: string; `sign_as`: string; `display_settings`: [DisplaySettings](#schema-displaysettings)}>}>; `message`: string; `expires_at`: string (date-time); `copy_receiver_ids`: array<string>; `require_scroll_to_end`: boolean or null; `require_signature_image`: boolean or null; `reminder`: string enum[daily, weekly] or null; `max_total_credits`: number}.
+`application/json`: object{`method`: string enum[virtual, collect]; `signers`: array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `step`: integer; `sign_as`: string or null}>; `approvers`: array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp]}>; `allow_handoff`: boolean; `entries`: array<object{`page_id`: string; `fields`: array<object{`signer_id`: string; `field_id`: string; `sign_as`: string; `field_name`: string or null; `field_required`: boolean or null; `display_settings`: [DisplaySettings](#schema-displaysettings)}>}>; `message`: string; `expires_at`: string (date-time); `copy_receiver_ids`: array<string>; `require_scroll_to_end`: boolean or null; `require_signature_image`: boolean or null; `hide_signers`: boolean or null; `hide_signer_count`: boolean or null; `reminder`: string enum[daily, weekly] or null; `max_total_credits`: number}.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
@@ -360,9 +376,13 @@ Request body: **required**.
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer verifies no code. With no channel, or `["Bypass"]`, it is sent no invitation and the response returns `notification_methods` as `["Bypass"]`; `Email` or `Whatsapp` deliver an invitation. `Bypass` is not a channel for other verification methods. An `embedded` signer takes `Bypass`, `Email` or `Whatsapp`. |
 | `signers[].sign_as` | string | no | yes | [Signing capacity](#signing-behavior), such as `Witness`; omitted/null means `Sign`. |
 | `entries[].fields[].sign_as` | string | conditional | no | For a contact in two capacities, label each field with one of those capacities and place a field for each. |
+| `entries[].fields[].field_name` | string or null | no | yes | Name shown to the signer on this document only, up to 255 characters without HTML. Omitted, null or blank uses the definition's name. Ignored for `signature`, `initial` and `signatureDate` fields. |
+| `entries[].fields[].field_required` | boolean or null | no | yes | Whether this document needs a value. Omitted or null uses the definition's `is_required`. Ignored for the same three types, which are always required. |
 | `require_scroll_to_end` | boolean or null | no | yes | Require each signer to reach the end before signing. Omit, false or null disables it. Set at creation only. |
 | `require_signature_image` | boolean or null | no | yes | Require a stored signature image for virtual signing. See [signing behavior](#signing-behavior). Omit, null or false keeps the usual rules. |
-| `entries` | array<object{`page_id`: string; `fields`: array<object{`signer_id`: string; `field_id`: string; `sign_as`: string; `display_settings`: [DisplaySettings](#schema-displaysettings)}>}> | no | no | Required for `collect`, with at least one placed field. Each page requires `page_id` and `fields`. Each field requires `signer_id`, `field_id` and `display_settings`. Every listed signer must own a field. For a contact in two capacities, each capacity must have a field. |
+| `hide_signers` | boolean or null | no | yes | Paid plans (`403 PlanRestricted`). True hides the signers, approvers and copy receivers from each signer in messages, signer responses and certified copies. The sender, approvers and copy receivers still see the whole document. Text written in the document is unchanged. Refused with a `DigitalCertificate` signer (`400`). Set at creation only. |
+| `hide_signer_count` | boolean or null | no | yes | Needs `hide_signers: true`. True also hides how many signers there are, including in public verification. Set at creation only. |
+| `entries` | array<object{`page_id`: string; `fields`: array<object{`signer_id`: string; `field_id`: string; `sign_as`: string; `field_name`: string or null; `field_required`: boolean or null; `display_settings`: [DisplaySettings](#schema-displaysettings)}>}> | no | no | Required for `collect`, with at least one placed field. Each page requires `page_id` and `fields`. Each field requires `signer_id`, `field_id` and `display_settings`. Every listed signer must own a field. For a contact in two capacities, each capacity must have a field. |
 | `message` | string | no | no | Text included in the invitation email. |
 | `expires_at` | string (date-time) | no | no | ISO 8601; default is no expiration. Must be at least one hour in the future. A UTC offset in the value is honored (`2026-12-31T23:59:59-03:00` is `2027-01-01T02:59:59Z`); a value without one is read as UTC, and a date alone (`2026-12-31`) means 23:59 UTC that day. |
 | `copy_receiver_ids` | array<string> | no | no | Workspace signer IDs from `copyReceivers(...)` for delivery of the certified copy. Unknown IDs return 400. The response field is `copy_receivers`. |
@@ -377,7 +397,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Assignment](#schema-assignment) | no | no |  |
 
-Documented statuses: `200` The created assignment; `400` The body cannot make an assignment: a signer, copy receiver, method, step, field, expiration or reminder is missing or invalid, the document is not ready or already has one, or the workspace lacks the documents or credits it needs (e.g. `At least one signer is required.`).; `409` [SendConflict](#schema-sendconflict) when the charge exceeds the ceiling or the first request still holds the key.; `403` The free workspace exceeds three signers (`FreePlanSignerLimit`), automatic reminders are unavailable, the plan lacks a verification or notification method sent (`PlanRestricted`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership or a role.; `404` The document is not in the workspace.; `401` Missing or invalid credentials.; `500` Unexpected server error. `503` The daily email limit could not be checked. No assignment was created or charged. `429` Daily email allowance exhausted. Wait for `Retry-After` with `FreePlanEmailLimit` or reduce the batch if it exceeds the entire allowance.
+Documented statuses: `200` The created assignment; `400` The body cannot make an assignment: a signer, copy receiver, method, step, field, expiration or reminder is missing or invalid, the document is not ready or already has one, or the workspace lacks the documents or credits it needs (e.g. `At least one signer is required.`).; `409` [SendConflict](#schema-sendconflict) when the charge exceeds the ceiling or the first request still holds the key.; `403` The free workspace exceeds three signers (`FreePlanSignerLimit`), automatic reminders are unavailable, the plan lacks a verification or notification method sent (`PlanRestricted`), or an OAuth app's token lacks `documents:write` (`InsufficientScope`); also a deactivated membership or a role.; `404` The document is not in the workspace.; `401` Missing or invalid credentials.; `500` Unexpected server error. `503` The daily email limit could not be checked. No assignment was created or charged. `429` Daily email allowance exhausted. Wait for `Retry-After` with `FreePlanEmailLimit`. `FreePlanEmailLimitExceeded` means the invitations exceed the whole daily allowance: send to fewer signers.
 
 ### 14. Estimate assignment cost
 
@@ -407,7 +427,7 @@ notification cost. Read `total_credits` for the current quote, including any ext
 
 Request body: **required**.
 
-`application/json`: object{`method`: string enum[virtual, collect]; `signers`: array<object{`id`: string; `step`: integer; `embedded`: boolean; `sign_as`: string or null; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>}>; `approvers`: array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp]}>; `allow_handoff`: boolean; `entries`: array<object>}.
+`application/json`: object{`method`: string enum[virtual, collect]; `signers`: array<object{`id`: string; `step`: integer; `embedded`: boolean; `sign_as`: string or null; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>}>; `approvers`: array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp]}>; `allow_handoff`: boolean; `entries`: array<object>; `hide_signers`: boolean or null; `hide_signer_count`: boolean or null}.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
@@ -418,10 +438,11 @@ Request body: **required**.
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. For `Bypass`, omit delivery or use `["Bypass"]` for no invitation. Supply Email or Whatsapp to price that channel. |
 | `signers[].sign_as` | string | no | yes | [Signing capacity](#signing-behavior), such as `Witness`; omitted/null means `Sign`. |
 | `signers[].id` | string | no | no | Contact ID for [two capacities](#signing-behavior). Without IDs the API prices individual entries. |
-| `signers[].step` | integer | no | no | Positive contiguous order starting at 1. Supply for all signers or none. |
+| `signers[].step` | integer | no | no | Positive integer. Estimates accept gaps and signers without a step. A `DigitalCertificate` signer still needs its own step. |
 | `signers[].embedded` | boolean | no | no | Requires Embed and Email, Whatsapp or Bypass verification. |
 | `entries[].fields[].sign_as` | string | conditional | no | For two capacities, each needs a field with its own `sign_as`. Field `signer_id` must be text or a number in this estimate. |
-| `entries` | array<object> | no | no | Required for `collect`. |
+| `entries` | array<object> | no | no | Optional, except when one contact is listed in two capacities. Accepts the same `field_name` and `field_required` as creation. |
+| `hide_signers`, `hide_signer_count` | boolean or null | no | yes | Checked as on creation. They add no cost. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [CostEstimate](#schema-costestimate)}.
 
@@ -830,6 +851,7 @@ Documented statuses: `200` A page of documents; `400` `envelope_id` refused as s
 ### 28. Upload and create document
 
 - **Java:** `client.documents()` — `DocumentResource: public Document upload(byte[] fileData, String fileName)`; `client.documents()` — `DocumentResource: public Document upload(byte[] fileData, String fileName, Map<String, Object> metadata, String accountId)`, `public Document upload(byte[] fileData, String fileName, Map<String, Object> metadata, String accountId, String teamId)`
+- `Document upload(byte[] fileData, String fileName, Map<String, Object> metadata, String accountId, String teamId, String idempotencyKey)` sends the optional [creation key](#creation-keys).
 - **HTTP:** `POST /v1/accounts/{accountId}/documents`
 - **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Create a document from an uploaded file: PDF, or a Word or OpenDocument text file (`.doc`, `.docx`, `.odt`), which is converted to PDF. Maximum file size 25MB; maximum 2000 pages.
@@ -837,6 +859,7 @@ Documented statuses: `200` A page of documents; `400` `envelope_id` refused as s
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
 | `accountId` | path | string | yes | Workspace account ID. |
+| `Idempotency-Key` | header | string | no | See [creation keys](#creation-keys). |
 
 Request body: **required**.
 
@@ -1032,6 +1055,7 @@ Documented statuses: `200` Verification result; `500` Unexpected server error.
 ### 36. List document tags
 
 - **Java:** `client.documents()` — `DocumentResource: public List<Tag> listTags(String documentId)`; `client.documents()` — `DocumentResource: public List<Tag> listTags(String documentId, String accountId)`
+- `List<Tag> listTags(String documentId, String accountId, ListParams params)` adds the usage fields below.
 - **HTTP:** `GET /v1/accounts/{accountId}/documents/{documentId}/tags`
 - **Auth:** `X-Api-Key` or OAuth with `documents:read`
 - **Contract notes:** List the tags attached to a document.
@@ -1040,6 +1064,7 @@ Documented statuses: `200` Verification result; `500` Unexpected server error.
 |---|---|---|---:|---|
 | `accountId` | path | string | yes | Workspace account ID. |
 | `documentId` | path | string | yes | The document ID. |
+| `expand` | query | string | no | Comma-separated [usage fields](#schema-tag). Use `ListParams.builder().extra("expand", "documents_count").build()`. |
 
 Request body: none.
 
@@ -1348,6 +1373,8 @@ Request body: **required**.
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend, as on an assignment: refused with `409` and code `CreditCeilingExceeded`, nothing created or charged, when the envelope's total credits are above it. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. The estimate ignores it. minimum: `0`. |
 | `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders for the whole envelope. Each unsigned signer receives one reminder covering every envelope document still waiting for them. Omit or send null for none; unsupported values answer `400`, and the free plan answers `403 PlanRestricted`. Stopping reminders stops them for the whole envelope. |
 | `require_signature_image` | boolean or null | no | yes | Require a signature image across the envelope, including later additions. Digital certificates are exempt. No extra charge. |
+| `hide_signers` | boolean or null | no | yes | Paid plans (`403 PlanRestricted`). True hides the signers, approvers and copy receivers from each signer in messages, signer responses and certified copies. The sender, approvers and copy receivers still see the whole document. Text written in the document is unchanged. Refused with a `DigitalCertificate` signer (`400`). Applies to every document, including later additions. |
+| `hide_signer_count` | boolean or null | no | yes | Needs `hide_signers: true`. True also hides how many signers there are, including in public verification. Applies to every document, including later additions. |
 | `allow_handoff` | boolean | no | no | Paid plans. Allow one transfer of all eligible pending documents at a single invitation price by a verified non-embedded Email or Whatsapp signer. Defaults to false. See the [workflow](#approvals-handoff-and-signer-replacement). |
 | `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `sign_as`: string or null}> | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. minItems: `1`. maxItems: `20`. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer verifies no code. With no channel, or `["Bypass"]`, it is sent no invitation and the response returns `notification_methods` as `["Bypass"]`; `Email` or `Whatsapp` deliver an invitation. `Bypass` is not a channel for other verification methods. An `embedded` signer takes `Bypass`, `Email` or `Whatsapp`. |
@@ -1385,6 +1412,7 @@ Request body: **required**.
 | `max_total_credits` | number | no | no | Only used on creation. The SDK omits the ceiling from estimates. |
 | `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders for the whole envelope, as on creation. The estimate validates this field and adds no reminder cost. |
 | `require_signature_image` | boolean or null | no | yes | Require a signature image across the envelope, including later additions. Digital certificates are exempt. No extra charge. |
+| `hide_signers`, `hide_signer_count` | boolean or null | no | yes | Checked as on creation. They add no cost. |
 | `allow_handoff` | boolean | no | no | Paid plans. Allow one transfer of all eligible pending documents at a single invitation price by a verified non-embedded Email or Whatsapp signer. Defaults to false. See the [workflow](#approvals-handoff-and-signer-replacement). |
 | `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `sign_as`: string or null}> | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. minItems: `1`. maxItems: `20`. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. For `Bypass`, omit delivery or use `["Bypass"]` for no invitation. Supply Email or Whatsapp to price that channel. |
@@ -1667,6 +1695,7 @@ Documented statuses: `200` Field definitions; `401` Missing or invalid credentia
 ### 59. Create field
 
 - **Java:** `client.fields()` — `FieldResource: public FieldDefinition create(CreateFieldRequest request)`; `client.fields()` — `FieldResource: public FieldDefinition create(CreateFieldRequest request, String accountId)`
+- `FieldDefinition create(CreateFieldRequest request, String accountId, String idempotencyKey)` sends the optional [creation key](#creation-keys).
 - **HTTP:** `POST /v1/accounts/{accountId}/fields`
 - **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Create a field definition in the workspace.
@@ -1674,6 +1703,7 @@ Documented statuses: `200` Field definitions; `401` Missing or invalid credentia
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
 | `accountId` | path | string | yes | Workspace account ID. |
+| `Idempotency-Key` | header | string | no | See [creation keys](#creation-keys). |
 
 Request body: **required**.
 
@@ -2150,7 +2180,12 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 |---|---|---:|---:|---|
 | `status` | integer | no | no | HTTP status code, mirrored in the body. |
 | `message` | string | no | no | Human-readable message; empty on success. |
-| `data` | [Document](#schema-document) | no | no |  |
+| `data` | [Document](#schema-document) | no | no | Only the fields below are returned. |
+| `data.resource` | string | no | no | `document`. |
+| `data.id` | string | no | no | Document ID. |
+| `data.name` | string | no | no | Document name. |
+| `data.page_count` | string | no | no | Number of pages. `getPageCount()` returns an `Integer`. |
+| `data.created_by` | string | no | no | Name of who sent it, or of the workspace. |
 
 Documented statuses: `200` The public document; `404` The requested resource does not exist.; `500` Unexpected server error.
 
@@ -2250,6 +2285,7 @@ Documented statuses: `200` The updated preferences; `400` One or more fields fai
 |---|---|---|---:|---|
 | `accountId` | path | string | yes | Workspace account ID. |
 | `search` | query | string | no | Filter by full_name or email. |
+| `sort` | query | string | no | `full_name` (default) or `updated_at`, prefixed with `-` for descending. |
 | `page` | query | integer | no | Page number. |
 | `per-page` | query | integer | no | Records per page: 20 by default, at most 50; a larger value answers 50 a page. |
 
@@ -2268,6 +2304,7 @@ Documented statuses: `200` A page of signers; `401` Missing or invalid credentia
 ### 80. Create signer
 
 - **Java:** `client.signers()` — `SignerResource: public Signer create(CreateSignerRequest request)`; `client.signers()` — `SignerResource: public Signer create(CreateSignerRequest request, String accountId)`
+- `Signer create(CreateSignerRequest request, String accountId, String idempotencyKey)` sends the optional [creation key](#creation-keys).
 - **HTTP:** `POST /v1/accounts/{accountId}/signers`
 - **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Create a signer in the workspace. An undeliverable e-mail returns `400` with code `InvalidEmail`.
@@ -2275,6 +2312,7 @@ Documented statuses: `200` A page of signers; `401` Missing or invalid credentia
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
 | `accountId` | path | string | yes | Workspace account ID. |
+| `Idempotency-Key` | header | string | no | See [creation keys](#creation-keys). |
 
 Request body: **required**.
 
@@ -2282,7 +2320,7 @@ Request body: **required**.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `full_name` | string | yes | no |  |
+| `full_name` | string | yes | no | Up to 255 characters. |
 | `email` | string (email) | no | no |  |
 | `whatsapp_phone_number` | string | no | no | E.164; normalized on save. |
 | `government_id` | string | no | no | Signer's CPF (11 digits) or CNPJ (14 characters; may be alphanumeric). Formatting is accepted and the value is normalized on save. Required before the signer can use a verification method that identifies them by CPF. |
@@ -2335,14 +2373,15 @@ Documented statuses: `200` The signer; `404` The requested resource does not exi
 
 Request body: **required**.
 
-`application/json`: object{`full_name`: string; `email`: string (email); `whatsapp_phone_number`: string; `government_id`: string}.
+`application/json`: object{`full_name`: string; `email`: string (email); `whatsapp_phone_number`: string; `government_id`: string; `cancel_previous_links`: boolean or null}.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `full_name` | string | no | no |  |
+| `full_name` | string | no | no | Up to 255 characters. |
 | `email` | string (email) | no | no | Can't be changed or cleared while the signer has verified it on an in-flight document, or on a document of an envelope while another of their documents of it is in flight (`400`). |
 | `whatsapp_phone_number` | string | no | no | E.164; normalized on save, and compared after normalizing, so the same number in another format is not a change. Can't be changed or cleared while the signer has verified it on an in-flight document, or on a document of an envelope while another of their documents of it is in flight (`400`). |
 | `government_id` | string | no | no | Signer's CPF (11 digits) or CNPJ (14 characters; may be alphanumeric). Formatting is accepted and the value is normalized on save. |
+| `cancel_previous_links` | boolean or null | no | yes | True, when `email` or `whatsapp_phone_number` changes, replaces the links already sent on that channel that open without a code (`DigitalCertificate` and `IdDocumentFaceMatchBasic`). Nothing is sent: use the resend operation to deliver the new link. Refused (`400`) when the request clears the contact. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [Signer](#schema-signer)}.
 
@@ -2945,7 +2984,7 @@ Documented statuses: `410` The workspace erased the document under retention. `2
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
-| `token` | path | string | yes | The link token. |
+| `token` | path | string | yes | The link token: 64 lowercase hexadecimal characters. |
 
 Request body: none.
 
@@ -3020,6 +3059,9 @@ Documented statuses: `200` KPI series; `400` Invalid month; `401` Missing or inv
 | `accountId` | path | string | yes | Workspace account ID. |
 | `search` | query | string | no | Search term. |
 | `expand` | query | string | no | Comma-separated [usage fields](#schema-tag). Use `ListParams.builder().extra("expand", "in_use,documents_count").build()`. |
+| `sort` | query | string | no | `name`, `created_at` or `updated_at`, prefixed with `-` for descending. |
+| `page` | query | integer | no | Page number. |
+| `per-page` | query | integer | no | Records per page, at most 50. |
 
 Request body: none.
 
@@ -3036,13 +3078,15 @@ Documented statuses: `200` The workspace tags; `401` Missing or invalid credenti
 ### 109. Create tag
 
 - **Java:** `client.tags()` — `TagResource: public Tag create(CreateTagRequest request)`; `client.tags()` — `TagResource: public Tag create(CreateTagRequest request, String accountId)`
+- `Tag create(CreateTagRequest request, String accountId, String idempotencyKey)` sends the optional [creation key](#creation-keys).
 - **HTTP:** `POST /v1/accounts/{accountId}/tags`
 - **Auth:** `X-Api-Key` or OAuth with `documents:write`
-- **Contract notes:** Create a tag in the workspace. Names are unique per workspace (case-insensitive); a collision returns 409.
+- **Contract notes:** Create a tag in the workspace. Names are unique per workspace (ignoring case and accents); a collision returns 409.
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
 | `accountId` | path | string | yes | Workspace account ID. |
+| `Idempotency-Key` | header | string | no | See [creation keys](#creation-keys). |
 
 Request body: **required**.
 
@@ -3061,7 +3105,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Tag](#schema-tag) | no | no |  |
 
-Documented statuses: `200` The created tag; `400` One or more fields failed validation.; `409` A tag with the same name already exists.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `404` The workspace does not exist.
+Documented statuses: `200` The created tag; `400` One or more fields failed validation.; `409` A tag with the same name already exists (no code), or the first request with this key is still running (`IdempotencyKeyInUse`).; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access. `404` The workspace does not exist.
 
 ### 110. Update tag
 
@@ -3134,6 +3178,7 @@ Documented statuses: `200` Tag deleted; `404` The requested resource does not ex
 | `status` | query | string | no | Comma-separated New, Uploading, Uploaded, Processing, Ready or Failed. The first letter may be lowercase. Numbers 0–5 follow that order. Zero alone disables filtering. |
 | `tags` | query | string | no | Comma-separated tag IDs. Results must have all listed tags. |
 | `sort` | query | string | no | `name` or `updated_at`, prefixed with `-` for descending. Default `-updated_at`. |
+| `expand` | query | string | no | `default_document_tags` adds them to each template. |
 | `page` | query | integer | no | Page number. |
 | `per-page` | query | integer | no | Records per page: 20 by default, at most 50; a larger value answers 50 a page. |
 
@@ -3164,13 +3209,15 @@ Documented statuses: `200` A page of templates (default_document_tags omitted in
 
 Request body: **required**.
 
-`application/json`: object{`require_signature_image`: boolean or null; `signers!`: array<object{`role_id!`: string; `sign_as`: string or null; `id`: string; `email`: string; `name`: string; `whatsapp_phone_number`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>; `embedded`: boolean; `step`: integer}>; `editor_fields`: array<object{`field_id!`: string; `value!`: string}>; `name`: string; `message`: string; `expires_at`: string (date-time); `team_id`: string or null, `tags`: array<string>; `max_total_credits`: number}.
+`application/json`: object{`require_signature_image`: boolean or null; `hide_signers`: boolean or null; `hide_signer_count`: boolean or null; `signers!`: array<object{`role_id!`: string; `sign_as`: string or null; `id`: string; `email`: string; `name`: string; `whatsapp_phone_number`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>; `embedded`: boolean; `step`: integer}>; `editor_fields`: array<object{`field_id!`: string; `value!`: string, number or `true`}>; `name`: string; `message`: string; `expires_at`: string (date-time); `team_id`: string or null, `tags`: array<string>; `max_total_credits`: number}.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
 | `signers` | array<object{`role_id!`: string; `sign_as`: string or null; `id`: string; `email`: string; `name`: string; `whatsapp_phone_number`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>; `embedded`: boolean; `step`: integer}> | yes | no | One entry per template role. |
 | `signers[].sign_as` | string or null | no | yes | `TemplateSigner.builder().signAs(...)` sets a [capacity](#signing-behavior) per signing role. Copy receivers ignore it. |
 | `require_signature_image` | boolean or null | no | yes | Apply the [signature image requirement](#signing-behavior) when the assignment is generated. |
+| `hide_signers` | boolean or null | no | yes | Paid plans (`403 PlanRestricted`). True hides the signers, approvers and copy receivers from each signer in messages, signer responses and certified copies. The sender, approvers and copy receivers still see the whole document. Text written in the document is unchanged. Refused with a `DigitalCertificate` signer (`400`). Set at creation only. |
+| `hide_signer_count` | boolean or null | no | yes | Needs `hide_signers: true`. True also hides how many signers there are, including in public verification. Set at creation only. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer verifies no code. |
 | `editor_fields` | array<object{`field_id!`: string; `value!`: string}> | no | no | Values for the fields placed on the template's `Editor` role, baked into the generated document. The `Editor` role takes no `signers` entry: it is filled only through this list. Every field placed on it needs an entry with a non-empty `value` (`400` otherwise); when it has no fields, send nothing. In `signers`, every `Signer` role needs an entry (`400` otherwise), and a `CopyReceiver` role takes an entry only for someone who should receive the certified document; a copy receiver's `verification_method`, `notification_methods` and `step` are ignored. |
 | `name` | string | no | no | Title for the document. Defaults to the template name. |
@@ -3204,13 +3251,16 @@ Documented statuses: `200` The created document; `400` The roles, signers, metho
 
 Request body: **required**.
 
-`application/json`: object{`require_signature_image`: boolean or null; `signers!`: array<object{`role_id!`: string; `sign_as`: string or null; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>}>}.
+`application/json`: object{`require_signature_image`: boolean or null; `hide_signers`: boolean or null; `hide_signer_count`: boolean or null; `signers!`: array<object{`role_id!`: string; `sign_as`: string or null; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>; `embedded`: boolean; `step`: integer}>}.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `signers` | array<object{`role_id!`: string; `sign_as`: string or null; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>}> | yes | no | One entry per template role (editor roles are ignored for cost calculation). |
+| `signers` | array<object{`role_id!`: string; `sign_as`: string or null; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string>; `embedded`: boolean; `step`: integer}> | yes | no | One entry per template role (editor roles are ignored for cost calculation). |
 | `signers[].sign_as` | string or null | no | yes | `TemplateSigner.builder().signAs(...)` sets a [capacity](#signing-behavior) per signing role. Copy receivers ignore it. |
 | `require_signature_image` | boolean or null | no | yes | Accepted and forwarded. Does not affect price or validation. |
+| `hide_signers`, `hide_signer_count` | boolean or null | no | yes | Checked as on creation. They add no cost. |
+| `signers[].embedded` | boolean | no | no | Checked as on creation. Needs the Embed feature. |
+| `signers[].step` | integer | no | no | Positive signing step, checked with the creation rules. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer verifies no code. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [CostEstimate](#schema-costestimate)}.
@@ -3931,6 +3981,7 @@ remain available if the workspace loses the feature.
 |---|---|---|---|---|
 | `List<Team> list(String accountId)` | `GET /v1/accounts/{accountId}/teams` | No body | Array of [Team](#schema-team) by name | 403 |
 | `Team create(String name, String visibility, String accountId)` | `POST /v1/accounts/{accountId}/teams` | `{"name":"Legal","visibility":"sender"}`. Required name, optional visibility | [Team](#schema-team) with no members | 400, 403 |
+| `Team create(String name, String visibility, String accountId, String idempotencyKey)` | `POST /v1/accounts/{accountId}/teams` | Same body, plus the `Idempotency-Key` [header](#creation-keys) | [Team](#schema-team) | 400, 403, 404, 409 |
 | `Team update(String teamId, String name, String visibility, String accountId)` | `PUT /v1/accounts/{accountId}/teams/{teamId}` | `{"name":"Legal","visibility":"team"}`. Send only fields to change, e.g. `{"visibility":"sender"}` | Updated [Team](#schema-team) | 400, 403, 404 |
 | `void delete(String teamId, String accountId)` | `DELETE /v1/accounts/{accountId}/teams/{teamId}` | No body or query | `{"deleted":true}` discarded | 400, 403, 404, 409 if nonempty |
 | `void deleteAndMove(String teamId, String targetTeamId, String accountId)` | `DELETE /v1/accounts/{accountId}/teams/{teamId}?team_id=target` | No body. Use the destination ID or null for `?team_id=` | `{"deleted":true}` discarded | 400, 403, 404, 409 |
@@ -4476,8 +4527,9 @@ A single notification delivery record for a signer channel.
 |---|---|---:|---:|---|
 | `id` | string | no | no |  |
 | `page` | [DocumentPage](#schema-documentpage) or null | no | no |  |
-| `signer` | object | no | no | Signer responsible for this item. |
+| `signer` | object or null | no | yes | Signer responsible for this item. `null` once their contact is deleted. |
 | `field` | object or null | no | yes | Field definition associated with the item. |
+| `field_name` | string or null | no | yes | Name this document gave the field, already used in `field.name`. `null` when it keeps its own. |
 | `display_settings` | any | no | no | Rendering metadata for the item. Collect items use the DisplaySettings schema; virtual and legacy items may return an empty or non-object value. |
 | `value` | any | no | no | Captured value when completed; `null` until then. |
 | `completed` | boolean | no | no |  |
@@ -4504,6 +4556,8 @@ A request for signers to sign a document.
 | `created_at` | string (date-time) | no | no |  |
 | `sender_email` | string or null (email) | no | yes | Email of the user who sent the document; null once that user has deleted their account. |
 | `method` | string enum[virtual, collect] | no | no |  |
+| `hide_signers` | boolean | no | no | True when the signers are hidden from each other. Absent otherwise. |
+| `hide_signer_count` | boolean | no | no | True when the number of signers is hidden too. Absent otherwise. |
 | `expires_at` | string or null (date-time) | no | yes |  |
 | `message` | string or null | no | yes |  |
 | `signers` | array<[AssignmentSigner](#schema-assignmentsigner)> | no | no |  |
@@ -4523,6 +4577,8 @@ An envelope as sent: on creation, and to estimate what creating it would cost.
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend, as on an assignment: refused with `409` and code `CreditCeilingExceeded`, nothing created or charged, when the envelope's total credits are above it. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. The estimate ignores it. minimum: `0`. |
 | `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders for the whole envelope: each unsigned signer receives one for all of their documents still to sign. Omit or send null for none; unsupported values answer `400`, and the free plan answers `403 PlanRestricted`. The estimate validates the field and prices nothing for it. |
 | `require_signature_image` | boolean or null | no | yes | Require a signature image across the envelope, including later additions. Digital certificates are exempt. No extra charge. |
+| `hide_signers` | boolean or null | no | yes | Paid plans (`403 PlanRestricted`). True hides the signers, approvers and copy receivers from each signer in messages, signer responses and certified copies. The sender, approvers and copy receivers still see the whole document. Text written in the document is unchanged. Refused with a `DigitalCertificate` signer (`400`). Applies to every document, including later additions. |
+| `hide_signer_count` | boolean or null | no | yes | Needs `hide_signers: true`. True also hides how many signers there are, including in public verification. Applies to every document, including later additions. |
 | `allow_handoff` | boolean | no | no | Paid plans. Allow one transfer of all eligible pending documents at a single invitation price by a verified non-embedded Email or Whatsapp signer. Defaults to false. See the [workflow](#approvals-handoff-and-signer-replacement). |
 | `signers` | array<object{`id!`: string; `verification_method`: string enum[Email, Whatsapp, DigitalCertificate, IdDocumentFaceMatchBasic, Bypass]; `notification_methods`: array<string enum[Email, Whatsapp, Bypass]>; `embedded`: boolean; `sign_as`: string or null}> | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. minItems: `1`. maxItems: `20`. |
 | `signers[].sign_as` | string or null | no | yes | One [capacity](#signing-behavior) across all documents this signer signs, including later additions. |
@@ -4720,6 +4776,7 @@ An origin allowed to embed the workspace's signing pages.
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
 | `id` | string | no | no | Embed origin ID. |
+| `resource` | string | no | no | `account_embed_origin`, on creation and update. |
 | `origin` | string | no | no | Exact `scheme://host[:port]`. |
 | `created_at` | string (date-time) | no | no |  |
 
@@ -4760,7 +4817,7 @@ A single webhook delivery-history entry.
 |---|---|---:|---:|---|
 | `resource` | string | no | no | Always `activity_dispatching_history` in single-resource responses. |
 | `id` | string | no | no | Dispatch entry ID. |
-| `event` | string | no | no | Event type that triggered the dispatch. |
+| `event` | string or null | no | yes | Event type that triggered the dispatch. `null` when its activity no longer exists. |
 | `activity_id` | integer | no | no | Internal activity ID associated with the dispatch. |
 | `endpoint_id` | string or null | no | yes | ID of the webhook endpoint the delivery was sent to (`null` once that endpoint is deleted). |
 | `endpoint` | string or null | no | yes | URL that received the request. |
@@ -4772,7 +4829,7 @@ A single webhook delivery-history entry.
 | `will_retry` | boolean | no | no | Whether another attempt follows this one. `false` on a delivered entry and on the last attempt of a failed one. |
 | `duration_ms` | integer or null | no | yes | How long the endpoint took to answer or fail, in milliseconds. `null` when no request was sent (a host that does not resolve, an address that is not public) and on entries recorded before it was measured. |
 | `http_status` | integer or null | no | yes | HTTP status returned (null if connection failed). |
-| `response_body` | string or null | no | yes | Endpoint response body, truncated to 2000 chars. |
+| `response_body` | string or null | no | yes | Endpoint response body, cut at 2,000 bytes. `null` unless the requester owns the workspace. |
 | `error` | string or null | no | yes | Delivery error message, if any. |
 | `created_at` | string (date-time) | no | no |  |
 | `updated_at` | string (date-time) | no | no |  |
@@ -4854,8 +4911,8 @@ The verification result for a document looked up by signature hash. When not ver
 | `agreement_code` | string or null | no | yes | Agreement code printed on the document certificate. |
 | `status` | string or null | no | yes |  |
 | `page_count` | string or null | no | yes |  |
-| `signer_count` | string or null | no | yes |  |
-| `completed_count` | integer or null | no | yes |  |
+| `signer_count` | string or null | no | yes | `null` when the document hides how many signers it has. |
+| `completed_count` | integer or null | no | yes | `null` when the document hides how many signers it has. |
 | `completed_at` | string or null (date-time) | no | yes | When the last signature was made. |
 | `certificated_at` | string or null (date-time) | no | yes | When certification was first recorded by the document_ready event. Null when no certification event is available, including some historical documents. |
 | `verified_at` | string (date-time) | no | no | When this check ran (the time of the request). It says nothing about when the document was signed or certified. |
@@ -4873,7 +4930,7 @@ A document activity event.
 | `event` | string | no | no | Event type code. |
 | `message` | string | no | no |  |
 | `payload` | object or array or null | no | yes | `[]` for the events that record nothing (`document_uploaded`, `document_metadata_ready`, `document_prepared`). Otherwise an event-specific snapshot taken when the event happened, with the same keys as the webhook of that event (see **Webhook Payloads**). The common ones: `user_name` (`assignment_created`, `user_rejected_document`); `signer_full_name` (every `signer_*` event and `signature_requested`); `signer_email`, `signer_whatsapp_phone_number` and `notification_method` (`signature_requested`); `reviewer_name` (identity review decisions); `error_message` (`document_processing_failed`). `message` already carries the actor's name, translated, so clients can show it as is. A `*_at` key inside the payload is returned as an ISO 8601 string here, as in every API response, but as a Unix integer in webhook bodies. |
-| `origin` | object{`ip`: string or null; `user-agent`: string} | no | yes | Request origin when available. |
+| `origin` | object{`ip`: string or null; `user-agent`: string; `location`: object{`city`, `region`, `region_code`, `postal_code`, `country`, `continent`, `latitude`, `longitude`, `timezone`, `metro_code`: string}} | no | yes | Request origin when available. `location` holds only the parts that are known. |
 | `created_at` | string (date-time) | no | no |  |
 
 ### Schema: EnvelopeActivity
@@ -5191,6 +5248,8 @@ signer, and assignment requests.
 | `approvers` | `List<ApproverReference>` | optional | Workspace reviewers. All must approve before signing starts. |
 | `allowHandoff` | `Boolean` | optional | Allow eligible signers to transfer once. Defaults to false. |
 | `requireSignatureImage` | `Boolean` | optional | Require a stored signature image for virtual signing. |
+| `hideSigners` | `Boolean` | optional | Hide the signers from each other. Paid plans. |
+| `hideSignerCount` | `Boolean` | optional | Also hide how many there are. Needs `hideSigners(true)`; checked before the upload. |
 | `requireScrollToEnd` | `Boolean` | optional | Require a scroll declaration on the resulting assignment. |
 | `waitForReady` | `boolean` | `true` | Poll before signer and assignment creation. |
 | `expiresAt` | `String` | optional | ISO 8601 date or date-time at least one hour ahead; date-only ends at 23:59 UTC and a date-time without an offset is UTC. |
@@ -5448,6 +5507,8 @@ Request body: **required**, `application/json`. A [Create assignment](#13-create
 | `expires_at` | string or integer or null | no | yes | As in **Create assignment**, an absolute time (ISO 8601 or a Unix time), or null for none; at least two hours after `send_at`, since the request must still have an hour left when it is made. |
 | `reminder` | string enum[daily, weekly] or null | no | yes | Preserved for assignment creation at `send_at`; the same validation and plan restriction apply. |
 | `require_signature_image` | boolean or null | no | yes | Applied when the assignment is created at `send_at`. |
+| `hide_signers` | boolean or null | no | yes | Paid plans (`403 PlanRestricted`). True hides the signers, approvers and copy receivers from each signer in messages, signer responses and certified copies. The sender, approvers and copy receivers still see the whole document. Text written in the document is unchanged. Refused with a `DigitalCertificate` signer (`400`). Set at creation only. |
+| `hide_signer_count` | boolean or null | no | yes | Needs `hide_signers: true`. True also hides how many signers there are, including in public verification. Set at creation only. |
 | `require_scroll_to_end` | boolean or null | no | yes | Preserved for assignment creation at `send_at`. |
 
 Success `200`, `application/json`:
@@ -5481,6 +5542,8 @@ Request body: **required**, `application/json`. A [Create envelope](#47-create-e
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend, as on an assignment: refused with `409` and code `CreditCeilingExceeded`, nothing created or charged, when the envelope's total credits are above it. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. The estimate ignores it. |
 | `reminder` | string enum[daily, weekly] or null | no | yes | Preserved for envelope creation at `send_at`; the same validation and plan restriction apply. |
 | `require_signature_image` | boolean or null | no | yes | Require a signature image across the envelope, including later additions. Digital certificates are exempt. No extra charge. |
+| `hide_signers` | boolean or null | no | yes | Paid plans (`403 PlanRestricted`). True hides the signers, approvers and copy receivers from each signer in messages, signer responses and certified copies. The sender, approvers and copy receivers still see the whole document. Text written in the document is unchanged. Refused with a `DigitalCertificate` signer (`400`). Applies to every document. |
+| `hide_signer_count` | boolean or null | no | yes | Needs `hide_signers: true`. True also hides how many signers there are, including in public verification. Applies to every document. |
 | `allow_handoff` | boolean | no | no | Paid plans. Allow one transfer of all eligible pending documents at a single invitation price by a verified non-embedded Email or Whatsapp signer. Defaults to false. See the [workflow](#approvals-handoff-and-signer-replacement). |
 | `signers` | array&lt;object&gt; | yes | no | Every signer of the envelope, once, by id: up to 20. They all sign at once: an envelope takes no `step`. |
 | `signers[].id` | string | yes | no | An existing signer's ID. |
@@ -5604,7 +5667,7 @@ Success `200`, `application/json`:
 
 Documented statuses: `200` Automatic reminders stopped; `400` The signer's step has not started yet, or the access code is missing; `401` No request has this access code; `410` The access code closed more than 30 minutes after the signer finished; `500` Unexpected server error.
 
-### ScheduledSend
+### Schema: ScheduledSend
 
 <a id="schema-scheduledsend"></a>
 
@@ -5626,6 +5689,8 @@ Documented statuses: `200` Automatic reminders stopped; `400` The signer's step 
 ### Signing behavior
 
 - Use `requireSignatureImage(true)` when creating a virtual assignment, template document or envelope, including scheduled sends and the upload helper. The SDK omits a null value and preserves false. An existing signature image counts. Otherwise the signer must [upload an image](#98-upload-signature-image) before signing. Collect already requires an image, and DigitalCertificate signers never need one. The flag can only be set at creation.
+- Use `hideSigners(true)` on paid plans so signers cannot see each other, and `hideSignerCount(true)` with it to hide how many there are. Both work on assignments, template documents, envelopes, scheduled sends and the upload helper, but not with a `DigitalCertificate` signer.
+- In `collect`, set `field_name` and `field_required` on a placed field to rename it or change whether it is required on that document. The workspace definition keeps its own values. Read the new name with `AssignmentItem.getFieldName()`.
 - Cancellation, expiration or rejection does not notify signers still waiting for approval or an earlier step. For failed signature request emails, set `SignerEmailFailed` in personal email preferences or workspace policy. Push preferences reject this key.
 
 - Set `sign_as` on assignment and envelope signers or template roles, including estimates and scheduled requests. Omission defaults to `Sign`. Read the certificate capacities with `assignments().signerCapacities(documentId)`.

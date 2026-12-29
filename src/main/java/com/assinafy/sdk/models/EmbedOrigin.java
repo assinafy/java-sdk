@@ -11,6 +11,18 @@ public class EmbedOrigin {
     /** Creates an empty response. */
     public EmbedOrigin() {}
 
+    @JsonProperty("resource")
+    private String resource;
+
+    /** {@return the resource type after creating or updating an origin, otherwise null} */
+    public String getResource() { return resource; }
+
+    /**
+     * Sets {@code resource}.
+     * @param value the resource type after creating or updating an origin, otherwise null
+     */
+    public void setResource(String value) { resource = value; }
+
     @JsonProperty("id")
     private String id;
 

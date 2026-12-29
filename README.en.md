@@ -15,11 +15,11 @@ The [reference](docs/API_REFERENCE.md) covers each route, request, response and 
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.14.0</version>
+  <version>2.15.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.14.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.15.0")`.
 
 ## Complete signing flow
 
@@ -98,7 +98,7 @@ Each signer accepts at most one channel. `step` defines a contiguous order start
 the same step sign in parallel. An empty or omitted list can trigger automatic channel selection.
 `requireScrollToEnd(true)` asks the signer to scroll through the document. `requireSignatureImage(true)`
 requires a stored signature image for virtual signing except with a digital certificate. See
-[signing rules](docs/API_REFERENCE.md#signing-behavior) for custom pages and `SignatureMissing`.
+[signing rules](docs/API_REFERENCE.md#signing-behavior) for custom pages and `SignatureMissing`. On paid plans, `hideSigners(true)` hides signers from each other and `hideSignerCount(true)` also hides how many there are.
 
 Biometrics require consent before `startIdentityVerification(accessCode, true)`. Do not log, store in
 browser storage, or alter the capture URL fragment. Evidence exists only during review and must not
@@ -116,8 +116,8 @@ its own signature, status and artifacts. Estimate with `envelopes().estimateCost
 `maxTotalCredits` to cap the charge, and persist an idempotency key for creation.
 For direct assignments use `assignments().create(documentId, request, key)`. Save the key before sending.
 Retry with the same document and key to recover the assignment without a second invitation or charge.
-OAuth needs both `documents:read` and `documents:write` for this. Never repeat the entire upload to retry.
-Template creation accepts its own key via `documents().createFromTemplate(..., accountId, key)`.
+OAuth needs both `documents:read` and `documents:write` for this. Repeat an upload only with the key it was first sent with.
+Template documents, uploads, signers, fields, tags, teams and workspaces accept their own [creation keys](docs/API_REFERENCE.md#creation-keys).
 
 For an iframe, register its origin with `embed().addOrigin(...)`, select `embedded(true)` on an
 Email, Whatsapp or Bypass signer, then call `embed().createSession(documentId, assignmentId, signerId)`.

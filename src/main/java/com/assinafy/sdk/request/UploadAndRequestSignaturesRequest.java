@@ -7,6 +7,28 @@ import java.util.Map;
  * Request payload for uploading a document and requesting signatures.
  */
 public class UploadAndRequestSignaturesRequest {
+    private Boolean hideSigners;
+
+    /** {@return whether signers are hidden from each other on a paid plan, or null to omit} */
+    public Boolean getHideSigners() { return hideSigners; }
+
+    /**
+     * Sets {@code hide_signers}. Not available with a digital certificate signer.
+     * @param value whether signers are hidden from each other on a paid plan, or null to omit
+     */
+    public void setHideSigners(Boolean value) { hideSigners = value; }
+
+    private Boolean hideSignerCount;
+
+    /** {@return whether signers are also not told how many they are, or null to omit; true requires hidden signers} */
+    public Boolean getHideSignerCount() { return hideSignerCount; }
+
+    /**
+     * Sets {@code hide_signer_count}. Not available with a digital certificate signer.
+     * @param value whether signers are also not told how many they are, or null to omit; true requires hidden signers
+     */
+    public void setHideSignerCount(Boolean value) { hideSignerCount = value; }
+
     private Boolean requireSignatureImage;
 
     /** {@return whether a stored signature image is required, or null to omit the option} */
@@ -344,6 +366,20 @@ public class UploadAndRequestSignaturesRequest {
      */
     public static final class Builder {
         private final UploadAndRequestSignaturesRequest req = new UploadAndRequestSignaturesRequest();
+
+        /**
+         * Sets {@code hide_signers}. Not available with a digital certificate signer.
+         * @param value whether signers are hidden from each other on a paid plan, or null to omit
+         * @return this builder
+         */
+        public Builder hideSigners(Boolean value) { req.setHideSigners(value); return this; }
+
+        /**
+         * Sets {@code hide_signer_count}. Not available with a digital certificate signer.
+         * @param value whether signers are also not told how many they are, or null to omit; true requires hidden signers
+         * @return this builder
+         */
+        public Builder hideSignerCount(Boolean value) { req.setHideSignerCount(value); return this; }
 
         /**
          * Requires a signature image for virtual signing, except with a digital certificate.

@@ -316,7 +316,7 @@ class DocumentResourceExtraTest {
                 .isEqualTo("/accounts/acc/templates/tmpl/documents/estimate-cost");
         assertThat(cost).containsKey("total_credits");
         assertThat(http.lastCaptured().getJsonBody()).contains("\"role_id\":\"r1\"")
-                .doesNotContain("\"id\"").doesNotContain("step").doesNotContain("name");
+                .contains("\"step\":2").doesNotContain("\"id\"").doesNotContain("name");
     }
 
     @Test
@@ -518,7 +518,8 @@ class DocumentResourceExtraTest {
                 Map.of("field_id", 7, "value", "Acme"),
                 Map.of("field_id", "f1"),
                 Map.of("field_id", "f1", "value", ""),
-                Map.of("field_id", "f1", "value", 12));
+                Map.of("field_id", "f1", "value", false),
+                Map.of("field_id", "f1", "value", List.of("Acme")));
         for (Object field : invalid) {
             assertThatThrownBy(() -> documents.createFromTemplate("tmpl", CreateDocumentFromTemplateRequest.builder()
                     .signers(List.of(TemplateSigner.builder().roleId("r1").id("s1").build()))
@@ -531,8 +532,9 @@ class DocumentResourceExtraTest {
         http.enqueue(200, "{\"status\":200,\"data\":{\"id\":\"d1\"}}");
         documents.createFromTemplate("tmpl", CreateDocumentFromTemplateRequest.builder()
                 .signers(List.of(TemplateSigner.builder().roleId("r1").id("s1").build()))
-                .editorFields(List.<Object>of(Map.of("field_id", "f1", "value", "Acme"))).build());
-        assertThat(http.lastCaptured().getJsonBody())
-                .contains("\"editor_fields\":[{", "\"field_id\":\"f1\"", "\"value\":\"Acme\"");
+                .editorFields(List.<Object>of(Map.of("field_id", "f1", "value", "Acme"),
+                        Map.of("field_id", "f2", "value", 12), Map.of("field_id", "f3", "value", true))).build());
+        assertThat(http.lastCaptured().getJsonBody()).contains("\"editor_fields\":[{", "\"field_id\":\"f1\"",
+                "\"value\":\"Acme\"", "\"value\":12", "\"value\":true");
     }
 }

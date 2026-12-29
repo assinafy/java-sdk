@@ -15,11 +15,11 @@ A [referência](docs/API_REFERENCE.md) detalha rotas, campos, respostas e erros.
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.14.0</version>
+  <version>2.15.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.14.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.15.0")`.
 
 ## Fluxo completo de assinatura
 
@@ -97,7 +97,7 @@ Passe IDs de signatários do workspace a `copyReceivers(...)` para enviar cópia
 Cada signatário aceita no máximo um canal. `step` define ordem contígua a partir de 1; signatários
 no mesmo passo assinam em paralelo. Uma lista vazia ou omitida permite a seleção automática do canal.
 `requireScrollToEnd(true)` exige rolagem até o fim. `requireSignatureImage(true)` exige uma imagem de
-assinatura salva no modo virtual, exceto com certificado digital. Consulte as [regras de assinatura](docs/API_REFERENCE.md#signing-behavior) para páginas próprias e o erro `SignatureMissing`.
+assinatura salva no modo virtual, exceto com certificado digital. Consulte as [regras de assinatura](docs/API_REFERENCE.md#signing-behavior) para páginas próprias e o erro `SignatureMissing`. Em planos pagos, `hideSigners(true)` oculta os signatários uns dos outros e `hideSignerCount(true)` oculta também quantos são.
 
 Biometria exige consentimento antes de `startIdentityVerification(accessCode, true)`. Não registre,
 armazene no navegador nem altere o fragmento da URL de captura. Evidências existem somente durante
@@ -114,8 +114,8 @@ status `certificated` antes do download. Os fluxos completos e payloads estão n
 mantém assinatura, status e artefatos próprios. Estime com `envelopes().estimateCost(...)`, use
 `maxTotalCredits` para limitar a cobrança e persista uma chave de idempotência para a criação.
 Salve a chave antes de chamar `assignments().create(documentId, request, key)`. Se perder a resposta, repita com o mesmo documento e a mesma chave para evitar novo convite ou cobrança.
-Com OAuth, peça `documents:read` e `documents:write`. Não repita o upload.
-Para templates, use uma chave própria em `documents().createFromTemplate(..., accountId, key)`.
+Com OAuth, peça `documents:read` e `documents:write`. Só repita um upload com a mesma chave do primeiro envio.
+Documentos de template, uploads, signatários, campos, tags, equipes e workspaces aceitam suas próprias [chaves de criação](docs/API_REFERENCE.md#creation-keys).
 
 Para iframe, registre a origem com `embed().addOrigin(...)`, selecione `embedded(true)` no signatário
 Email, Whatsapp ou Bypass e crie uma sessão com `embed().createSession(documentId, assignmentId, signerId)`.

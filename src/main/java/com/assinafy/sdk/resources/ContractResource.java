@@ -530,11 +530,8 @@ public class ContractResource extends BaseResource {
         if (currency != null && (!(currency instanceof String text) || !CURRENCY.matcher(text).matches())) {
             throw new ValidationException("Contract currency must be a three-letter code or null");
         }
-        LocalDate start = validateDateValue(fields.get("start_date"), "start_date");
-        LocalDate end = validateDateValue(fields.get("end_date"), "end_date");
-        if (start != null && end != null && end.isBefore(start)) {
-            throw new ValidationException("Contract end_date must be on or after start_date");
-        }
+        validateDateValue(fields.get("start_date"), "start_date");
+        validateDateValue(fields.get("end_date"), "end_date");
         validateRange(fields.get("renewal_term_months"), "renewal_term_months", 1, 600);
         validateRange(fields.get("notice_period_days"), "notice_period_days", 0, 3650);
         validateNullableNonblank(fields, "owner_id");
@@ -550,7 +547,7 @@ public class ContractResource extends BaseResource {
                 }
             }
         }
-        validateOptionalTimestamp(fields, "updated_at", true);
+        validateOptionalTimestamp(fields, "updated_at");
     }
 
     private static void validateRenewRequest(Map<String, Object> fields) {
@@ -565,12 +562,12 @@ public class ContractResource extends BaseResource {
         if (endDate == null && term == null) {
             throw new ValidationException("Contract renewal requires term or a nonnull end_date");
         }
-        validateOptionalTimestamp(fields, "updated_at", false);
+        validateOptionalTimestamp(fields, "updated_at");
     }
 
     private static void validateTerminateRequest(Map<String, Object> fields) {
         validateNullableText(fields, "reason", 500);
-        validateOptionalTimestamp(fields, "updated_at", false);
+        validateOptionalTimestamp(fields, "updated_at");
     }
 
     private static void validateEnum(Map<String, Object> fields, String key, Set<String> allowed) {
@@ -626,11 +623,9 @@ public class ContractResource extends BaseResource {
         }
     }
 
-    private static void validateOptionalTimestamp(
-            Map<String, Object> fields, String key, boolean nullable) {
-        if (!fields.containsKey(key)) return;
+    private static void validateOptionalTimestamp(Map<String, Object> fields, String key) {
         Object value = fields.get(key);
-        if (value == null && nullable) return;
+        if (value == null) return;
         if (!(value instanceof String text)) {
             throw new ValidationException(key + " must be an ISO-8601 timestamp with an offset");
         }

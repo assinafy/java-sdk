@@ -129,7 +129,24 @@ public class FieldResource extends BaseResource {
      * @return the created field definition
      */
     public FieldDefinition create(CreateFieldRequest request, String accountId) {
+        return create(request, accountId, null);
+    }
+
+    /**
+     * Creates a field definition with a key that makes a retry return the first one.
+     * See {@link #create(CreateFieldRequest, String)} for the payload and failures. The key is sent as
+     * {@code Idempotency-Key} and belongs to this user or app, workspace and route. A repeat
+     * ignores the body. 404 means the field definition was deleted; 409 {@code IdempotencyKeyInUse} means the
+     * first request is still running. An OAuth token without {@code documents:read} makes the API ignore the key.
+     * @param request field definition to create
+     * @param accountId explicit account ID, or null for the default
+     * @param idempotencyKey new key per intended field definition, or null to omit it
+     * @return the created field definition, or its current state on a repeat request
+     * @throws ValidationException for invalid input or a blank or nonprintable key
+     */
+    public FieldDefinition create(CreateFieldRequest request, String accountId, String idempotencyKey) {
         String id = pathSegment(accountId(accountId), "Account ID");
+        SigningRules.validateIdempotencyKey(idempotencyKey);
         if (request == null) throw new ValidationException("Field definition is required");
         requireId(request.getType(), "Field type");
         requireText(request.getName(), "Field name", 255);
@@ -139,7 +156,7 @@ public class FieldResource extends BaseResource {
         validateField(request.getType(), request.getRegex(), request.getChoices(), request.getDisplay());
         String body = serialise(request);
         return call("Failed to create field definition",
-                () -> http.post("/accounts/" + id + "/fields", body),
+                () -> http.post("/accounts/" + id + "/fields", body, idempotencyKey),
                 FieldDefinition.class);
     }
 

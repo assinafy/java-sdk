@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-29
+
+### Added
+
+- Hide signers from each other with `hideSigners(true)`, and how many there are with
+  `hideSignerCount(true)`, on assignments, template documents, envelopes, scheduled sends,
+  estimates and the upload workflow. Requires a paid plan.
+- Rename a placed field or change whether it is required on one document with `field_name` and
+  `field_required` in `entries`. Read the name with `AssignmentItem.getFieldName()`.
+- Pass an idempotency key when creating workspaces, documents by upload, signers, fields, tags
+  and teams. Repeating a request with its key returns the item it created.
+- Replace signing links already sent to an old contact with `cancelPreviousLinks(true)` on signer updates.
+- Read tag usage with `documents().listTags(documentId, accountId, params)`, activity locations
+  with `ActivityOrigin.getLocation()`, and `getPageCount()` and `getCreatedBy()` on public documents.
+- Upload WebP logos, and clear a workspace color by passing an empty string.
+
+### Changed
+
+- Assignment estimates accept steps with gaps and `collect` without entries.
+- Template estimates send `embedded` and `step`, so they return the same refusals as creation.
+- Template editor fields accept numbers and `true` as well as text.
+- Signer and workspace names are limited to 255 characters and email addresses to 254 before sending.
+
+### Fixed
+
+- Contract amendments may set an end date without the SDK comparing it to the start date.
+- Contract renewal and termination accept a null `updatedAt`.
+- GIF logos and malformed certified-copy tokens are refused before sending, as the API never accepts them.
+
+**Migration:** convert GIF logos to PNG, JPEG or WebP. Pass certified-copy tokens exactly as they
+appear in the link (64 lowercase hexadecimal characters). A template estimate with `embedded(true)`
+now requires the Embed feature. A custom `ApiHttpClient` must override the new `postMultipart`
+overload to accept upload keys.
+
 ## [2.14.0] - 2026-12-24
 
 ### Added

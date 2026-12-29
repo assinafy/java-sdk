@@ -39,7 +39,8 @@ public class PublicDocumentResource extends BaseResource {
 
     /**
      * {@code GET /public/documents/{documentId}} — basic info about a document, no auth required.
-     * Returns the same document shape as {@link DocumentResource#details(String)}.
+     * Only {@code resource}, {@code id}, {@code name}, {@code page_count} and {@code created_by}
+     * (who sent it, or the workspace) are returned; every other {@link Document} field is null.
      *
      * <p><strong>HTTP:</strong> <code>GET /v1/public/documents/{documentId}</code>.
      * <strong>Authentication:</strong> Public (no SDK credential).</p>
@@ -55,35 +56,9 @@ public class PublicDocumentResource extends BaseResource {
      *   "data": {
      *     "resource": "document",
      *     "id": "615601fab04c0a3147bb1246",
-     *     "account_id": "d199996981dbd199996981db",
-     *     "template_id": null,
      *     "name": "document.pdf",
-     *     "status": "metadata_ready",
-     *     "artifacts": {
-     *       "original": "https://api.assinafy.com.br/v1/documents/doc1/download/original"
-     *     },
-     *     "is_closed": false,
-     *     "signing_url": "https://api.assinafy.com.br/v1/sign/doc1",
-     *     "decline_reason": null,
-     *     "declined_by": null,
-     *     "tags": [
-     *       {
-     *         "id": "id_example",
-     *         "name": "name_example"
-     *       }
-     *     ],
-     *     "assignment": null,
-     *     "pages": [
-     *       {
-     *         "id": "615601faf166d6d1d8e7dc30",
-     *         "number": 1,
-     *         "height": 2100,
-     *         "width": 1275,
-     *         "download_url": "https://api.assinafy.com.br/v1/documents/doc1/pages/1a/download"
-     *       }
-     *     ],
-     *     "created_at": "2026-06-03T03:54:16Z",
-     *     "updated_at": "2026-06-03T03:54:16Z"
+     *     "page_count": "3",
+     *     "created_by": "Jane Doe"
      *   }
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.

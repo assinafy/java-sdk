@@ -248,9 +248,7 @@ class AssignmentResourceTest {
         assertThatThrownBy(() -> AssignmentResource.buildAssignmentPayload(collect, false))
                 .isInstanceOf(ValidationException.class)
                 .hasMessageContaining("entry");
-        assertThatThrownBy(() -> AssignmentResource.buildAssignmentPayload(collect, true))
-                .isInstanceOf(ValidationException.class)
-                .hasMessageContaining("entry");
+        assertThat(AssignmentResource.buildAssignmentPayload(collect, true)).containsOnlyKeys("method", "signers");
         assertThatThrownBy(() -> AssignmentResource.buildAssignmentPayload(virtualEstimate, true))
                 .isInstanceOf(ValidationException.class)
                 .hasMessageContaining("signer");

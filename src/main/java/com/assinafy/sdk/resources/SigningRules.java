@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Signer rules shared by assignments, envelopes, scheduled sends and template documents: the
@@ -82,6 +83,29 @@ final class SigningRules {
         }
     }
 
+    static void putHiddenSigners(Map<String, Object> body, Boolean hide, Boolean hideCount,
+                                 Stream<String> verificationMethods) {
+        if (Boolean.TRUE.equals(hideCount) && !Boolean.TRUE.equals(hide)) {
+            throw new ValidationException("hide_signer_count requires hide_signers: true");
+        }
+        if (Boolean.TRUE.equals(hide) && verificationMethods.anyMatch(DIGITAL_CERTIFICATE::equals)) {
+            throw new ValidationException("hide_signers cannot be combined with a DigitalCertificate signer");
+        }
+        if (hide != null) body.put("hide_signers", hide);
+        if (hideCount != null) body.put("hide_signer_count", hideCount);
+    }
+
+    private static void validateFieldOverrides(Map<?, ?> field) {
+        Object name = field.get("field_name");
+        if (name != null && (!(name instanceof String text) || text.codePointCount(0, text.length()) > 255)) {
+            throw new ValidationException("field_name must be text of at most 255 characters or null");
+        }
+        Object required = field.get("field_required");
+        if (required != null && !(required instanceof Boolean)) {
+            throw new ValidationException("field_required must be a boolean or null");
+        }
+    }
+
     static int validateEntries(List<Object> entries, Set<String> signerIds, boolean inferSigners,
                                Set<String> approvers) {
         if (entries == null || entries.isEmpty()) throw new ValidationException("Collect assignments require entries");
@@ -105,6 +129,7 @@ final class SigningRules {
                         throw new ValidationException("Invalid field geometry: " + key);
                     }
                 }
+                validateFieldOverrides(field);
                 checkSignerRole(signerId, approvers);
                 placed.add(signerId);
                 count++;
@@ -163,15 +188,24 @@ final class SigningRules {
             pairs.put(id, Set.of(first.getSignAs(), signer.getSignAs()));
         }
         validateDigitalCertificateMethod(method, distinct);
-        validateSigningOrder(distinct);
+        validateSigningOrder(distinct, estimate);
         if (AssignmentMethod.COLLECT.getValue().equals(method)) {
             if (!estimate) {
                 var ids = new HashSet<String>();
                 for (var signer : distinct) ids.add(signer.getId());
                 validateEntries(entries, ids, true, approvers);
             }
-            if (!pairs.isEmpty()) validateCapacityFields(entries, pairs);
+            if (estimate) validateEstimateFields(entries == null ? List.of() : entries, pairs);
+            else if (!pairs.isEmpty()) validateCapacityFields(entries, pairs);
         }
+    }
+
+    private static void validateEstimateFields(List<Object> entries, Map<String, Set<String>> pairs) {
+        for (Object entry : entries) {
+            if (!(entry instanceof Map<?, ?> page) || !(page.get("fields") instanceof List<?> fields)) continue;
+            for (Object item : fields) if (item instanceof Map<?, ?> field) validateFieldOverrides(field);
+        }
+        if (!pairs.isEmpty()) validateCapacityFields(entries, pairs);
     }
 
     private static void validateCapacityFields(List<Object> entries, Map<String, Set<String>> pairs) {
@@ -240,12 +274,13 @@ final class SigningRules {
     /**
      * Validate an assignment's signing order: either every signer supplies a step or none does,
      * the supplied steps are contiguous from 1, and a digital-certificate signer is alone in its
-     * step.
+     * step. An estimate checks only the last rule, as the API does.
      *
      * @param signers one entry per signer, in request order
+     * @param estimate whether the signers are only being priced
      * @throws ValidationException if the signing order is invalid
      */
-    private static void validateSigningOrder(List<SignerReference> signers) {
+    private static void validateSigningOrder(List<SignerReference> signers, boolean estimate) {
         boolean anyStep = false;
         boolean missingStep = false;
         Set<Integer> steps = new HashSet<>();
@@ -257,10 +292,10 @@ final class SigningRules {
             signersPerStep.merge(step != null ? step : 1, 1, Integer::sum);
             if (step != null) steps.add(step);
         }
-        if (anyStep && missingStep) {
+        if (!estimate && anyStep && missingStep) {
             throw new ValidationException("Every signer must provide a step when signing order is used");
         }
-        for (int step = 1; step <= steps.size(); step++) {
+        for (int step = 1; !estimate && step <= steps.size(); step++) {
             if (!steps.contains(step)) {
                 throw new ValidationException("Signer steps must be contiguous starting at 1");
             }

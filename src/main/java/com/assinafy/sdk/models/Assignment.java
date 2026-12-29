@@ -11,6 +11,30 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Assignment {
 
+    @JsonProperty("hide_signers")
+    private Boolean hideSigners;
+
+    /** {@return true when the signers are hidden from each other, otherwise null} */
+    public Boolean getHideSigners() { return hideSigners; }
+
+    /**
+     * Sets {@code hide_signers}.
+     * @param value true when the signers are hidden from each other, otherwise null
+     */
+    public void setHideSigners(Boolean value) { hideSigners = value; }
+
+    @JsonProperty("hide_signer_count")
+    private Boolean hideSignerCount;
+
+    /** {@return true when signers are not told how many they are, otherwise null} */
+    public Boolean getHideSignerCount() { return hideSignerCount; }
+
+    /**
+     * Sets {@code hide_signer_count}.
+     * @param value true when signers are not told how many they are, otherwise null
+     */
+    public void setHideSignerCount(Boolean value) { hideSignerCount = value; }
+
     @JsonProperty("resource")
     private String resource;
 

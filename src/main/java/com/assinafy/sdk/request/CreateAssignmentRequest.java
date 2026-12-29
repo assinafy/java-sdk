@@ -11,6 +11,30 @@ import java.util.List;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class CreateAssignmentRequest {
+    @JsonProperty("hide_signers")
+    private Boolean hideSigners;
+
+    /** {@return whether signers are hidden from each other on a paid plan, or null to omit} */
+    public Boolean getHideSigners() { return hideSigners; }
+
+    /**
+     * Sets {@code hide_signers}. Not available with a digital certificate signer.
+     * @param value whether signers are hidden from each other on a paid plan, or null to omit
+     */
+    public void setHideSigners(Boolean value) { hideSigners = value; }
+
+    @JsonProperty("hide_signer_count")
+    private Boolean hideSignerCount;
+
+    /** {@return whether signers are also not told how many they are, or null to omit; true requires hidden signers} */
+    public Boolean getHideSignerCount() { return hideSignerCount; }
+
+    /**
+     * Sets {@code hide_signer_count}. Not available with a digital certificate signer.
+     * @param value whether signers are also not told how many they are, or null to omit; true requires hidden signers
+     */
+    public void setHideSignerCount(Boolean value) { hideSignerCount = value; }
+
     @JsonProperty("require_signature_image")
     private Boolean requireSignatureImage;
 
@@ -205,6 +229,20 @@ public class CreateAssignmentRequest {
         private final CreateAssignmentRequest req = new CreateAssignmentRequest();
 
         /**
+         * Sets {@code hide_signers}. Not available with a digital certificate signer.
+         * @param value whether signers are hidden from each other on a paid plan, or null to omit
+         * @return this builder
+         */
+        public Builder hideSigners(Boolean value) { req.setHideSigners(value); return this; }
+
+        /**
+         * Sets {@code hide_signer_count}. Not available with a digital certificate signer.
+         * @param value whether signers are also not told how many they are, or null to omit; true requires hidden signers
+         * @return this builder
+         */
+        public Builder hideSignerCount(Boolean value) { req.setHideSignerCount(value); return this; }
+
+        /**
          * Requires a signature image for virtual signing, except with a digital certificate.
          * @param value true to require an image, false for normal signing, or null to omit
          * @return this builder
@@ -272,6 +310,9 @@ public class CreateAssignmentRequest {
         /**
          * Sets collect placements. Every page needs page_id and fields. Each field needs
          * signer_id, field_id and display_settings with left, top, width, height and fontSize.
+         * Optional field_name (text up to 255 characters without HTML) and field_required
+         * (boolean) change the field on this document only; null keeps its definition.
+         * Signature, initial and signatureDate fields ignore both.
          *
          * @param entries the entries
          * @return this builder

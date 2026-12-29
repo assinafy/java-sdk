@@ -193,7 +193,6 @@ class ContractResourceTest {
                 SetContractRequest.builder().status("closed").build(),
                 SetContractRequest.builder().currency("REAL").build(),
                 SetContractRequest.builder().value(new BigDecimal("1.001")).build(),
-                SetContractRequest.builder().startDate("2027-01-02").endDate("2027-01-01").build(),
                 SetContractRequest.builder().renewalTermMonths(0).build(),
                 SetContractRequest.builder().metadata(Map.of("bad key", "value")).build(),
                 SetContractRequest.builder().externalReferences(List.of(
@@ -203,6 +202,19 @@ class ContractResourceTest {
                 assertThatThrownBy(() -> contracts.set("d1", request))
                         .isInstanceOf(ValidationException.class));
         assertThat(http.capturedCount()).isZero();
+    }
+
+    @Test
+    void forwardsAmendmentDatesAndNullPreconditions() {
+        for (int i = 0; i < 3; i++) http.enqueue(200, rootResponse("active", 1));
+
+        contracts.set("d1", SetContractRequest.builder().parentDocumentId("p").relationType("amendment")
+                .startDate("2027-02-01").endDate("2027-01-01").build());
+        assertThat(http.lastCaptured().getJsonBody()).contains("\"start_date\":\"2027-02-01\"", "\"end_date\":\"2027-01-01\"");
+        contracts.renew("d1", RenewContractRequest.builder().term(1).updatedAt(null).build());
+        assertThat(http.lastCaptured().getJsonBody()).isEqualTo("{\"term\":1,\"updated_at\":null}");
+        contracts.terminate("d1", TerminateContractRequest.builder().updatedAt(null).build());
+        assertThat(http.lastCaptured().getJsonBody()).isEqualTo("{\"updated_at\":null}");
     }
 
     @Test

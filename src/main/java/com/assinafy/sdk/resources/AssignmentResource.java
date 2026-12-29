@@ -203,6 +203,13 @@ public class AssignmentResource extends BaseResource {
      * values and identical delivery, step and embedding settings. Each collect field for them
      * needs one of those capacities and both must appear. They sign and are priced once.
      * {@code require_scroll_to_end} requires a scroll declaration when signing.
+     * On paid plans, {@code hide_signers: true} hides the signers from each other in messages,
+     * signer responses and certified copies. {@code hide_signer_count: true} also hides how many
+     * there are and needs {@code hide_signers: true}. Neither accepts a {@code DigitalCertificate}
+     * signer. The sender, approvers and copy receivers still see everything.
+     * A placed field may carry {@code field_name} (up to 255 characters) and
+     * {@code field_required} to rename it or change whether it is required on this document only.
+     * Signature, initial and signing-date fields ignore both.
      * With {@code require_signature_image: true}, virtual signers need an existing or new
      * signature image before signing. Collect already requires one. Certificate signers are exempt.
      * On paid plans, distinct {@code approvers} verify by Email (default) or Whatsapp and all
@@ -241,6 +248,8 @@ public class AssignmentResource extends BaseResource {
      *         {
      *           "signer_id": "615605f50e968054a5b7c9b8",
      *           "field_id": "field_id_example",
+     *           "field_name": "Job title",
+     *           "field_required": false,
      *           "display_settings": {
      *             "left": 69,
      *             "top": 282,
@@ -261,6 +270,8 @@ public class AssignmentResource extends BaseResource {
      *   ],
      *   "require_scroll_to_end": true,
      *   "require_signature_image": true,
+     *   "hide_signers": true,
+     *   "hide_signer_count": false,
      *   "reminder": "weekly",
      *   "max_total_credits": 1.5
      * }</pre>
@@ -396,7 +407,9 @@ public class AssignmentResource extends BaseResource {
      * one signer ID) and {@code allow_handoff} as on creation, plus {@code method}, {@code signers} and
      * {@code entries}; optional signer IDs, steps and embedded flags are preserved, and unset
      * fields are omitted. Every estimate requires at least one signer, because the API prices per
-     * signer in both modes. A collect estimate requires nonempty entries. For one contact in two
+     * signer in both modes. Entries are optional, and steps may be mixed or have gaps, but a
+     * digital-certificate signer still needs its own step. {@code hide_signers} and
+     * {@code hide_signer_count} are checked as on creation and add no cost. For one contact in two
      * capacities, supply a field for each capacity with matching {@code sign_as} and a text or
      * numeric {@code signer_id}. Returns a
      * cost breakdown map ({@code credits},
@@ -425,7 +438,9 @@ public class AssignmentResource extends BaseResource {
      *         "Whatsapp"
      *       ]
      *     }
-     *   ]
+     *   ],
+     *   "hide_signers": true,
+     *   "hide_signer_count": false
      * }</pre>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
@@ -1462,7 +1477,7 @@ public class AssignmentResource extends BaseResource {
                     ? "At least one signer is required for a cost estimate"
                     : "At least one signer is required");
         }
-        if (COLLECT.equals(method)
+        if (!estimate && COLLECT.equals(method)
                 && (request.getEntries() == null || request.getEntries().isEmpty())) {
             throw new ValidationException("At least one entry is required for a collect assignment");
         }
@@ -1479,6 +1494,8 @@ public class AssignmentResource extends BaseResource {
         if (request.getApprovers() != null) body.put("approvers", request.getApprovers());
         if (request.getAllowHandoff() != null) body.put("allow_handoff", request.getAllowHandoff());
         if (request.getEntries() != null) body.put("entries", request.getEntries());
+        SigningRules.putHiddenSigners(body, request.getHideSigners(), request.getHideSignerCount(),
+                signers.stream().map(SignerReference::getVerificationMethod));
         if (!estimate) {
             requireExpiration(request.getExpiresAt());
             SigningRules.validateCreditCeiling(request.getMaxTotalCredits());

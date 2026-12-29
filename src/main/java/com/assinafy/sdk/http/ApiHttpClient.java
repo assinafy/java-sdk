@@ -82,6 +82,26 @@ public interface ApiHttpClient {
     }
 
     /**
+     * Uploads a document with an optional team and idempotency key. Custom transports must
+     * override this method to support keys; the default never silently drops a key.
+     * @param path relative API path
+     * @param fileName file name reported in the multipart upload
+     * @param fileData document bytes
+     * @param name document name; null uses the file name
+     * @param metadata optional serialized metadata field
+     * @param teamId destination team, or null for the whole workspace
+     * @param idempotencyKey case-sensitive key, or null for an ordinary upload
+     * @return raw response
+     * @throws IOException on transport failure
+     * @throws UnsupportedOperationException if a custom transport does not support keys or teams
+     */
+    default HttpRawResponse postMultipart(String path, String fileName, byte[] fileData, String name,
+                                          String metadata, String teamId, String idempotencyKey) throws IOException {
+        if (idempotencyKey != null) throw new UnsupportedOperationException("Transport does not support idempotency keys");
+        return postMultipart(path, fileName, fileData, name, metadata, teamId);
+    }
+
+    /**
      * Upload one file as multipart form data.
      *
      * @param path relative request path

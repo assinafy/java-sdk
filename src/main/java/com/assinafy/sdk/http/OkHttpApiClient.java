@@ -225,6 +225,12 @@ public class OkHttpApiClient implements ApiHttpClient {
     @Override
     public HttpRawResponse postMultipart(String path, String fileName, byte[] fileData, String name,
                                          String metadata, String teamId) throws IOException {
+        return postMultipart(path, fileName, fileData, name, metadata, teamId, null);
+    }
+
+    @Override
+    public HttpRawResponse postMultipart(String path, String fileName, byte[] fileData, String name, String metadata,
+                                         String teamId, String idempotencyKey) throws IOException {
         String extension = fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
         MediaType mediaType = MediaType.parse(switch (extension) {
             case "doc" -> "application/msword";
@@ -240,11 +246,11 @@ public class OkHttpApiClient implements ApiHttpClient {
         if (metadata != null) {
             formBuilder.addFormDataPart("metadata", metadata);
         }
-        Request request = new Request.Builder()
+        Request.Builder request = new Request.Builder()
                 .url(baseUrl + path)
-                .post(formBuilder.build())
-                .build();
-        return execute(request);
+                .post(formBuilder.build());
+        if (idempotencyKey != null) request.header("Idempotency-Key", idempotencyKey);
+        return execute(request.build());
     }
 
     @Override

@@ -91,6 +91,14 @@ public class MockApiHttpClient implements ApiHttpClient {
     }
 
     @Override
+    public HttpRawResponse postMultipart(String path, String fileName, byte[] fileData, String name, String metadata,
+                                         String teamId, String idempotencyKey) throws IOException {
+        HttpRawResponse response = postMultipart(path, fileName, fileData, name, metadata, teamId);
+        lastCaptured().idempotencyKey = idempotencyKey;
+        return response;
+    }
+
+    @Override
     public HttpRawResponse postFile(String path, String partName, String fileName, byte[] data, String contentType) throws IOException {
         captured.add(new CapturedRequest("POST_FILE", path, null, null, new MultipartData(fileName, data, partName, contentType)));
         return next();

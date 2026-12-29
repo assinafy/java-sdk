@@ -11,6 +11,18 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class UpdateSignerRequest {
 
+    @JsonProperty("cancel_previous_links")
+    private Boolean cancelPreviousLinks;
+
+    /** {@return whether to replace links already sent to the previous email or number that open without a code, or null to omit} */
+    public Boolean getCancelPreviousLinks() { return cancelPreviousLinks; }
+
+    /**
+     * Sets {@code cancel_previous_links}. True cannot be combined with clearing the email or number.
+     * @param value whether to replace links already sent to the previous email or number that open without a code, or null to omit
+     */
+    public void setCancelPreviousLinks(Boolean value) { cancelPreviousLinks = value; }
+
     @JsonProperty("full_name")
     private String fullName;
 
@@ -118,6 +130,13 @@ public class UpdateSignerRequest {
      */
     public static final class Builder {
         private final UpdateSignerRequest req = new UpdateSignerRequest();
+
+        /**
+         * Sets {@code cancel_previous_links}. True cannot be combined with clearing the email or number.
+         * @param value whether to replace links already sent to the previous email or number that open without a code, or null to omit
+         * @return this builder
+         */
+        public Builder cancelPreviousLinks(Boolean value) { req.setCancelPreviousLinks(value); return this; }
 
         /** Creates an empty builder. */
         public Builder() {}

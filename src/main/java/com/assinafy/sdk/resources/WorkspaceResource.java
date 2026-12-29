@@ -13,6 +13,7 @@ import com.assinafy.sdk.models.Workspace;
 import com.assinafy.sdk.request.CreateWorkspaceRequest;
 import com.assinafy.sdk.request.UpdateWorkspaceRequest;
 
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -102,12 +103,26 @@ public class WorkspaceResource extends BaseResource {
      * @return the created account
      */
     public Workspace create(CreateWorkspaceRequest request) {
-        if (request == null || request.getName() == null || request.getName().isBlank()) {
-            throw new ValidationException("Workspace name is required");
-        }
+        return create(request, null);
+    }
+
+    /**
+     * Creates a workspace with a key that makes a retry return the first one.
+     * See {@link #create(CreateWorkspaceRequest)} for the payload and failures. The key is sent as
+     * {@code Idempotency-Key} and belongs to this user or app and route. A repeat
+     * ignores the body. 404 means the workspace was deleted; 409 {@code IdempotencyKeyInUse} means the
+     * first request is still running.
+     * @param request workspace to create
+     * @param idempotencyKey new key per intended workspace, or null to omit it
+     * @return the created workspace, or its current state on a repeat request
+     * @throws ValidationException for invalid input or a blank or nonprintable key
+     */
+    public Workspace create(CreateWorkspaceRequest request, String idempotencyKey) {
+        SigningRules.validateIdempotencyKey(idempotencyKey);
+        requireText(request == null ? null : request.getName(), "Workspace name", 255);
         validateSenderType(request.getNotificationSenderType());
         String json = serialise(request);
-        return call("Failed to create workspace", () -> http.post("/accounts", json), Workspace.class);
+        return call("Failed to create workspace", () -> http.post("/accounts", json, idempotencyKey), Workspace.class);
     }
 
     /**
@@ -284,7 +299,10 @@ public class WorkspaceResource extends BaseResource {
         String id = pathSegment(accountId, "Account ID");
         if (request == null) throw new ValidationException("Workspace update is required");
         validateSenderType(request.getNotificationSenderType());
-        String json = serialise(request);
+        if (request.getName() != null) requireText(request.getName(), "Workspace name", 255);
+        Map<String, Object> body = toMap(request);
+        body.replaceAll((key, value) -> key.endsWith("_color") && "".equals(value) ? null : value);
+        String json = serialise(body);
         return call("Failed to update workspace", () -> http.put("/accounts/" + id, json), Workspace.class);
     }
 
@@ -518,7 +536,7 @@ public class WorkspaceResource extends BaseResource {
      * Upload a workspace logo and discard the result. See
      * {@link #uploadLogoWithMetadata(String, byte[], String)} for the payload and failures.
      * @param accountId workspace ID
-     * @param imageData PNG, JPEG or GIF bytes
+     * @param imageData PNG, JPEG or WebP bytes
      * @param fileName uploaded filename, or null for {@code logo}
      */
     public void uploadLogo(String accountId, byte[] imageData, String fileName) {
@@ -530,7 +548,7 @@ public class WorkspaceResource extends BaseResource {
      * The SDK detects the content type. Requires workspace credentials. Invalid uploads return
      * 400, invalid credentials 401, insufficient access 403, missing workspace 404 and server errors 500.
      * @param accountId workspace ID
-     * @param imageData PNG, JPEG or GIF bytes
+     * @param imageData PNG, JPEG or WebP bytes
      * @param fileName uploaded filename, or null for {@code logo}
      * @return stored logo data, e.g. {@code {"mime_type":"image/png","version":1797361154,
      *         "updated_at":"2026-12-15T18:59:14Z"}}. MIME type and timestamp may be null.
@@ -563,12 +581,11 @@ public class WorkspaceResource extends BaseResource {
         if (data.length >= 3 && (data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8 && (data[2] & 0xFF) == 0xFF) {
             return "image/jpeg";
         }
-        if (data.length >= 4 && (data[0] & 0xFF) == 0x47 && data[1] == 'I' && data[2] == 'F') {
-            return "image/gif";
-        }
+        if (data.length >= 12 && new String(data, 0, 4, StandardCharsets.ISO_8859_1).equals("RIFF")
+                && new String(data, 8, 4, StandardCharsets.ISO_8859_1).equals("WEBP")) return "image/webp";
         if (data.length >= 4 && (data[0] & 0xff) == 0x89
                 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G') return "image/png";
-        throw new ValidationException("Logo image must be PNG, JPEG, or GIF");
+        throw new ValidationException("Logo image must be PNG, JPEG or WebP");
     }
 
     private static void validateSenderType(String value) {

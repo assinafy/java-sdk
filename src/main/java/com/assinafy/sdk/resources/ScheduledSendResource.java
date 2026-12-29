@@ -33,8 +33,8 @@ public class ScheduledSendResource extends BaseResource {
     public ScheduledSendResource(ApiHttpClient http, String defaultAccountId) { super(http, defaultAccountId); }
 
     /**
-     * Schedule an assignment. The optional {@code require_scroll_to_end} and
-     * {@code require_signature_image} flags apply at execution. Each contact may sign in two capacities as on direct creation.
+     * Schedule an assignment. The optional {@code require_scroll_to_end},
+     * {@code require_signature_image}, {@code hide_signers} and {@code hide_signer_count} flags apply at execution. Each contact may sign in two capacities as on direct creation.
      * The same {@code approvers} and {@code allow_handoff} rules apply as in
      * {@link AssignmentResource#create(String, CreateAssignmentRequest)}.
      *
@@ -85,6 +85,8 @@ public class ScheduledSendResource extends BaseResource {
      *   "max_total_credits": 1,
      *   "require_scroll_to_end": true,
      *   "require_signature_image": true,
+     *   "hide_signers": true,
+     *   "hide_signer_count": false,
      *   "reminder": "weekly"
      * }</pre>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented
@@ -146,8 +148,8 @@ public class ScheduledSendResource extends BaseResource {
     }
 
     /**
-     * Schedule an envelope. Both {@code allow_handoff} and {@code require_signature_image}
-     * apply to the whole envelope at execution.
+     * Schedule an envelope. {@code allow_handoff}, {@code require_signature_image},
+     * {@code hide_signers} and {@code hide_signer_count} apply to the whole envelope at execution.
      *
      * <p>Keeps a <strong>Create envelope</strong> request and makes it at <code>send_at</code>, as
      * the member who scheduled it, through the same checks and charges as <strong>Create
@@ -199,6 +201,8 @@ public class ScheduledSendResource extends BaseResource {
      *   ],
      *   "max_total_credits": 1,
      *   "require_signature_image": true,
+     *   "hide_signers": true,
+     *   "hide_signer_count": false,
      *   "reminder": "weekly"
      * }</pre>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented

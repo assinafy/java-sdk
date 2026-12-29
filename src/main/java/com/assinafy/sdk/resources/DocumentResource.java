@@ -30,6 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 /** Document upload, retrieval, artifact, template, verification, status, and tag operations. */
 public class DocumentResource extends BaseResource {
@@ -172,13 +173,36 @@ public class DocumentResource extends BaseResource {
      */
     public Document upload(byte[] fileData, String fileName, Map<String, Object> metadata,
                            String accountId, String teamId) {
+        return upload(fileData, fileName, metadata, accountId, teamId, null);
+    }
+
+    /**
+     * Uploads a document with a key that makes a retry return the first upload.
+     * See {@link #upload(byte[], String, Map, String)} for the payload and failures.
+     * The key is sent as {@code Idempotency-Key} and belongs to this user or app, workspace and
+     * route. A repeat ignores the body. 404 means the document was deleted; 409
+     * {@code IdempotencyKeyInUse} means the first request is still running. An OAuth token
+     * without {@code documents:read} makes the API ignore the key.
+     * @param fileData document bytes
+     * @param fileName PDF, DOC, DOCX or ODT name
+     * @param metadata optional metadata
+     * @param accountId workspace ID or null for the configured workspace
+     * @param teamId destination team ID or null for workspace-wide visibility
+     * @param idempotencyKey new key per intended document, or null to omit it
+     * @return the created document, or its current state on a repeat request
+     * @throws ValidationException for invalid file data, IDs or key
+     */
+    public Document upload(byte[] fileData, String fileName, Map<String, Object> metadata,
+                           String accountId, String teamId, String idempotencyKey) {
+        SigningRules.validateIdempotencyKey(idempotencyKey);
         if (teamId != null) requireId(teamId, "Team ID");
         validateUpload(fileData, fileName);
         String id = pathSegment(accountId(accountId), "Account ID");
         String metadataJson = metadata == null ? null : serialise(metadata);
         logInfo("Uploading document", Map.of("size", fileData.length, "hasMetadata", metadata != null));
         Document document = call("Document upload failed",
-                () -> http.postMultipart("/accounts/" + id + "/documents", fileName, fileData, fileName, metadataJson, teamId),
+                () -> http.postMultipart("/accounts/" + id + "/documents", fileName, fileData, fileName, metadataJson, teamId,
+                        idempotencyKey),
                 Document.class);
         if (document == null || document.getId() == null || document.getId().isBlank()) {
             throw new AssinafyException("Upload succeeded but no document ID was returned");
@@ -552,6 +576,7 @@ public class DocumentResource extends BaseResource {
     public PaginatedResult<Document> search(ListParams params, String accountId) {
         String id = pathSegment(accountId(accountId), "Account ID");
         Map<String, Object> queryParams = params != null ? params.toQueryParams() : Map.of();
+        if (queryParams.get("method") instanceof String method) SigningRules.validateMethod(method);
         return callList("Failed to search documents",
                 () -> http.get("/accounts/" + id + "/documents/search", queryParams),
                 Document.class);
@@ -941,6 +966,10 @@ public class DocumentResource extends BaseResource {
      * signer is required, and each signer needs a nonblank role plus either an existing signer ID
      * or an email that the API can reuse or create; name and E.164 WhatsApp number are optional
      * creation fields. Optional {@code sign_as} sets the signing capacity. Copy receivers ignore it.
+     * On paid plans, {@code hide_signers: true} hides the signers from each other in messages,
+     * signer responses and certified copies. {@code hide_signer_count: true} also hides how many
+     * there are and needs {@code hide_signers: true}. Neither accepts a {@code DigitalCertificate}
+     * signer. The sender, approvers and copy receivers still see everything.
      * With {@code require_signature_image: true}, virtual signers need a stored signature
      * image unless they use a digital certificate. Tag names may contain at most 64 Unicode
      * characters after trimming and collapsing whitespace.
@@ -952,7 +981,8 @@ public class DocumentResource extends BaseResource {
      * for a Bypass signer); at
      * most one method is permitted per signer. A supplied step must be positive; the API checks the
      * order as a whole, because copy-receiver roles take no step. Each {@code editor_fields} entry
-     * needs a string {@code field_id} and a nonempty string {@code value}.
+     * needs a string {@code field_id} and a {@code value}: nonempty text, a number, or
+     * {@code true} for a checkbox.
      * {@code DigitalCertificate} is supported for a
      * virtual template with no placed signer fields; the API returns 400 when the template derives
      * a collect assignment.
@@ -967,6 +997,8 @@ public class DocumentResource extends BaseResource {
      * optional fields may be absent or null.</p>
      * <pre>{
      *   "require_signature_image": true,
+     *   "hide_signers": true,
+     *   "hide_signer_count": false,
      *   "signers": [
      *     {
      *       "role_id": "fa8c14f32d732271e071998246e",
@@ -1091,9 +1123,9 @@ public class DocumentResource extends BaseResource {
     /**
      * Estimate the cost of creating a document from a template in the default account.
      *
-     * <p>The estimate sends only signer role, capacity, verification and notification fields; it requires
-     * nonblank role IDs, validates delivery-method values, and omits signer IDs, signer steps, and
-     * creation-only document settings.
+     * <p>The estimate sends each signer's role, capacity, delivery methods, embedded flag and step,
+     * plus the signature-image and hidden-signer flags. It requires nonblank role IDs and omits
+     * signer contact data and other creation-only document settings.
      *
      * <p>Wire contract, payloads and failures: {@link #estimateCostFromTemplate(String,
      * CreateDocumentFromTemplateRequest, String)}.</p>
@@ -1127,10 +1159,11 @@ public class DocumentResource extends BaseResource {
     /**
      * Estimate the cost of creating a document from a template in an explicit or default account.
      *
-     * <p>The estimate requires nonblank role IDs, validates delivery-method values, and omits
-     * signer contact data, signer steps, and creation-only document settings. Certificate cost can
-     * be estimated; actual template creation accepts it only when the template is virtual.
-     * The optional {@code require_signature_image} flag is forwarded and does not affect cost.
+     * <p>The estimate sends each signer's role, capacity, delivery methods, embedded flag and step.
+     * It requires nonblank role IDs and omits signer contact data and other creation-only document
+     * settings. Certificate cost can be estimated; actual template creation accepts it only when
+     * the template is virtual. {@code require_signature_image}, {@code hide_signers} and
+     * {@code hide_signer_count} are checked as on creation and do not affect cost.
      *
      * <p><strong>HTTP:</strong> <code>POST
      * /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost</code>.
@@ -1143,6 +1176,8 @@ public class DocumentResource extends BaseResource {
      * optional fields may be absent or null.</p>
      * <pre>{
      *   "require_signature_image": true,
+     *   "hide_signers": true,
+     *   "hide_signer_count": false,
      *   "signers": [
      *     {
      *       "role_id": "fa8c14f32d732271e071998246e",
@@ -1150,7 +1185,9 @@ public class DocumentResource extends BaseResource {
      *       "verification_method": "Whatsapp",
      *       "notification_methods": [
      *         "Whatsapp"
-     *       ]
+     *       ],
+     *       "embedded": false,
+     *       "step": 1
      *     }
      *   ]
      * }</pre>
@@ -1416,10 +1453,27 @@ public class DocumentResource extends BaseResource {
      * @return attached tags
      */
     public List<Tag> listTags(String documentId, String accountId) {
+        return listTags(documentId, accountId, null);
+    }
+
+    /**
+     * Lists a document's tags with usage counts. See {@link #listTags(String, String)} for the
+     * response and failures. Pass {@code extra("expand", ...)} with any comma-separated
+     * {@code in_use}, {@code documents_count}, {@code templates_count} and
+     * {@code default_for_templates_count}. In a workspace with teams, the first two return 403
+     * to a member who does not see every team.
+     * @param documentId document ID
+     * @param accountId explicit account ID, or null for the default
+     * @param params query with {@code expand}, or null
+     * @return attached tags, including the requested counts
+     * @throws ValidationException if an ID is blank or a parameter is invalid
+     */
+    public List<Tag> listTags(String documentId, String accountId, ListParams params) {
         String accId = pathSegment(accountId(accountId), "Account ID");
         String docId = pathSegment(documentId, "Document ID");
+        Map<String, Object> query = params != null ? params.toQueryParams() : Map.of();
         return callList("Failed to list document tags",
-                () -> http.get("/accounts/" + accId + "/documents/" + docId + "/tags"),
+                () -> http.get("/accounts/" + accId + "/documents/" + docId + "/tags", query),
                 Tag.class).getData();
     }
 
@@ -1655,7 +1709,7 @@ public class DocumentResource extends BaseResource {
             int currentPage = page;
             PaginatedResult<Tag> result = callList("Failed to resolve workspace tags",
                     () -> http.get("/accounts/" + accountId + "/tags",
-                            Map.of("page", currentPage, "per-page", 100)), Tag.class);
+                            Map.of("page", currentPage, "per-page", 50)), Tag.class);
             result.getData().stream()
                     .filter(tag -> tagIds.contains(tag.getId()))
                     .forEach(tag -> names.put(tag.getId(), tag.getName()));
@@ -1747,6 +1801,8 @@ public class DocumentResource extends BaseResource {
         if (request.getRequireSignatureImage() != null) {
             body.put("require_signature_image", request.getRequireSignatureImage());
         }
+        // Only the API knows which roles are copy receivers, whose verification method it ignores.
+        SigningRules.putHiddenSigners(body, request.getHideSigners(), request.getHideSignerCount(), Stream.empty());
         if (!estimate) {
             requireExpiration(request.getExpiresAt());
             SigningRules.validateCreditCeiling(request.getMaxTotalCredits());
@@ -1759,9 +1815,10 @@ public class DocumentResource extends BaseResource {
                     boolean scalar = field == null || field instanceof CharSequence || field instanceof Number
                             || field instanceof Boolean;
                     if (scalar || field instanceof Map<?, ?> entry && (!(entry.get("field_id") instanceof String)
-                            || !(entry.get("value") instanceof String value) || value.isEmpty())) {
+                            || !(entry.get("value") instanceof Object value) || value.equals("")
+                            || !(value instanceof String || value instanceof Number || value.equals(true)))) {
                         throw new ValidationException(
-                                "Each editor field requires a string field_id and a nonempty string value");
+                                "Each editor field requires a string field_id and a value: nonempty text, a number or true");
                     }
                 }
                 body.put("editor_fields", request.getEditorFields());
@@ -1784,9 +1841,9 @@ public class DocumentResource extends BaseResource {
         value.put("role_id", signer.getRoleId());
         SigningRules.validateCapacity(signer.getSignAs());
         if (signer.getSignAs() != null) value.put("sign_as", signer.getSignAs());
+        SigningRules.validateEmbedded(signer.getEmbedded(), signer.getVerificationMethod());
+        if (signer.getEmbedded() != null) value.put("embedded", signer.getEmbedded());
         if (!estimate) {
-            SigningRules.validateEmbedded(signer.getEmbedded(), signer.getVerificationMethod());
-            if (signer.getEmbedded() != null) value.put("embedded", signer.getEmbedded());
             if (signer.getId() != null && !signer.getId().isBlank()) {
                 value.put("id", signer.getId());
             } else {
@@ -1808,7 +1865,7 @@ public class DocumentResource extends BaseResource {
         if (signer.getNotificationMethods() != null) {
             value.put("notification_methods", signer.getNotificationMethods());
         }
-        if (!estimate && signer.getStep() != null) {
+        if (signer.getStep() != null) {
             if (signer.getStep() < 1) throw new ValidationException("Template signer step must be positive");
             value.put("step", signer.getStep());
         }

@@ -165,7 +165,7 @@ public class WebhookDispatch {
     public void setId(String id) { this.id = id; }
 
     /**
-     * Returns the event.
+     * Returns the event type, null when its activity no longer exists.
      *
      * @return the event
      */
@@ -249,7 +249,8 @@ public class WebhookDispatch {
     public void setHttpStatus(Integer httpStatus) { this.httpStatus = httpStatus; }
 
     /**
-     * Returns the response body.
+     * Returns the endpoint response body. The API cuts it at 2,000 bytes and returns it to
+     * workspace owners only.
      *
      * @return the response body
      */

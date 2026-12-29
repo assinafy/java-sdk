@@ -138,7 +138,7 @@ public abstract class BaseResource {
      * @throws ValidationException if the address is invalid
      */
     public static String requireEmail(String value) {
-        if (value == null || !EMAIL.matcher(value).matches()) {
+        if (value == null || value.length() > 254 || !EMAIL.matcher(value).matches()) {
             throw new ValidationException("Invalid email address");
         }
         return value;

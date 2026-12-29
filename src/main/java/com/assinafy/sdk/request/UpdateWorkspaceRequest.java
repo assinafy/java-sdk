@@ -73,7 +73,7 @@ public class UpdateWorkspaceRequest {
     public String getPrimaryColor() { return primaryColor; }
 
     /**
-     * Sets the primary color.
+     * Sets the primary color. An empty string clears it; null leaves it unchanged.
      *
      * @param primaryColor the primary color
      */
@@ -87,7 +87,7 @@ public class UpdateWorkspaceRequest {
     public String getSecondaryColor() { return secondaryColor; }
 
     /**
-     * Sets the secondary color.
+     * Sets the secondary color. An empty string clears it; null leaves it unchanged.
      *
      * @param secondaryColor the secondary color
      */

@@ -9,6 +9,30 @@ import java.util.List;
 /** Request for POST /accounts/{accountId}/envelopes and /envelopes/estimate-cost. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class CreateEnvelopeRequest {
+    @JsonProperty("hide_signers")
+    private Boolean hideSigners;
+
+    /** {@return whether signers are hidden from each other on a paid plan, or null to omit} */
+    public Boolean getHideSigners() { return hideSigners; }
+
+    /**
+     * Sets {@code hide_signers}. Not available with a digital certificate signer.
+     * @param value whether signers are hidden from each other on a paid plan, or null to omit
+     */
+    public void setHideSigners(Boolean value) { hideSigners = value; }
+
+    @JsonProperty("hide_signer_count")
+    private Boolean hideSignerCount;
+
+    /** {@return whether signers are also not told how many they are, or null to omit; true requires hidden signers} */
+    public Boolean getHideSignerCount() { return hideSignerCount; }
+
+    /**
+     * Sets {@code hide_signer_count}. Not available with a digital certificate signer.
+     * @param value whether signers are also not told how many they are, or null to omit; true requires hidden signers
+     */
+    public void setHideSignerCount(Boolean value) { hideSignerCount = value; }
+
     @JsonProperty("require_signature_image")
     private Boolean requireSignatureImage;
 
@@ -120,6 +144,20 @@ public class CreateEnvelopeRequest {
     /** Builder for CreateEnvelopeRequest. */
     public static final class Builder {
         private final CreateEnvelopeRequest request = new CreateEnvelopeRequest();
+
+        /**
+         * Sets {@code hide_signers}. Not available with a digital certificate signer.
+         * @param value whether signers are hidden from each other on a paid plan, or null to omit
+         * @return this builder
+         */
+        public Builder hideSigners(Boolean value) { request.setHideSigners(value); return this; }
+
+        /**
+         * Sets {@code hide_signer_count}. Not available with a digital certificate signer.
+         * @param value whether signers are also not told how many they are, or null to omit; true requires hidden signers
+         * @return this builder
+         */
+        public Builder hideSignerCount(Boolean value) { request.setHideSignerCount(value); return this; }
 
         /**
          * Requires a signature image for virtual signing, except with a digital certificate.

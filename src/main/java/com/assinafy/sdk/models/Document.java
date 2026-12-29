@@ -31,6 +31,30 @@ public class Document {
      */
     public void setRequireScrollToEnd(Boolean value) { requireScrollToEnd = value; }
 
+    @JsonProperty("page_count")
+    private Integer pageCount;
+
+    /** {@return the number of pages in a public document read, otherwise null} */
+    public Integer getPageCount() { return pageCount; }
+
+    /**
+     * Sets {@code page_count}.
+     * @param value the number of pages in a public document read, otherwise null
+     */
+    public void setPageCount(Integer value) { pageCount = value; }
+
+    @JsonProperty("created_by")
+    private String createdBy;
+
+    /** {@return the sender or workspace name in a public document read, otherwise null} */
+    public String getCreatedBy() { return createdBy; }
+
+    /**
+     * Sets {@code created_by}.
+     * @param value the sender or workspace name in a public document read, otherwise null
+     */
+    public void setCreatedBy(String value) { createdBy = value; }
+
     @JsonProperty("team_id")
     private String teamId;
 

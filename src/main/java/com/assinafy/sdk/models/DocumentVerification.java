@@ -119,7 +119,7 @@ public class DocumentVerification {
     public void setPageCount(String pageCount) { this.pageCount = pageCount; }
 
     /**
-     * Returns the signer count.
+     * Returns the signer count, null when the document hides how many signers it has.
      *
      * @return the signer count
      */
@@ -133,7 +133,7 @@ public class DocumentVerification {
     public void setSignerCount(String signerCount) { this.signerCount = signerCount; }
 
     /**
-     * Returns the completed signer count.
+     * Returns the completed signer count, null when the document hides how many signers it has.
      *
      * @return the completed signer count
      */

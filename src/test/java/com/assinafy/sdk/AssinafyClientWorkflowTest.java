@@ -52,6 +52,7 @@ class AssinafyClientWorkflowTest {
                         .signers(List.of(SignerEntry.builder()
                                 .name("Maria").whatsappPhoneNumber("+15555550123").build()))
                         .copyReceivers(List.of("receiver")).requireScrollToEnd(true).requireSignatureImage(true)
+                        .hideSigners(true).hideSignerCount(true)
                         .approvers(List.of(new ApproverReference("reviewer", null))).allowHandoff(true)
                         .message("Please sign")
                         .waitForReady(true)
@@ -75,6 +76,7 @@ class AssinafyClientWorkflowTest {
                 .contains("\"verification_method\":\"Whatsapp\"")
                 .contains("\"notification_methods\":[\"Whatsapp\"]")
                 .contains("\"require_scroll_to_end\":true", "\"require_signature_image\":true")
+                .contains("\"hide_signers\":true", "\"hide_signer_count\":true")
                 .contains("\"copy_receiver_ids\":[\"receiver\"]")
                 .contains("\"approvers\":[{\"id\":\"reviewer\"}]", "\"allow_handoff\":true")
                 .contains("sig1");
@@ -106,6 +108,11 @@ class AssinafyClientWorkflowTest {
         assertThatThrownBy(() -> clientWith(http).uploadAndRequestSignatures(
                 UploadAndRequestSignaturesRequest.builder()
                         .fileData("%PDF-1.4".getBytes()).fileName("c.pdf").signers(List.of()).build()))
+                .isInstanceOf(com.assinafy.sdk.exceptions.ValidationException.class);
+        assertThatThrownBy(() -> clientWith(http).uploadAndRequestSignatures(
+                UploadAndRequestSignaturesRequest.builder().hideSignerCount(true)
+                        .fileData("%PDF-1.4".getBytes()).fileName("c.pdf").signers(List.of(SignerEntry.builder()
+                                .name("Maria").email("maria@example.invalid").build())).build()))
                 .isInstanceOf(com.assinafy.sdk.exceptions.ValidationException.class);
         assertThat(http.capturedCount()).isZero();
     }

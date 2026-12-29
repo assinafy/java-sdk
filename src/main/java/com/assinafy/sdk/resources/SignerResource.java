@@ -126,17 +126,34 @@ public class SignerResource extends BaseResource {
      * @return the created signer
      */
     public Signer create(CreateSignerRequest request, String accountId) {
-        String account = accountId(accountId);
-        validateCreateRequest(request);
-        return postSigner(request, account);
+        return create(request, accountId, null);
     }
 
-    private Signer postSigner(CreateSignerRequest request, String accountId) {
+    /**
+     * Creates a signer with a key that makes a retry return the first one.
+     * See {@link #create(CreateSignerRequest, String)} for the payload and failures. The key is sent as
+     * {@code Idempotency-Key} and belongs to this user or app, workspace and route. A repeat
+     * ignores the body. 404 means the signer was deleted; 409 {@code IdempotencyKeyInUse} means the
+     * first request is still running. An OAuth token without {@code documents:read} makes the API ignore the key.
+     * @param request signer to create
+     * @param accountId explicit account ID, or null for the default
+     * @param idempotencyKey new key per intended signer, or null to omit it
+     * @return the created signer, or its current state on a repeat request
+     * @throws ValidationException for invalid input or a blank or nonprintable key
+     */
+    public Signer create(CreateSignerRequest request, String accountId, String idempotencyKey) {
+        String account = accountId(accountId);
+        validateCreateRequest(request);
+        SigningRules.validateIdempotencyKey(idempotencyKey);
+        return postSigner(request, account, idempotencyKey);
+    }
+
+    private Signer postSigner(CreateSignerRequest request, String accountId, String idempotencyKey) {
         String id = pathSegment(accountId, "Account ID");
         logInfo("Creating signer", Map.of("hasEmail", request.getEmail() != null));
         String body = serialise(request);
         return requireSignerId(call("Failed to create signer",
-                        () -> http.post("/accounts/" + id + "/signers", body), Signer.class),
+                        () -> http.post("/accounts/" + id + "/signers", body, idempotencyKey), Signer.class),
                 "Signer creation");
     }
 
@@ -170,7 +187,7 @@ public class SignerResource extends BaseResource {
         validateCreateRequest(request);
         String account = accountId(accountId);
         String email = request.getEmail();
-        if (email == null) return postSigner(request, account);
+        if (email == null) return postSigner(request, account, null);
 
         Signer existing = findByEmail(email, account);
         if (existing != null) {
@@ -179,7 +196,7 @@ public class SignerResource extends BaseResource {
         }
 
         try {
-            return postSigner(request, account);
+            return postSigner(request, account, null);
         } catch (ApiException e) {
             if (isDuplicateCreate(e)) {
                 Signer duplicate = findByEmail(email, account);
@@ -208,9 +225,7 @@ public class SignerResource extends BaseResource {
     }
 
     private static void validateCreateRequest(CreateSignerRequest request) {
-        if (request == null || request.getFullName() == null || request.getFullName().isBlank()) {
-            throw new ValidationException("Signer full_name is required");
-        }
+        requireText(request == null ? null : request.getFullName(), "Signer full_name", 255);
         String email = request.getEmail();
         if (email != null) requireEmail(email);
         if (request.getWhatsappPhoneNumber() != null) {
@@ -309,6 +324,7 @@ public class SignerResource extends BaseResource {
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>search</code> (query, optional): Filter by full_name or email.</li>
+     * <li><code>sort</code> (query, optional): full_name (default) or updated_at, prefix with - for descending.</li>
      * <li><code>page</code> (query, optional): Page number.</li>
      * <li><code>per-page</code> (query, optional): Records per page (20 by default, at most 50; a larger value returns 50).</li>
      * </ul>
@@ -370,6 +386,10 @@ public class SignerResource extends BaseResource {
     /**
      * Update a signer ({@code PUT /accounts/{id}/signers/{signerId}}). An undeliverable e-mail
      * returns 400 with {@link ApiException#getCode()} {@code InvalidEmail}.
+     * With {@code cancel_previous_links: true}, a new email or number also replaces the links
+     * already sent on that channel that open without a code (digital certificate and identity
+     * check). Nothing is sent; call the resend operation to deliver the new link. True is refused
+     * when the request clears the contact.
      *
      * <p><strong>HTTP:</strong> <code>PUT /v1/accounts/{accountId}/signers/{signerId}</code>.
      * <strong>Authentication:</strong> Bearer token or <code>X-Api-Key</code>.</p>
@@ -383,7 +403,8 @@ public class SignerResource extends BaseResource {
      *   "full_name": "John Dove",
      *   "email": "john@example.invalid",
      *   "whatsapp_phone_number": "+15555550123",
-     *   "government_id": "39053344705"
+     *   "government_id": "39053344705",
+     *   "cancel_previous_links": true
      * }</pre>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
@@ -435,8 +456,10 @@ public class SignerResource extends BaseResource {
 
     private static void validateUpdateRequest(UpdateSignerRequest request) {
         if (request == null) return;
-        if (request.getFullName() != null && request.getFullName().isBlank()) {
-            throw new ValidationException("Signer full_name must not be blank");
+        if (request.getFullName() != null) requireText(request.getFullName(), "Signer full_name", 255);
+        if (Boolean.TRUE.equals(request.getCancelPreviousLinks())
+                && ("".equals(request.getEmail()) || "".equals(request.getWhatsappPhoneNumber()))) {
+            throw new ValidationException("cancel_previous_links needs a new email or number, not a cleared one");
         }
         if (request.getEmail() != null && !request.getEmail().isEmpty()) requireEmail(request.getEmail());
         if (request.getWhatsappPhoneNumber() != null && !request.getWhatsappPhoneNumber().isEmpty()) {
@@ -1899,10 +1922,7 @@ public class SignerResource extends BaseResource {
      * @throws ValidationException if the download token has an invalid format
      */
     public byte[] downloadCertifiedCopy(String token, boolean pades) {
-        if (token == null || !token.matches("[a-f0-9]{64}")) {
-            throw new ValidationException("Download token must contain 64 lowercase hexadecimal characters");
-        }
-        String path = "/signers/downloads/" + pathSegment(token, "Download token") + (pades ? "/pades" : "");
+        String path = downloadPath(token) + (pades ? "/pades" : "");
         return callBinary("Failed to download certified copy", () -> http.getBinary(path, "*/*"));
     }
 
@@ -1928,13 +1948,20 @@ public class SignerResource extends BaseResource {
      * the API sends one. 401/403 raise <code>AuthenticationException</code>, 429 raises
      * <code>RateLimitException</code>, and I/O failures raise <code>NetworkException</code>.
      * Invalid local arguments raise <code>ValidationException</code> before a request.</p>
-     * @param token known download-link token, including an expired token
+     * @param token download-link token of 64 lowercase hexadecimal characters, even if expired
      * @return whether a copy can be sent, the channel used, the resends left and the destination
-     * @throws ValidationException if the token is blank
+     * @throws ValidationException if the token is malformed
      */
     public CertifiedCopy resendCertifiedCopyFromToken(String token) {
-        String path = "/signers/downloads/" + pathSegment(token, "Download token") + "/resend";
+        String path = downloadPath(token) + "/resend";
         return call("Failed to resend certified copy", () -> http.post(path, null), CertifiedCopy.class);
+    }
+
+    private static String downloadPath(String token) {
+        if (token == null || !token.matches("[a-f0-9]{64}")) {
+            throw new ValidationException("Download token must contain 64 lowercase hexadecimal characters");
+        }
+        return "/signers/downloads/" + token;
     }
 
     /**
@@ -2014,6 +2041,7 @@ public class SignerResource extends BaseResource {
         if (envelopeId != null && (!(envelopeId instanceof String id) || id.isBlank())) {
             throw new ValidationException("Envelope ID must be nonblank text");
         }
+        if (query.get("method") instanceof String method) SigningRules.validateMethod(method);
         if (accessCode != null) {
             query.put("signer-access-code", accessCode);
         } else if (query.containsKey("signer-access-code")) {

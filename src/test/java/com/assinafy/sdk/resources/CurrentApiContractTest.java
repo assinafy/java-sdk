@@ -5,6 +5,8 @@ import com.assinafy.sdk.exceptions.ValidationException;
 import com.assinafy.sdk.helper.MockApiHttpClient;
 import com.assinafy.sdk.request.CreateAssignmentRequest;
 import com.assinafy.sdk.request.CreateDocumentFromTemplateRequest;
+import com.assinafy.sdk.request.CreateEnvelopeRequest;
+import com.assinafy.sdk.request.EnvelopeDocumentRequest;
 import com.assinafy.sdk.request.ListParams;
 import com.assinafy.sdk.request.SignerReference;
 import com.assinafy.sdk.request.TemplateSigner;
@@ -296,8 +298,8 @@ class CurrentApiContractTest {
         assertThat(http.lastCaptured().getJsonBody()).contains("\"team_id\":\"team\"", "\"embedded\":true", "\"max_total_credits\":0");
         assertThat(http.lastCaptured().getJsonBody()).contains("\"sign_as\":\"Party\"", "\"require_signature_image\":false");
         docs.estimateCostFromTemplate("template", template);
-        assertThat(http.lastCaptured().getJsonBody()).contains("\"sign_as\":\"Party\"", "\"require_signature_image\":false");
-        assertThat(http.lastCaptured().getJsonBody()).doesNotContain("team_id", "embedded", "max_total_credits", "\"id\"");
+        assertThat(http.lastCaptured().getJsonBody()).contains("\"sign_as\":\"Party\"", "\"require_signature_image\":false", "\"embedded\":true");
+        assertThat(http.lastCaptured().getJsonBody()).doesNotContain("team_id", "max_total_credits", "\"id\"");
         template.setMaxTotalCredits(new BigDecimal("-1"));
         assertThatThrownBy(() -> docs.createFromTemplate("template", template)).isInstanceOf(ValidationException.class);
         reference.setVerificationMethod("IdDocumentFaceMatchBasic");
@@ -366,10 +368,205 @@ class CurrentApiContractTest {
         signer.downloadCertifiedCopy(token, false);
         assertThat(http.lastCaptured().getAccept()).isEqualTo("*/*");
         signer.downloadCertifiedCopy(token, true);
-        assertThat(signer.resendCertifiedCopyFromToken("token/part").getAvailable()).isFalse();
+        assertThatThrownBy(() -> signer.resendCertifiedCopyFromToken("token/part")).isInstanceOf(ValidationException.class);
+        assertThat(signer.resendCertifiedCopyFromToken(token).getAvailable()).isFalse();
         assertThat(http.getCaptured()).extracting(MockApiHttpClient.CapturedRequest::getPath).containsExactly(
                 "/sign/theme?signer-access-code=secret%2B%2F+", "/sign/logo?signer-access-code=secret",
                 "/sign/certified-copy?signer-access-code=secret", "/signers/downloads/" + token,
-                "/signers/downloads/" + token + "/pades", "/signers/downloads/token%2Fpart/resend");
+                "/signers/downloads/" + token + "/pades", "/signers/downloads/" + token + "/resend");
+    }
+
+    @Test
+    void hiddenSignersReachEveryRequestAndRejectInvalidCombinations() {
+        var http = new MockApiHttpClient();
+        for (int i = 0; i < 6; i++) http.enqueue(200, "{\"status\":200,\"data\":{\"id\":\"a\",\"hide_signers\":true,\"hide_signer_count\":true}}");
+        var assignments = new AssignmentResource(http);
+        var documents = new DocumentResource(http, "acc");
+        var envelopes = new EnvelopeResource(http, "acc", null);
+        var signer = SignerReference.builder().id("s").build();
+        var assignment = CreateAssignmentRequest.builder().signers(List.of(signer))
+                .hideSigners(true).hideSignerCount(true).build();
+        var role = TemplateSigner.builder().id("s").roleId("r").build();
+        var template = CreateDocumentFromTemplateRequest.builder().signers(List.of(role))
+                .hideSigners(true).hideSignerCount(true).build();
+        var envelope = CreateEnvelopeRequest.builder().name("Set").signers(List.of(signer))
+                .documents(List.of(EnvelopeDocumentRequest.builder().id("d").signerIds(List.of("s")).build()))
+                .hideSigners(true).hideSignerCount(true).build();
+
+        var created = assignments.create("d", assignment);
+        assertThat(created.getHideSigners()).isTrue();
+        assertThat(created.getHideSignerCount()).isTrue();
+        assignments.estimateCost("d", assignment);
+        documents.createFromTemplate("t", template);
+        documents.estimateCostFromTemplate("t", template);
+        envelopes.create(envelope);
+        envelopes.estimateCost(envelope);
+        assertThat(http.getCaptured()).hasSize(6).allSatisfy(request -> assertThat(request.getJsonBody())
+                .contains("\"hide_signers\":true", "\"hide_signer_count\":true"));
+
+        signer.setVerificationMethod("DigitalCertificate");
+        role.setVerificationMethod("DigitalCertificate");
+        assertThatThrownBy(() -> assignments.create("d", assignment)).isInstanceOf(ValidationException.class);
+        http.enqueue(200, "{\"status\":200,\"data\":{}}");
+        documents.estimateCostFromTemplate("t", template);
+        assertThatThrownBy(() -> envelopes.create(envelope)).isInstanceOf(ValidationException.class);
+        signer.setVerificationMethod(null);
+        assignment.setHideSigners(false);
+        assertThatThrownBy(() -> assignments.create("d", assignment)).isInstanceOf(ValidationException.class);
+        assertThat(http.capturedCount()).isEqualTo(7);
+
+        assignment.setHideSignerCount(null);
+        assertThat(AssignmentResource.buildAssignmentPayload(assignment, false))
+                .containsEntry("hide_signers", false).doesNotContainKey("hide_signer_count");
+    }
+
+    @Test
+    void fieldOverridesAreValidatedOnCreationAndEstimates() {
+        for (var override : List.of(Map.<String, Object>of("field_name", 7),
+                Map.<String, Object>of("field_name", "x".repeat(256)), Map.<String, Object>of("field_required", "yes"))) {
+            var request = collect(override);
+            for (boolean estimate : new boolean[]{true, false}) {
+                assertThatThrownBy(() -> AssignmentResource.buildAssignmentPayload(request, estimate))
+                        .isInstanceOf(ValidationException.class).hasMessageContaining(override.keySet().iterator().next());
+            }
+        }
+        var valid = collect(Map.of("field_name", "Amount", "field_required", false));
+        assertThat(AssignmentResource.buildAssignmentPayload(valid, false)).containsEntry("entries", valid.getEntries());
+    }
+
+    private static CreateAssignmentRequest collect(Map<String, Object> override) {
+        var field = new java.util.HashMap<String, Object>(override);
+        field.putAll(Map.of("signer_id", "s", "field_id", "f",
+                "display_settings", Map.of("left", 1, "top", 1, "width", 9, "height", 9, "fontSize", 9)));
+        return CreateAssignmentRequest.builder().method("collect").signers(List.of(SignerReference.ofId("s")))
+                .entries(List.of(Map.of("page_id", "p", "fields", List.of(field)))).build();
+    }
+
+    @Test
+    void estimatesPriceStepGapsButKeepCertificateSignersAlone() {
+        var first = SignerReference.builder().id("a").step(1).build();
+        var third = SignerReference.builder().id("b").step(3).build();
+        var request = CreateAssignmentRequest.builder().method("virtual").signers(List.of(first, third)).build();
+        assertThat(AssignmentResource.buildAssignmentPayload(request, true)).containsKey("signers");
+        assertThatThrownBy(() -> AssignmentResource.buildAssignmentPayload(request, false)).isInstanceOf(ValidationException.class);
+        third.setStep(1);
+        third.setVerificationMethod("DigitalCertificate");
+        assertThatThrownBy(() -> AssignmentResource.buildAssignmentPayload(request, true)).isInstanceOf(ValidationException.class);
+    }
+
+    @Test
+    void creationsSendTheRetryKeyOnlyAsAHeader() {
+        var http = new MockApiHttpClient();
+        for (int i = 0; i < 6; i++) http.enqueue(200, "{\"status\":200,\"data\":{\"id\":\"x\"}}");
+        var documents = new DocumentResource(http, "acc");
+        var signers = new SignerResource(http, "acc");
+        var fields = new FieldResource(http, "acc");
+        var tags = new TagResource(http, "acc");
+        var teams = new TeamResource(http, "acc", null);
+        var workspaces = new WorkspaceResource(http);
+        var signer = com.assinafy.sdk.request.CreateSignerRequest.builder().fullName("Signer").build();
+        var field = com.assinafy.sdk.request.CreateFieldRequest.builder().name("Field").type("text").build();
+        var tag = new com.assinafy.sdk.request.CreateTagRequest("Tag");
+        var workspace = new com.assinafy.sdk.request.CreateWorkspaceRequest("Workspace");
+        java.util.function.Consumer<String> createAll = key -> {
+            documents.upload(new byte[]{1}, "a.pdf", null, null, null, key);
+            signers.create(signer, null, key);
+            fields.create(field, null, key);
+            tags.create(tag, null, key);
+            teams.create("Team", null, null, key);
+            workspaces.create(workspace, key);
+        };
+        createAll.accept("Case-Key");
+        assertThat(http.getCaptured()).extracting(MockApiHttpClient.CapturedRequest::getPath).containsExactly(
+                "/accounts/acc/documents", "/accounts/acc/signers", "/accounts/acc/fields",
+                "/accounts/acc/tags", "/accounts/acc/teams", "/accounts");
+        assertThat(http.getCaptured()).allSatisfy(request -> {
+            assertThat(request.getIdempotencyKey()).isEqualTo("Case-Key");
+            if (request.getJsonBody() != null) assertThat(request.getJsonBody()).doesNotContain("Case-Key");
+        });
+
+        List<Runnable> invalid = List.of(
+                () -> documents.upload(new byte[]{1}, "a.pdf", null, null, null, " "),
+                () -> signers.create(signer, null, " "), () -> fields.create(field, null, " "),
+                () -> tags.create(tag, null, " "), () -> teams.create("Team", null, null, " "),
+                () -> workspaces.create(workspace, " "));
+        invalid.forEach(call -> assertThatThrownBy(call::run).isInstanceOf(ValidationException.class));
+        assertThat(http.capturedCount()).isEqualTo(6);
+    }
+
+    @Test
+    void signerUpdatesCanCancelPreviousLinksOnlyWithANewContact() {
+        var http = new MockApiHttpClient().enqueue(200, "{\"status\":200,\"data\":{\"id\":\"s\"}}");
+        var signers = new SignerResource(http, "acc");
+        var request = com.assinafy.sdk.request.UpdateSignerRequest.builder()
+                .email("new@example.invalid").cancelPreviousLinks(true).build();
+        signers.update("s", request);
+        assertThat(http.lastCaptured().getJsonBody()).contains("\"cancel_previous_links\":true");
+        request.setEmail("");
+        assertThatThrownBy(() -> signers.update("s", request)).isInstanceOf(ValidationException.class);
+        request.setEmail(null);
+        request.setWhatsappPhoneNumber("");
+        assertThatThrownBy(() -> signers.update("s", request)).isInstanceOf(ValidationException.class);
+        assertThat(http.capturedCount()).isEqualTo(1);
+    }
+
+    @Test
+    void workspaceUpdatesClearColorsAndLogosAcceptWebp() {
+        var http = new MockApiHttpClient().enqueue(200, "{\"status\":200,\"data\":{\"id\":\"w\"}}")
+                .enqueue(200, "{\"status\":200,\"data\":{\"version\":1}}");
+        var workspaces = new WorkspaceResource(http);
+        workspaces.update("w", com.assinafy.sdk.request.UpdateWorkspaceRequest.builder().primaryColor("").build());
+        assertThat(http.lastCaptured().getJsonBody()).isEqualTo("{\"primary_color\":null}");
+        workspaces.uploadLogo("w", "RIFF0000WEBPVP8 ".getBytes(java.nio.charset.StandardCharsets.US_ASCII), null);
+        assertThat(http.lastCaptured().getMultipartData().getMetadata()).isEqualTo("image/webp");
+        assertThatThrownBy(() -> workspaces.uploadLogo("w", "GIF89a".getBytes(java.nio.charset.StandardCharsets.US_ASCII), null))
+                .isInstanceOf(ValidationException.class);
+        assertThat(http.capturedCount()).isEqualTo(2);
+    }
+
+    @Test
+    void readsTagCountsActivityLocationsFieldNamesAndPublicDocuments() {
+        var http = new MockApiHttpClient()
+                .enqueue(200, "{\"status\":200,\"data\":[{\"id\":\"t\",\"documents_count\":3}]}")
+                .enqueue(200, "{\"status\":200,\"data\":[{\"id\":1,\"origin\":{\"ip\":null,\"location\":{\"region_code\":\"SC\",\"extra\":1}}}]}")
+                .enqueue(200, "{\"status\":200,\"data\":{\"id\":\"d\",\"name\":\"C.pdf\",\"page_count\":\"3\",\"created_by\":\"Sender\"}}")
+                .enqueue(200, "{\"status\":200,\"data\":{\"id\":\"d\",\"assignment\":{\"items\":[{\"signer\":null,\"field_name\":\"Amount\"}]}}}");
+        var documents = new DocumentResource(http, "acc");
+        assertThat(documents.listTags("d", null, ListParams.builder().extra("expand", "documents_count").build())
+                .getFirst().getDocumentsCount()).isEqualTo(3);
+        assertThat(http.lastCaptured().getQueryParams()).isEqualTo(Map.of("expand", "documents_count"));
+        assertThat(documents.activities("d").getFirst().getOrigin().getLocation().regionCode()).isEqualTo("SC");
+        var info = new PublicDocumentResource(http).getBasicInfo("d");
+        assertThat(info.getPageCount()).isEqualTo(3);
+        assertThat(info.getCreatedBy()).isEqualTo("Sender");
+        assertThat(documents.details("d").getAssignment().getItems().getFirst().getFieldName()).isEqualTo("Amount");
+    }
+
+    @Test
+    void searchesRejectUnknownAssignmentMethods() {
+        var http = new MockApiHttpClient();
+        var params = ListParams.builder().method("paper").build();
+        assertThatThrownBy(() -> new DocumentResource(http, "acc").search(params)).isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> new SignerResource(http).searchDocumentsWithFiltersAsWorkspace("s", params))
+                .isInstanceOf(ValidationException.class);
+        assertThat(http.capturedCount()).isZero();
+    }
+
+    @Test
+    void namesAndEmailsAreCheckedAtTheDocumentedLengths() {
+        var http = new MockApiHttpClient().enqueue(200, "{\"status\":200,\"data\":{\"id\":\"s\"}}");
+        var signers = new SignerResource(http, "acc");
+        var domain = "@" + "b".repeat(180) + ".invalid";
+        signers.create(com.assinafy.sdk.request.CreateSignerRequest.builder()
+                .fullName("a".repeat(255)).email("a".repeat(254 - domain.length()) + domain).build());
+        assertThatThrownBy(() -> signers.create(com.assinafy.sdk.request.CreateSignerRequest.builder()
+                .fullName("a".repeat(256)).build())).isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> signers.create(com.assinafy.sdk.request.CreateSignerRequest.builder()
+                .fullName("Signer").email("a".repeat(255 - domain.length()) + domain).build()))
+                .isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> new WorkspaceResource(http).create(
+                com.assinafy.sdk.request.CreateWorkspaceRequest.builder().name("a".repeat(256)).build()))
+                .isInstanceOf(ValidationException.class);
+        assertThat(http.capturedCount()).isEqualTo(1);
     }
 }

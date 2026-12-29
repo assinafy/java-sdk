@@ -72,14 +72,14 @@ public class TagResource extends BaseResource {
      * <p>Wire parameters:</p><ul>
      * <li><code>accountId</code> (path, required): Workspace account ID.</li>
      * <li><code>search</code> (query, optional): Search term.</li>
+     * <li><code>sort</code> (query, optional): name, created_at or updated_at, prefix with - for descending.</li>
      * <li><code>expand</code> (optional): comma-separated in_use, documents_count,
      * templates_count or default_for_templates_count via {@code ListParams.Builder.extra}.
      * Usage and document counts require visibility across all teams.</li>
      * <li><code>page</code> (query, optional): Page number.</li>
      * <li><code>per-page</code> (query, optional): Records per page.</li>
      * </ul>
-     * <p>The API paginates this list and returns the <code>X-Pagination-*</code> headers, although
-     * its OpenAPI description lists only <code>search</code>.</p>
+     * <p>Pagination is returned in the <code>X-Pagination-*</code> headers.</p>
      * <p>Request body: none.</p>
      * <p>Success 200: <code>application/json</code>. Illustrative payload with the documented fields;
      * optional fields may be absent or null.</p>
@@ -189,12 +189,29 @@ public class TagResource extends BaseResource {
      * @return the created tag
      */
     public Tag create(CreateTagRequest request, String accountId) {
+        return create(request, accountId, null);
+    }
+
+    /**
+     * Creates a tag with a key that makes a retry return the first one.
+     * See {@link #create(CreateTagRequest, String)} for the payload and failures. The key is sent as
+     * {@code Idempotency-Key} and belongs to this user or app, workspace and route. A repeat
+     * ignores the body. 404 means the tag was deleted; 409 {@code IdempotencyKeyInUse} means the
+     * first request is still running. An OAuth token without {@code documents:read} makes the API ignore the key.
+     * @param request tag to create
+     * @param accountId explicit account ID, or null for the default
+     * @param idempotencyKey new key per intended tag, or null to omit it
+     * @return the created tag, or its current state on a repeat request
+     * @throws com.assinafy.sdk.exceptions.ValidationException for invalid input or a blank or nonprintable key
+     */
+    public Tag create(CreateTagRequest request, String accountId, String idempotencyKey) {
         String id = pathSegment(accountId(accountId), "Account ID");
+        SigningRules.validateIdempotencyKey(idempotencyKey);
         validateName(request == null ? null : request.getName());
         String body = serialise(request);
         logInfo("Creating tag", Map.of());
         return call("Failed to create tag",
-                () -> http.post("/accounts/" + id + "/tags", body),
+                () -> http.post("/accounts/" + id + "/tags", body, idempotencyKey),
                 Tag.class);
     }
 

@@ -217,7 +217,8 @@ public class AssinafyClient {
      * {@code government_id} update; (5) create a {@code virtual} assignment for those signers,
      * which sends the signature-request notifications. WhatsApp-only entries automatically use
      * WhatsApp for verification and notification. The assignment receives the optional
-     * {@code require_scroll_to_end} and {@code require_signature_image} flags unchanged.
+     * {@code require_scroll_to_end}, {@code require_signature_image}, {@code hide_signers} and
+     * {@code hide_signer_count} flags unchanged.
      *
      * <p>This method has externally-visible side effects (it creates signer resources and dispatches
      * notifications) and blocks by default. At least one signer is required. If a step after upload
@@ -259,6 +260,9 @@ public class AssinafyClient {
         BaseResource.requireExpiration(request.getExpiresAt());
         BaseResource.validateCopyReceivers(request.getCopyReceivers());
         BaseResource.validateApprovers(request.getApprovers());
+        if (Boolean.TRUE.equals(request.getHideSignerCount()) && !Boolean.TRUE.equals(request.getHideSigners())) {
+            throw new ValidationException("hide_signer_count requires hide_signers: true");
+        }
         Set<String> emails = new HashSet<>();
         Set<String> whatsappNumbers = new HashSet<>();
         for (UploadAndRequestSignaturesRequest.SignerEntry signer : request.getSigners()) {
@@ -350,6 +354,8 @@ public class AssinafyClient {
                     .allowHandoff(request.getAllowHandoff())
                     .requireScrollToEnd(request.getRequireScrollToEnd())
                     .requireSignatureImage(request.getRequireSignatureImage())
+                    .hideSigners(request.getHideSigners())
+                    .hideSignerCount(request.getHideSignerCount())
                     .build();
 
             Assignment assignment;

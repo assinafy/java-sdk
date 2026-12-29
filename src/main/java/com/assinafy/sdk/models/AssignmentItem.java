@@ -14,6 +14,18 @@ public class AssignmentItem {
     @JsonProperty("id")
     private String id;
 
+    @JsonProperty("field_name")
+    private String fieldName;
+
+    /** {@return the name this document gave the field, or null when it keeps its own} */
+    public String getFieldName() { return fieldName; }
+
+    /**
+     * Sets {@code field_name}.
+     * @param value the name this document gave the field, or null when it keeps its own
+     */
+    public void setFieldName(String value) { fieldName = value; }
+
     @JsonProperty("page")
     private Object page;
 
@@ -66,7 +78,7 @@ public class AssignmentItem {
     public void setPage(Object page) { this.page = page; }
 
     /**
-     * Returns the signer.
+     * Returns the signer responsible for this item, null once their contact is deleted.
      *
      * @return the signer
      */

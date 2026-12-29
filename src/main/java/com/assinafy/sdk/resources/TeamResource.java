@@ -74,8 +74,26 @@ public final class TeamResource extends BaseResource {
      * @return team with ID, name, visibility, empty member_ids, created_at and updated_at
      */
     public Team create(String name, String visibility, String accountId) {
+        return create(name, visibility, accountId, null);
+    }
+
+    /**
+     * Creates a team with a key that makes a retry return the first one.
+     * See {@link #create(String, String, String)} for the payload and failures. The key is sent as
+     * {@code Idempotency-Key} and belongs to this user or app, workspace and route. A repeat
+     * ignores the body. 404 means the team was deleted; 409 {@code IdempotencyKeyInUse} means the
+     * first request is still running. An OAuth token without {@code teams:read} makes the API ignore the key.
+     * @param name nonblank team name of up to 64 characters
+     * @param visibility team (all members), sender (sender only), or null for team
+     * @param accountId workspace ID or null for the default
+     * @param idempotencyKey new key per intended team, or null to omit it
+     * @return the created team, or its current state on a repeat request
+     * @throws ValidationException for invalid input or a blank or nonprintable key
+     */
+    public Team create(String name, String visibility, String accountId, String idempotencyKey) {
+        SigningRules.validateIdempotencyKey(idempotencyKey);
         String body = teamBody(requireId(name, "Team name"), visibility);
-        return call("Failed to create team", () -> http.post(teamsPath(accountId), body), Team.class);
+        return call("Failed to create team", () -> http.post(teamsPath(accountId), body, idempotencyKey), Team.class);
     }
 
     /**

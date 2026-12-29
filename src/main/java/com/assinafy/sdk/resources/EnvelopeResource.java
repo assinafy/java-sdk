@@ -231,6 +231,11 @@ public class EnvelopeResource extends BaseResource {
      * Create an envelope. Optional {@code sign_as} applies to every document a signer signs,
      * including documents added later. The same applies to {@code require_signature_image}:
      * true requires a stored signature image except for digital certificate signers.
+     * On paid plans, {@code hide_signers: true} hides the signers from each other in messages,
+     * signer responses and certified copies. {@code hide_signer_count: true} also hides how many
+     * there are and needs {@code hide_signers: true}. Neither accepts a {@code DigitalCertificate}
+     * signer. The sender, approvers and copy receivers still see everything.
+     * Documents added later take the same settings.
      * List each signer once. Envelopes do not accept steps.
      * On paid plans, {@code allow_handoff} lets eligible signers transfer all pending documents
      * once, with a single invitation at the original channel price. It defaults to false.
@@ -272,6 +277,8 @@ public class EnvelopeResource extends BaseResource {
      *   "reminder": "weekly",
      *   "allow_handoff": false,
      *   "require_signature_image": true,
+     *   "hide_signers": true,
+     *   "hide_signer_count": false,
      *   "signers": [
      *     {
      *       "id": "fa8c140cb49b79f940aab95fddd",
@@ -437,7 +444,8 @@ public class EnvelopeResource extends BaseResource {
     public DocumentEnvelope create(CreateEnvelopeRequest request, String accountId) { return create(request, accountId, null); }
 
     /**
-     * Estimate envelope cost. Optional {@code sign_as} and {@code allow_handoff} follow the creation rules.
+     * Estimate envelope cost. Optional {@code sign_as}, {@code allow_handoff},
+     * {@code hide_signers} and {@code hide_signer_count} follow the creation rules.
      *
      * <p>What creating the envelope would cost, creating and charging nothing. Takes the creation
      * body and checks it as creation does (<code>max_total_credits</code> aside); answers as an
@@ -459,6 +467,8 @@ public class EnvelopeResource extends BaseResource {
      *   "reminder": "weekly",
      *   "allow_handoff": false,
      *   "require_signature_image": true,
+     *   "hide_signers": true,
+     *   "hide_signer_count": false,
      *   "signers": [
      *     {
      *       "id": "fa8c140cb49b79f940aab95fddd",
@@ -988,8 +998,10 @@ public class EnvelopeResource extends BaseResource {
     public EnvelopeResendResult resendNotification(String envelopeId, String signerId) { return resendNotification(envelopeId, signerId, null); }
 
     /**
-     * Add a document to an envelope. It inherits the envelope's {@code require_signature_image}
-     * setting. Digital certificate signers are exempt.
+     * Add a document to an envelope. It inherits the envelope's {@code require_signature_image},
+     * {@code hide_signers} and {@code hide_signer_count} settings. An envelope that hides its
+     * signers refuses a digital certificate signer. Digital certificate
+     * signers are exempt from the signature image.
      *
      * <p>Add a document to an open envelope for some of its signers. The document is checked as on
      * creation: a <code>metadata_ready</code> document of the workspace with no assignment, signed
@@ -1382,6 +1394,8 @@ public class EnvelopeResource extends BaseResource {
             body.put("require_signature_image", request.getRequireSignatureImage());
         }
         if (request.getAllowHandoff() != null) body.put("allow_handoff", request.getAllowHandoff());
+        SigningRules.putHiddenSigners(body, request.getHideSigners(), request.getHideSignerCount(),
+                request.getSigners().stream().map(SignerReference::getVerificationMethod));
         if (request.getMessage() != null) body.put("message", request.getMessage());
         if (request.getReminder() != null) body.put("reminder", request.getReminder());
         if (!estimate) {

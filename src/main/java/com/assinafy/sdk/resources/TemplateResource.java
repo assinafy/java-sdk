@@ -66,6 +66,7 @@ public class TemplateResource extends BaseResource {
      * <li>{@code tags}: comma-separated IDs. A match must have every tag.</li>
      * <li>{@code sort}: name or updated_at, prefixed with a minus for descending (default -updated_at).</li>
      * <li><code>search</code> (query, optional): Search term.</li>
+     * <li><code>expand</code> (query, optional): default_document_tags adds them to each template.</li>
      * <li><code>page</code> (query, optional): Page number.</li>
      * <li><code>per-page</code> (query, optional): 20 by default, at most 50; a larger value returns 50.</li>
      * </ul>

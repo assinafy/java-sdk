@@ -234,6 +234,12 @@ class OkHttpApiClientTest {
         withApiKey().postMultipart("/accounts/acc/documents", "c.pdf", "%PDF".getBytes(), "c.pdf", "{\"k\":\"v\"}");
         String body2 = server.takeRequest().getBody().utf8();
         assertThat(body2).contains("name=\"metadata\"");
+
+        server.enqueue(response(200).body("{}").build());
+        withApiKey().postMultipart("/accounts/acc/documents", "c.pdf", "%PDF".getBytes(), "c.pdf", null, "team", "Case-Key");
+        RecordedRequest keyed = server.takeRequest();
+        assertThat(keyed.getHeaders().get("Idempotency-Key")).isEqualTo("Case-Key");
+        assertThat(keyed.getBody().utf8()).contains("name=\"team_id\"").doesNotContain("Case-Key");
     }
 
     @Test
