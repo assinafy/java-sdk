@@ -82,7 +82,8 @@ public class CreateFieldRequest {
     /**
      * Sets the regex.
      *
-     * @param regex the regex
+     * @param regex delimited pattern of up to 255 characters, such as {@code /^[A-Z]+$/}; checked on
+     *              text, personName and companyName values
      */
     public void setRegex(String regex) { this.regex = regex; }
 
@@ -160,7 +161,8 @@ public class CreateFieldRequest {
         /**
          * Sets the regex for the object being built.
          *
-         * @param regex the regex
+         * @param regex delimited pattern of up to 255 characters, such as {@code /^[A-Z]+$/}; checked on
+     *              text, personName and companyName values
          * @return this builder
          */
         public Builder regex(String regex) { req.setRegex(regex); return this; }

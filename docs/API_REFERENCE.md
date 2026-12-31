@@ -7,6 +7,8 @@ This is the Java mapping of the official production OpenAPI document published a
 - Build a client with `new AssinafyClient(AssinafyClientOptions.builder()...build())`; each operation names its client accessor and exact current public signature.
 - Custom API base URLs must use HTTPS. Plain HTTP is accepted only for loopback hosts used in local tests, so credentials are not sent over cleartext networks.
 - Authenticated operations accept either `X-Api-Key` (a workspace API key, recommended for server integrations) or `Authorization: Bearer <token>` (an OAuth access token for an application acting in a user's workspace). Signer-facing operations use the `signer-access-code` query credential. The default transport omits workspace credentials on public, OAuth grant and signer-access-code requests.
+- The default transport may re-send a read, estimate or field validation after a connection failure or a `408`/`503` that allows an immediate retry. It sends every request that changes data once. After an uncertain result, read the current state or repeat the call with its saved [creation key](#creation-keys).
+- An API key or token containing spaces, line breaks or non-ASCII characters is refused with `IllegalArgumentException` when the client is built. Trim values loaded from files.
 - JSON success bodies use `{ "status": integer, "message": string, "data": ... }`. The SDK returns `data`. A Java `void` method discards the success envelope and also accepts an empty 2xx body. Binary methods return raw `byte[]`, not JSON.
 - A `!` after an inline JSON field name means required. `?` after a type means explicitly nullable. “Required: no” means the OpenAPI schema does not require the field; it does not imply the server always omits it.
 - Linked component schemas are part of the operation payload; follow the link for every nested field. List methods return `PaginatedResult<T>` when pagination headers are exposed.
@@ -108,7 +110,7 @@ Request body: **optional**.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `force` | boolean | no | no | When `true`, cancels any active paid subscription on this workspace and proceeds with deletion immediately. Defaults to `false`. |
+| `force` | boolean | no | no | When `true`, cancels any active paid subscription on this workspace and proceeds with deletion immediately. Defaults to `false`. `1`, `0` and the texts `true`, `false`, `yes`, `no`, `on` and `off`, in any letter case, count as such, and an empty value as `false`; any other value answers `400`. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: array<any>}.
 
@@ -237,7 +239,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope).
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array | yes | no | Empty array, discarded. |
 
-Documented statuses: `200` Logo deleted. `404` Workspace missing; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` Logo deleted. `404` Workspace missing; `401` Missing or invalid credentials.; `500` The logo could not be deleted and is still there. Retry later. `403` Insufficient role, membership or OAuth access.
 
 ### 9. List my accounts
 
@@ -386,7 +388,7 @@ Request body: **required**.
 | `message` | string | no | no | Text included in the invitation email. |
 | `expires_at` | string (date-time) | no | no | ISO 8601; default is no expiration. Must be at least one hour in the future. A UTC offset in the value is honored (`2026-12-31T23:59:59-03:00` is `2027-01-01T02:59:59Z`); a value without one is read as UTC, and a date alone (`2026-12-31`) means 23:59 UTC that day. |
 | `copy_receiver_ids` | array<string> | no | no | Workspace signer IDs from `copyReceivers(...)` for delivery of the certified copy. Unknown IDs return 400. The response field is `copy_receivers`. |
-| `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders to each unsigned signer whose notification method is `Email`, counted from the invitation or last reminder: weekdays from 09:00 to 18:00 São Paulo time, up to five per signer. Each is charged as a manual e-mail reminder. Omit or send null for none. Unsupported values answer `400`; the free plan answers `403 PlanRestricted`. Set on creation only. Signing, document closure, expiration, a permanent bounce/spam report, or the signer calling **Stop automatic reminders** ends them; manual reminders and the deadline notice remain available. |
+| `reminder` | string enum[daily, weekly] or null | no | yes | Automatic e-mail reminders to each unsigned signer whose notification method is `Email`, counted from the invitation or last reminder: weekdays from 09:00 to 18:00 São Paulo time, up to five per signer. Each is charged as a manual e-mail reminder. Omit or send null for none. Unsupported values answer `400`; the free plan answers `403 PlanRestricted`. Set on creation only. Signing, document closure, expiration, a permanent bounce/spam report, or the signer calling **Stop automatic reminders**, or an identity check declined or abandoned, ends them; manual reminders and the deadline notice remain available. |
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend: refused with `409` and code `CreditCeilingExceeded`, nothing charged, when its `total_credits` is above this. Send the `total_credits` of the last estimate. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [Assignment](#schema-assignment)}.
@@ -477,14 +479,14 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | object{`is_sent`: boolean; `document_id`: string; `signer_id`: string} | no | no |  |
 
-Documented statuses: `200` Resend result; `400` The document is not pending signature or its deadline (`expires_at`) has passed, the signer is not part of the assignment, has already signed, or waits for an earlier signing step; the signer was reminded less than 2 minutes ago, or is being reminded now, or the workspace already reminded them 10 times in the 24 hours since the first of those reminders (one that may have gone out counts; the signer asking for their link again doesn't; for a document of an envelope, a reminder through the envelope or any of its documents counts); or the account lacks credits for the reminder.; `404` The assignment or signer was not found on this document.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `401` Missing or invalid credentials.; `500` Unexpected server error. `429` Daily email allowance exhausted. Wait for `Retry-After` with `FreePlanEmailLimit`. `503` The email limit check failed. No email went out, but the attempt counts toward both reminder limits.
+Documented statuses: `200` Resend result; `400` The document is not pending signature or its deadline (`expires_at`) has passed, the signer is not part of the assignment, has already signed, waits for an earlier signing step, or had their identity check declined or abandoned (they need a new assignment); the signer was reminded less than 2 minutes ago, or is being reminded now, or the workspace already reminded them 10 times in the 24 hours since the first of those reminders (one that may have gone out counts; the signer asking for their link again doesn't; for a document of an envelope, a reminder through the envelope or any of its documents counts); or the account lacks credits for the reminder.; `404` The assignment or signer was not found on this document.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `401` Missing or invalid credentials.; `500` Unexpected server error. `429` Daily email allowance exhausted. Wait for `Retry-After` with `FreePlanEmailLimit`. `503` The email limit check failed. No email went out, but the attempt counts toward both reminder limits.
 
 ### 16. Estimate resend cost
 
 - **Java:** `client.assignments()` — `AssignmentResource: public Map<String, Object> estimateResendCost(String documentId, String assignmentId, String signerId)`; `client.assignments()` — `AssignmentResource: public ResendCostEstimate estimateResendCostTyped(String documentId, String assignmentId, String signerId)`
 - **HTTP:** `POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/estimate-resend-cost`
 - **Auth:** `X-Api-Key` or OAuth with `documents:write`
-- **Contract notes:** Estimate the cost of resending the signature request to a signer. The response has its own shape (`total`, not `total_credits`), because a reminder uses no document. It does not check whether the reminder would be accepted now: the reminder itself refuses a document past its deadline, or a signer reminded too recently or too often (`400`).
+- **Contract notes:** Estimate the cost of resending the signature request to a signer. The response has its own shape (`total`, not `total_credits`), because a reminder uses no document. It does not check whether the reminder would be accepted now: the reminder itself refuses a document past its deadline, or a signer whose identity check was declined or abandoned, or who was reminded too recently or too often (`400`).
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
@@ -511,7 +513,7 @@ Documented statuses: `200` Cost estimate; `401` Missing or invalid credentials.;
 - **Auth:** `X-Api-Key` or OAuth with `documents:write`
 - **Contract notes:** Set a new expiration date for an assignment, or remove its expiration by sending `expires_at: null`. Not allowed once the document is closed.
 
-Only pending signers already invited by email whose turn has arrived receive the updated deadline.
+Only pending signers already invited by email whose turn has arrived receive the updated deadline. Sending the expiration it already has notifies nobody.
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
@@ -1096,7 +1098,7 @@ Request body: **required**.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `tags` | array<string> | no | no | Tag names. The ID-based helpers first resolve workspace IDs to names. Missing names create tags. |
+| `tags` | array<string> | no | no | Tag names. The ID-based helpers first resolve workspace IDs to names. Missing names create tags. maxItems: `1000`. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: array<[Tag](#schema-tag)>}.
 
@@ -1106,7 +1108,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Tag](#schema-tag)> | no | no |  |
 
-Documented statuses: `200` Updated tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team. `403` Insufficient role, membership or OAuth access. `400` Each tag name must be text of at most 64 characters after trimming and collapsing whitespace.
+Documented statuses: `200` Updated tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team. `403` Insufficient role, membership or OAuth access. `400` More than 1,000 names in one request (repeats count), or a name that is not text of at most 64 characters after trimming and collapsing whitespace. Nothing is attached.
 
 ### 38. Attach document tags
 
@@ -1126,7 +1128,7 @@ Request body: **required**.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `tags` | array<string> | no | no | Tag names. The ID-based helpers first resolve workspace IDs to names. Missing names create tags. |
+| `tags` | array<string> | no | no | Tag names. The ID-based helpers first resolve workspace IDs to names. Missing names create tags. maxItems: `1000`. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: array<[Tag](#schema-tag)>}.
 
@@ -1136,7 +1138,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<[Tag](#schema-tag)> | no | no |  |
 
-Documented statuses: `200` Attached tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team. `403` Insufficient role, membership or OAuth access. `400` Each tag name must be text of at most 64 characters after trimming and collapsing whitespace.
+Documented statuses: `200` Attached tags; `401` Missing or invalid credentials.; `500` Unexpected server error. `404` The item is absent or outside the visible workspace or team. `403` Insufficient role, membership or OAuth access. `400` More than 1,000 names in one request (repeats count), or a name that is not text of at most 64 characters after trimming and collapsing whitespace. Nothing is attached.
 
 ### 39. Detach document tag
 
@@ -1274,7 +1276,7 @@ Documented statuses: `200` Origin removed; `403` Authenticated but not allowed t
 - **Java:** `client.embed()` — `EmbedResource: public EmbedSession createSession(String documentId, String assignmentId, String signerId)`
 - **HTTP:** `POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/embed-sessions`
 - **Auth:** `X-Api-Key` for integrations. No third-party OAuth scope is listed.
-- **Contract notes:** Mint a single-use embed URL for a signer created with `embedded: true`. Load the URL in an iframe on one of the workspace's embed origins within 5 minutes; opening it spends the token, so mint a fresh one each time the signer opens the page. The signer's access code is never returned. Refused with `400` (`embed_not_enabled_for_signer`) for a signer that is not embedded, `409` when the signer already finished (`already_signed`), the document is still being uploaded or processed (`document_not_ready`: retry in a moment), the document can no longer be signed or the signer's step has not started (`document_unavailable`), or the workspace has no embed origin (`embed_origins_missing`), `403` with code `PlanRestricted` when the plan does not include embedded signing, and `429` after 30 sessions for one signer in an hour.
+- **Contract notes:** Mint a single-use embed URL for a signer created with `embedded: true`. Load the URL in an iframe on one of the workspace's embed origins within 5 minutes; opening it spends the token, so mint a fresh one each time the signer opens the page. The signer's access code is never returned. Refused with `400` (`embed_not_enabled_for_signer`) for a signer that is not embedded, `409` when the signer already finished (`already_signed`), the document is still being uploaded or processed (`document_not_ready`: retry in a moment), the document can no longer be signed or the signer's step has not started (`document_unavailable`), or the workspace has no embed origin (`embed_origins_missing`), `403` with code `PlanRestricted` when the plan does not include embedded signing and `403` for a member who is not an owner or organizer, and `429` after 30 sessions for one signer of an assignment in an hour.
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
@@ -1292,7 +1294,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [EmbedSession](#schema-embedsession) | no | no |  |
 
-Documented statuses: `200` The embed session; `400` The request was rejected because of its current state or invalid input.; `403` Authenticated but not allowed to perform this action.; `404` The document, assignment or signer was not found.; `409` The signer can not sign right now (`already_signed`, `document_not_ready`, `document_unavailable`), or the workspace has no embed origin (`embed_origins_missing`).; `429` More than 30 sessions for this signer in the last hour.; `401` Missing or invalid credentials.; `500` Unexpected server error.
+Documented statuses: `200` The embed session; `400` The request was rejected because of its current state or invalid input.; `403` Authenticated but not allowed to perform this action.; `404` The document, assignment or signer was not found.; `409` The signer can not sign right now (`already_signed`, `document_not_ready`, `document_unavailable`), or the workspace has no embed origin (`embed_origins_missing`).; `429` More than 30 sessions for this signer of the assignment in an hour, or too many API requests. Wait the `Retry-After` seconds.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 45. Exchange an embed session
 
@@ -1311,7 +1313,7 @@ Request body: **optional**.
 
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
-| `parent_origin` | string | no | no | The origin of the page hosting the iframe, recorded by the service. |
+| `parent_origin` | string | no | no | The origin of the page hosting the iframe, as the caller reports it. Recorded without verification. maxLength: `255`. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [EmbedSessionExchange](#schema-embedsessionexchange)}.
 
@@ -1321,7 +1323,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [EmbedSessionExchange](#schema-embedsessionexchange) | no | no |  |
 
-Documented statuses: `200` The signing session; `409` The signer or document can not sign right now (`already_signed`, `document_not_ready`, `document_unavailable`).; `410` Unknown, expired or already used token (`embed_session_invalid`).; `500` Unexpected server error.
+Documented statuses: `200` The signing session; `400` Invalid input.; `409` The signer or document can not sign right now (`already_signed`, `document_not_ready`, `document_unavailable`).; `410` Unknown, expired or already used token (`embed_session_invalid`).; `500` Unexpected server error.
 
 ### 46. List envelopes
 
@@ -1602,7 +1604,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | object{`is_sent!`: boolean; `envelope_id!`: string; `signer_id!`: string} | no | no |  |
 
-Documented statuses: `200` Reminder result; `400` The signer has nothing left to sign in the envelope: every document of theirs is signed, closed or past its deadline; the signer was reminded less than 2 minutes ago, or is being reminded now, or the workspace already reminded them 10 times in the 24 hours since the first of those reminders (one that may have gone out counts; the signer asking for their link again doesn't; a reminder through any document of the envelope counts); or the account lacks credits for the reminder.; `403` An OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The envelope was not found, or the signer is not one of its signers.; `409` The envelope is closed: every document of it is signed, declined, cancelled, expired or failed (`EnvelopeClosed`).; `401` Missing or invalid credentials.; `500` Unexpected server error.
+Documented statuses: `200` Reminder result; `400` The signer has nothing left to sign in the envelope: every document of theirs is signed, closed or past its deadline; their identity check was declined or abandoned (they need a new signature request); the signer was reminded less than 2 minutes ago, or is being reminded now, or the workspace already reminded them 10 times in the 24 hours since the first of those reminders (one that may have gone out counts; the signer asking for their link again doesn't; a reminder through any document of the envelope counts); or the account lacks credits for the reminder.; `403` An OAuth app's token lacks `documents:write` (`InsufficientScope`). Also a member deactivated in the workspace, a workspace scheduled for deletion, or an OAuth token of another workspace.; `404` The envelope was not found, or the signer is not one of its signers.; `409` The envelope is closed: every document of it is signed, declined, cancelled, expired or failed (`EnvelopeClosed`).; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 56. Add document to envelope
 
@@ -1715,7 +1717,7 @@ Request body: **required**.
 | `type` | string | yes | no | Use a type from `fields().listTypes()`. Standard types are reserved. |
 | `choices` | string array | for `choice` | no | See [choice labels](#schema-field). Ignored for other types. |
 | `display` | string | no | yes | `menu` for a dropdown or `radio` for buttons. Explicit null selects the menu. |
-| `regex` | string | no | yes | Validation expression up to 255 characters. |
+| `regex` | string | no | yes | Pattern of up to 255 characters with its delimiters, such as `/^[A-Z]+$/`. It must compile whatever the type. Only `text`, `personName` and `companyName` values are checked against it, and a value over 10,000 characters then fails. |
 | `is_required` | boolean | no | no | A required checkbox must be checked. |
 | `is_active` | boolean | no | no | Controls availability for new placements. |
 
@@ -1777,7 +1779,7 @@ Request body: **required**.
 | `type` | string | no | no | Use a type from `fields().listTypes()`. Standard types are reserved. |
 | `choices` | string array | no | no | See [choice labels](#schema-field). Ignored for other types. |
 | `display` | string | no | yes | `menu` for a dropdown or `radio` for buttons. Explicit null selects the menu. |
-| `regex` | string | no | yes | Validation expression up to 255 characters. |
+| `regex` | string | no | yes | Pattern of up to 255 characters with its delimiters, such as `/^[A-Z]+$/`. It must compile whatever the type. Only `text`, `personName` and `companyName` values are checked against it, and a value over 10,000 characters then fails. |
 | `is_required` | boolean | no | no | A required checkbox must be checked. |
 | `is_active` | boolean | no | no | Controls availability for new placements. |
 
@@ -2323,7 +2325,7 @@ Request body: **required**.
 | `full_name` | string | yes | no | Up to 255 characters. |
 | `email` | string (email) | no | no |  |
 | `whatsapp_phone_number` | string | no | no | E.164; normalized on save. |
-| `government_id` | string | no | no | Signer's CPF (11 digits) or CNPJ (14 characters; may be alphanumeric). Formatting is accepted and the value is normalized on save. Required before the signer can use a verification method that identifies them by CPF. |
+| `government_id` | string | no | no | Signer's CPF (11 digits) or CNPJ (14 characters; may be alphanumeric). Formatting is accepted and the value is normalized on save. Required for `IdDocumentFaceMatchBasic` (CPF only) and `DigitalCertificate`: a CPF requires that person's certificate, a CNPJ requires an e-CNPJ of that company. |
 
 Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: [Signer](#schema-signer)}.
 
@@ -2391,7 +2393,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [Signer](#schema-signer) | no | no |  |
 
-Documented statuses: `200` The updated signer; `400` A field is invalid (with `errors`, e.g. `Full Name cannot be blank.`), or the change would replace an e-mail or WhatsApp number the signer has verified on an active document.; `404` The requested resource does not exist.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `401` Missing or invalid credentials.; `500` Unexpected server error.
+Documented statuses: `200` The updated signer; `400` A field is invalid (with `errors`, e.g. `Full Name cannot be blank.`), or the change would replace an e-mail or WhatsApp number the signer has verified on an active document, or another save of the same e-mail or number is still running (try again).; `404` The requested resource does not exist.; `403` With a user's token or key, a deactivated membership, a role or an OAuth scope refuses it.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 83. Delete signer
 
@@ -2733,7 +2735,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no |  |
 
-Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Code verified. `data` is an empty list.; `400` The code is wrong, or the signer's step has not started yet (sequential signing).; `429` Too many wrong codes. Try again once 15 minutes have passed since the first one.; `401` Missing or invalid credentials.; `500` Unexpected server error.
+Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `200` Code verified. `data` is an empty list.; `400` The code is wrong, or the signer's step has not started yet (sequential signing).; `409` The signer was replaced, or their e-mail or WhatsApp number changed, meanwhile: the code no longer counts.; `429` Too many wrong codes. Try again once 15 minutes have passed since the first one.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 96. Confirm signer data
 
@@ -2764,7 +2766,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | array<any> | no | no |  |
 
-Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `404` The route names a document the code doesn't reach: outside the code's envelope, or one the signer is not on.; `200` Data confirmed. `data` is an empty list.; `400` An e-mail or WhatsApp number the signer's methods need is missing, invalid or not theirs, or the signer's step has not started yet (sequential signing). A newly supplied undeliverable e-mail returns code `InvalidEmail`.; `401` Missing or invalid credentials.; `500` Unexpected server error.
+Documented statuses: `410` With a signer access code: the code is closed, because its signer finished (for a document of an envelope, every document of it they are on) more than 30 minutes ago. It still shows the signer's status and asks for the certified copy (`GET /v1/sign`).; `404` The route names a document the code doesn't reach: outside the code's envelope, or one the signer is not on.; `200` Data confirmed. `data` is an empty list.; `400` An e-mail or WhatsApp number the signer's methods need is missing, invalid or not theirs, another save of the same new e-mail or number is still running (try again), or the signer's step has not started yet (sequential signing). A newly supplied undeliverable e-mail returns code `InvalidEmail`.; `401` Missing or invalid credentials.; `500` Unexpected server error.
 
 ### 97. Accept terms (signer)
 
@@ -3219,11 +3221,11 @@ Request body: **required**.
 | `hide_signers` | boolean or null | no | yes | Paid plans (`403 PlanRestricted`). True hides the signers, approvers and copy receivers from each signer in messages, signer responses and certified copies. The sender, approvers and copy receivers still see the whole document. Text written in the document is unchanged. Refused with a `DigitalCertificate` signer (`400`). Set at creation only. |
 | `hide_signer_count` | boolean or null | no | yes | Needs `hide_signers: true`. True also hides how many signers there are, including in public verification. Set at creation only. |
 | `signers[].verification_method` | string | no | no | `Email` when left out. `Bypass` is accepted only when the workspace's `VerificationBypass` signing feature is on (see `signing_features` on [Account](#schema-account)); without it the request answers `403`. A `Bypass` signer verifies no code. |
-| `editor_fields` | array<object{`field_id!`: string; `value!`: string}> | no | no | Values for the fields placed on the template's `Editor` role, baked into the generated document. The `Editor` role takes no `signers` entry: it is filled only through this list. Every field placed on it needs an entry with a non-empty `value` (`400` otherwise); when it has no fields, send nothing. In `signers`, every `Signer` role needs an entry (`400` otherwise), and a `CopyReceiver` role takes an entry only for someone who should receive the certified document; a copy receiver's `verification_method`, `notification_methods` and `step` are ignored. |
+| `editor_fields` | array<object{`field_id!`: string; `value!`: nonempty string, number or `true`}> | no | no | Values for the fields placed on the template's `Editor` role, baked into the generated document. The `Editor` role takes no `signers` entry: it is filled only through this list. Every field placed on it needs an entry with a non-empty `value` (`400` otherwise); when it has no fields, send nothing. In `signers`, every `Signer` role needs an entry (`400` otherwise), and a `CopyReceiver` role takes an entry only for someone who should receive the certified document; a copy receiver's `verification_method`, `notification_methods` and `step` are ignored. |
 | `name` | string | no | no | Title for the document. Defaults to the template name. |
 | `message` | string | no | no | Optional message sent to signers. |
 | `expires_at` | string (date-time) | no | no | Assignment expiration date (ISO 8601). No expiration by default. Must be at least one hour in the future. A UTC offset in the value is honored (`2026-12-31T23:59:59-03:00` is `2027-01-01T02:59:59Z`); a value without one is read as UTC, and a date alone (`2026-12-31`) means 23:59 UTC that day. |
-| `tags` | array<string> | no | no | Tag names to attach to the new document. Each name may contain up to 64 Unicode characters after trimming and collapsing whitespace. Names that don't exist are auto-created. The template's default-document-tags are always applied; values here are merged on top (duplicates removed). |
+| `tags` | array<string> | no | no | Tag names to attach to the new document. Each name may contain up to 64 Unicode characters after trimming and collapsing whitespace. Names that don't exist are auto-created. The template's default-document-tags are always applied; values here are merged on top (duplicates removed). maxItems: `1000`. |
 | `team_id` | string or null | no | yes | Set `teamId(...)` on the request builder to file the document immediately. For a filed template, omit this or use the same team. A different team returns 400. Omitted from estimates. |
 | `max_total_credits` | number | no | no | Optional ceiling on what this request may spend: refused with `409` and code `CreditCeilingExceeded`, nothing charged, when its `total_credits` is above this. Send the `total_credits` of the last estimate. A value that is not a number of credits, zero or more, answers `400`; numeric text counts, as a form-encoded body sends it. If the cost rises after the request is accepted, as when the plan's documents run out, nothing is charged, the document ends `failed` and `document_processing_failed` carries the reason in `error_message`. |
 
@@ -3335,7 +3337,7 @@ Request body: **required**.
 | JSON field | Type | Required | Nullable | Notes |
 |---|---|---:|---:|---|
 | `events` | array<string> | yes | no | Event type codes to subscribe to (see `GET /v1/webhooks/event-types`). |
-| `is_active` | boolean | yes | no | Whether events should be delivered to the webhook. |
+| `is_active` | boolean | yes | no | Whether events should be delivered to the webhook. Send a JSON boolean; an unrecognized value answers `400`. |
 | `url` | string (uri) | yes | no | The URL that will receive events: `https` for a new or changed URL (a URL stored before keeps working). Its host must resolve to a public address (`400` otherwise), and redirects are not followed. |
 | `email` | string (email) | yes | no | Email that receives important webhook-communication notices. |
 
@@ -3641,7 +3643,7 @@ Documented statuses: `200` The secret; `400` Signing is not enabled for this end
 - **Java:** `client.webhooks()` — `WebhookResource: public String rotateEndpointSecret(String endpointId)`; `client.webhooks()` — `WebhookResource: public String rotateEndpointSecret(String endpointId, String accountId)`. Returns the new `data.secret`.; `client.webhooks()` — `WebhookResource: public WebhookEndpointSecret rotateEndpointSecret(String endpointId, boolean keepPrevious)`; `client.webhooks()` — `WebhookResource: public WebhookEndpointSecret rotateEndpointSecret(String endpointId, boolean keepPrevious, String accountId)`
 - **HTTP:** `POST /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/secret/rotate`
 - **Auth:** `X-Api-Key` or OAuth with `webhooks:write`
-- **Contract notes:** Replace the endpoint's signing secret and return the new one. The old secret stops working immediately, so update your receiver right away; or send `keep_previous: true` to keep it signing deliveries beside the new one for 24 hours (`previous_secret_expires_at`): during that time `webhook-signature` carries both signatures, so your receiver can switch to the new secret without failing verification. Only the secret just replaced is kept: rotating again within those 24 hours stops the one kept before. Two rotations sent at once take effect one after the other, each answering the secret it set. Returns `400` when signing is disabled or `keep_previous` is not a boolean. Requires the `webhooks:write` OAuth scope.
+- **Contract notes:** Replace the endpoint's signing secret and return the new one. The old secret stops working immediately, so update your receiver right away; or send `keep_previous: true` to keep it signing deliveries beside the new one for 24 hours (`previous_secret_expires_at`): during that time `webhook-signature` carries both signatures, so your receiver can switch to the new secret without failing verification. Only the secret just replaced is kept: rotating again within those 24 hours stops the one kept before. Two rotations sent at once take effect one after the other, each answering the secret it set. Returns `400`, and the secret stays, when signing is disabled, `keep_previous` is not a boolean, or the body has anything else in it. Requires the `webhooks:write` OAuth scope.
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|
@@ -3664,7 +3666,7 @@ Success `200` `application/json`: [Envelope](#schema-envelope) + object{`data`: 
 | `message` | string | no | no | Human-readable message; empty on success. |
 | `data` | [WebhookEndpointSecret](#schema-webhookendpointsecret) + object{`previous_secret_expires_at`: string (date-time)} | no | no |  |
 
-Documented statuses: `200` The new secret; `400` Signing is not enabled for this endpoint, or `keep_previous` is not a boolean.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
+Documented statuses: `200` The new secret; `400` Signing is not enabled for this endpoint; `keep_previous` is not a boolean; a body that is a text, a number or a boolean, or one with another key (`UnknownField`, in `errors`). An empty list or `null` counts as no body.; `404` The requested resource does not exist.; `401` Missing or invalid credentials.; `500` Unexpected server error. `403` Insufficient role, membership or OAuth access.
 
 ### 130. Send a test delivery
 
@@ -4709,8 +4711,8 @@ A reusable document template.
 | `status` | string | no | no | New, Uploading, Uploaded, Processing, Ready or Failed. |
 | `pages` | array<[TemplatePage](#schema-templatepage)> | no | no |  |
 | `roles` | array<[TemplateRole](#schema-templaterole)> | no | no |  |
-| `tags` | array<object{`id`: string; `name`: string}> | no | no |  |
-| `default_document_tags` | array<object{`id`: string; `name`: string}> | no | no | Applied to documents created from this template; only returned by the single-template endpoint. |
+| `tags` | array<object{`id`: string; `name`: string; `color`: string or null}> | no | no |  |
+| `default_document_tags` | array<object{`id`: string; `name`: string; `color`: string or null}> | no | no | Applied to documents created from this template; only returned by the single-template endpoint. |
 | `created_at` | string (date-time) | no | no |  |
 | `updated_at` | string (date-time) | no | no |  |
 
@@ -4826,11 +4828,11 @@ A single webhook delivery-history entry.
 | `webhook_id` | string or null | no | yes | The `webhook-id` header of the request: the same on every attempt of this event to this endpoint. |
 | `attempt` | integer or null | no | yes | Which attempt of this event to this endpoint the entry records, counted from 1. |
 | `kind` | string enum[scheduled, probe, manual] | no | no | `scheduled`: the delivery of the event as it happened; `probe`: the one delivery we send to a paused endpoint to see whether it answers; `manual`: asked for through **Retry webhook delivery** or **Send a test delivery**. |
-| `will_retry` | boolean | no | no | Whether another attempt follows this one. `false` on a delivered entry and on the last attempt of a failed one. |
+| `will_retry` | boolean | no | no | Whether another attempt follows this one. `false` on a delivered entry and on the last attempt of a failed one. It can stay `true` on the last entry when an attempt could not be prepared on our side: that one counts, but leaves no entry. |
 | `duration_ms` | integer or null | no | yes | How long the endpoint took to answer or fail, in milliseconds. `null` when no request was sent (a host that does not resolve, an address that is not public) and on entries recorded before it was measured. |
 | `http_status` | integer or null | no | yes | HTTP status returned (null if connection failed). |
 | `response_body` | string or null | no | yes | Endpoint response body, cut at 2,000 bytes. `null` unless the requester owns the workspace. |
-| `error` | string or null | no | yes | Delivery error message, if any. |
+| `error` | string or null | no | yes | Delivery error message, if any. For an owner of the workspace it can quote the endpoint's response. |
 | `created_at` | string (date-time) | no | no |  |
 | `updated_at` | string (date-time) | no | no |  |
 
@@ -4844,7 +4846,7 @@ Body of every webhook delivery. Timestamps in the body (`created_at`, and the `*
 | `event` | string | yes | no | Event type. See **List webhook event types**; `webhook_test` is sent only by **Send a test delivery**. |
 | `message` | string or null | no | yes | Reserved; currently always `null`. |
 | `payload` | object, empty array or null | no | yes | Event parameters. Use `WebhookPayload.getPayloadRaw()` to distinguish an empty array from null. |
-| `origin` | object{`ip`: string; `user-agent`: string} | no | yes | Where the action came from, when it was triggered by a request. |
+| `origin` | object{`ip`: string or null; `user-agent`: string or null; `location`: object{`city`, `region`, `region_code`, `postal_code`, `country`, `continent`, `latitude`, `longitude`, `timezone`, `metro_code`: string}} | no | yes | Where the action came from, when it was triggered by a request. |
 | `created_at` | integer | yes | no | When the event was recorded (Unix timestamp, seconds). |
 | `subject` | object | yes | no | Who performed the action: a `User`, `Signer` or `Account` (the endpoint itself in a `webhook_test`), plus a `type` property naming it. |
 | `object` | object | yes | no | What the action was performed on: a `Document`, `Signer` or `Template` with its relations expanded (the endpoint itself in a `webhook_test`), plus a `type` property naming it. |
@@ -5203,7 +5205,7 @@ Statuses: `200` Signature completed; `400` Invalid signed token or signing state
 
 - `DocumentResource: public Document get(String documentId)` aliases `details`. `public Document waitUntilReady(String documentId)`, `public Document waitUntilReady(String documentId, long maxWaitMs, long pollIntervalMs)`, `public boolean isFullySigned(String documentId)`, and `public SigningProgress getSigningProgress(String documentId)` compose documented document reads locally.
 - `DocumentResource.download(String)` supplies the `certificated` artifact default. `SignerResource.downloadDocument(signerId, documentId, artifactName, signerAccessCode)` downloads only the `original` artifact and sends only the access code; any other artifact name fails locally with `ValidationException`.
-- `DocumentResource.upload(byte[], String, Map<String,Object>, String)` sends multipart `file`, `name`, and optional `metadata` parts.
+- `DocumentResource.upload(byte[], String, Map<String,Object>, String)` sends multipart `file`, `name`, and optional `metadata` parts. The API takes the document name from the file and does not store `metadata`; keep your own data by document ID.
 - `DocumentResource.appendTagIds(...)` and `replaceTagIds(...)` resolve workspace tag IDs before
   changing a document. The existing `appendTags(...)` and `replaceTags(...)` methods accept tag
   names. Returned `Tag` records carry the attached-tag IDs accepted by `detachTag(...)`.
@@ -5243,7 +5245,7 @@ signer, and assignment requests.
 | `fileName` | `String` | required | File name with the original extension. |
 | `signers` | `List<SignerEntry>` | at least one | Signers resolved in list order. |
 | `message` | `String` | optional | Assignment invitation message. |
-| `metadata` | `Map<String,Object>` | optional | Upload metadata multipart field. |
+| `metadata` | `Map<String,Object>` | optional | Upload multipart field. The API does not store or return it; keep your own data by document ID. |
 | `teamId` | `String` | optional | Team for the initial upload. Omit for workspace visibility. |
 | `approvers` | `List<ApproverReference>` | optional | Workspace reviewers. All must approve before signing starts. |
 | `allowHandoff` | `Boolean` | optional | Allow eligible signers to transfer once. Defaults to false. |
@@ -5314,7 +5316,8 @@ retried up to six times, about ten minutes apart. Ten failed deliveries in a row
 the API probes the oldest missed event after 3, 15 and 60 minutes, then every 6 hours, and resumes
 oldest-first delivery after success. `retryDispatch(...)`, a URL change or `is_active: true` can also
 release the hold. The API retains delivery entries for seven days and at most the first 2,000
-characters of a response body.
+bytes of a response body. A repeated delivery keeps its `webhook-id`: skip one already processed and
+answer it with a `2xx`.
 
 | JSON field | Java type | Meaning |
 |---|---|---|
@@ -5322,7 +5325,7 @@ characters of a response body.
 | `event` | `String` | Event type code. |
 | `message` | `String` | Human-readable event message. |
 | `payload` | `Object` | Event-specific object, array, or null; `getPayload()` returns only object-shaped values. |
-| `origin` | `Map<String,Object>` | Origin IP and user-agent details when supplied. |
+| `origin` | `Map<String,Object>` | Where the action came from: `ip`, `user-agent` and, when recorded, `location` with any of the keys of `ActivityOrigin.Location`. It is personal data; store only what you need. |
 | `created_at` | `Long` | Unix timestamp in seconds. |
 | `subject` | `Map<String,Object>` | Actor, including its `type` discriminator. |
 | `object` | `Map<String,Object>` | Entity affected by the event, including its `type` discriminator. |
@@ -5463,7 +5466,7 @@ Documented statuses: `200` The document's watchers; `400` `watcher_ids` missing 
 - **HTTP:** `POST /v1/accounts/{accountId}/envelopes/{envelopeId}/signers/{signerId}/estimate-resend-cost`
 - **Auth:** API key, or OAuth with `documents:write`.
 
-What reminding a signer of the whole envelope would cost, sending and charging nothing. The reminder is one message per notification method for all of the envelope's documents, so it costs what one document's reminder costs, whatever the number of documents, at the workspace's reminder prices: nothing by e-mail and the WhatsApp resend price by WhatsApp, unless its plan prices them otherwise. Answers as a document's reminder estimate. It does not check whether a reminder would be accepted now: the reminder itself refuses a closed envelope (`409`), and a signer with nothing left to sign or one reminded too recently or too often (`400`).
+What reminding a signer of the whole envelope would cost, sending and charging nothing. The reminder is one message per notification method for all of the envelope's documents, so it costs what one document's reminder costs, whatever the number of documents, at the workspace's reminder prices: nothing by e-mail and the WhatsApp resend price by WhatsApp, unless its plan prices them otherwise. Answers as a document's reminder estimate. It does not check whether a reminder would be accepted now: the reminder itself refuses a closed envelope (`409`), and a signer with nothing left to sign, one whose identity check was declined or abandoned or one reminded too recently or too often (`400`).
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---:|---|

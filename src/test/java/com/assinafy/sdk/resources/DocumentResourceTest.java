@@ -6,7 +6,9 @@ import com.assinafy.sdk.models.Document;
 import com.assinafy.sdk.models.DocumentActivity;
 import com.assinafy.sdk.models.PaginatedResult;
 import com.assinafy.sdk.models.Tag;
+import com.assinafy.sdk.request.CreateDocumentFromTemplateRequest;
 import com.assinafy.sdk.request.ListParams;
+import com.assinafy.sdk.request.TemplateSigner;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -270,6 +272,24 @@ class DocumentResourceTest {
         assertThat(mock.lastCaptured().getMethod()).isEqualTo("PUT");
         assertThat(mock.lastCaptured().getPath()).isEqualTo("/accounts/acc/documents/doc-1/tags");
         assertThat(mock.lastCaptured().getJsonBody()).contains("tags").contains("Contracts").contains("Urgent");
+    }
+
+    @Test
+    void tagRequestsAcceptAtMostOneThousandNames() {
+        MockApiHttpClient http = new MockApiHttpClient();
+        DocumentResource resource = new DocumentResource(http, "acc");
+        List<String> tooMany = java.util.Collections.nCopies(1001, "Contracts");
+        CreateDocumentFromTemplateRequest template = CreateDocumentFromTemplateRequest.builder()
+                .signers(List.of(TemplateSigner.builder().roleId("role").id("signer").build()))
+                .tags(tooMany).build();
+        assertThatThrownBy(() -> resource.appendTags("d", tooMany)).isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> resource.replaceTags("d", tooMany)).isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> resource.createFromTemplate("t", template)).isInstanceOf(ValidationException.class);
+        assertThat(http.capturedCount()).isZero();
+
+        http.enqueue(200, "{\"status\":200,\"data\":[]}");
+        resource.appendTags("d", tooMany.subList(0, 1000));
+        assertThat(http.capturedCount()).isEqualTo(1);
     }
 
     @Test

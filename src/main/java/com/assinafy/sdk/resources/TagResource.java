@@ -1,6 +1,7 @@
 package com.assinafy.sdk.resources;
 
 import com.assinafy.sdk.Logger;
+import com.assinafy.sdk.exceptions.ValidationException;
 import com.assinafy.sdk.http.ApiHttpClient;
 import com.assinafy.sdk.models.PaginatedResult;
 import com.assinafy.sdk.models.Tag;
@@ -9,6 +10,7 @@ import com.assinafy.sdk.request.ListParams;
 import com.assinafy.sdk.request.RenameTagRequest;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -122,6 +124,11 @@ public class TagResource extends BaseResource {
         return callList("Failed to list tags",
                 () -> http.get("/accounts/" + id + "/tags", queryParams),
                 Tag.class);
+    }
+
+    static void validateNames(List<String> names) {
+        if (names.size() > 1000) throw new ValidationException("At most 1000 tag names are allowed at a time");
+        names.forEach(TagResource::validateName);
     }
 
     static void validateName(String name) {

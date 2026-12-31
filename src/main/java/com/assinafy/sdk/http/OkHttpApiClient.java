@@ -30,7 +30,8 @@ import java.util.regex.Pattern;
  *
  * <p>The transport does not follow redirects. It prefers API-key authentication when both an API
  * key and bearer token are supplied. Public, OAuth grant, and signer-access-code operations omit
- * both workspace credential headers.
+ * both workspace credential headers. A request that changes data is never re-sent automatically;
+ * reads, estimates and field validation may be. All instances share one connection pool.
  */
 public class OkHttpApiClient implements ApiHttpClient {
 
@@ -43,21 +44,9 @@ public class OkHttpApiClient implements ApiHttpClient {
             "/public/.*|/oauth/(?:token|revoke)|/documents/[^/]+/verify|/embed/sessions/[^/]+/exchange"
                     + "|/signers/downloads/[^/]+(?:/pades|/resend)?"
                     + "|/signers/[^/]+/documents/[^/]+/download/[^/]+");
-    /** Routes where a second delivery of the same request changes the outcome. */
-    private static final Pattern ONE_SHOT = Pattern.compile(
-            "/oauth/(?:token|revoke)|/embed/sessions/[^/]+/exchange|/verify|/sign/certified-copy"
-                    + "|/signers/downloads/[^/]+/resend|/signers/identity-verification|/signers/certificate/(?:start|complete)"
-                    + "|/documents/[^/]+/assignments/(?!estimate-cost$)[^/]+|/signers/documents/sign-multiple"
-                    + "|/signers/(?:approve|handoff)|/documents/[^/]+/signers/[^/]+/replacement"
-                    + "|/documents/[^/]+/assignments(?:/[^/]+/reject)?|/signers/documents/decline-multiple"
-                    + "|/accounts/[^/]+/(?:documents|envelopes|templates/[^/]+/documents|envelopes/[^/]+/documents)"
-                    + "|/public/documents/[^/]+/send-token"
-                    + "|/documents/[^/]+/assignments/[^/]+/signers/[^/]+/resend"
-                    + "|/accounts/[^/]+/envelopes/[^/]+/signers/[^/]+/resend"
-                    + "|/accounts/[^/]+/webhooks/endpoints/[^/]+/secret/rotate"
-                    + "|/documents/[^/]+/assignments/[^/]+/reset-expiration"
-                    + "|/documents/[^/]+/scheduled-sends"
-                    + "|/accounts/[^/]+/scheduled-sends(?:/[^/]+/(?:cancel|send))?");
+    /** Routes that take a body but only calculate or check, so a second delivery changes nothing. */
+    private static final Pattern REPEATABLE = Pattern.compile(
+            ".*/(?:estimate-cost|estimate-resend-cost|validate|validate-multiple)");
 
     /** Lenient mapper used only to extract an error message from a failed binary download. */
     private static final ObjectMapper ERROR_MAPPER = new ObjectMapper();
@@ -71,6 +60,9 @@ public class OkHttpApiClient implements ApiHttpClient {
             new ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS).tlsVersions(TlsVersion.TLS_1_3, TlsVersion.TLS_1_2).build(),
             ConnectionSpec.CLEARTEXT);
 
+    /** Every transport derives from this client, so they share one connection pool. */
+    private static final OkHttpClient SHARED = new OkHttpClient.Builder().connectionSpecs(CONNECTION_SPECS).build();
+
     final OkHttpClient client;
     private final String baseUrl;
 
@@ -82,7 +74,7 @@ public class OkHttpApiClient implements ApiHttpClient {
      * @param apiKey API key sent in {@code X-Api-Key}, or {@code null}
      * @param token bearer token used when {@code apiKey} is blank, or {@code null}
      * @param timeoutMs positive call, connection, read, and write timeout in milliseconds
-     * @throws IllegalArgumentException if the base URL is invalid or the timeout is not positive
+     * @throws IllegalArgumentException if the base URL, a credential or the timeout is invalid
      */
     public OkHttpApiClient(String baseUrl, String apiKey, String token, long timeoutMs) {
         this(baseUrl, apiKey, token, timeoutMs, true);
@@ -103,8 +95,8 @@ public class OkHttpApiClient implements ApiHttpClient {
      * @param apiKey API key sent in {@code X-Api-Key}, or {@code null}
      * @param token bearer token used when {@code apiKey} is blank, or {@code null}
      * @param timeoutMs positive call, connection, read, and write timeout in milliseconds
-     * @param allowRetries whether OkHttp may re-send a request on its own
-     * @throws IllegalArgumentException if the base URL is invalid or the timeout is not positive
+     * @param allowRetries whether OkHttp may re-send reads, estimates and validations on its own
+     * @throws IllegalArgumentException if the base URL, a credential or the timeout is invalid
      */
     public OkHttpApiClient(String baseUrl, String apiKey, String token, long timeoutMs,
                            boolean allowRetries) {
@@ -126,12 +118,13 @@ public class OkHttpApiClient implements ApiHttpClient {
         if (acceptLanguage != null && (acceptLanguage.isBlank() || !acceptLanguage.matches("[ -~]+"))) {
             throw new IllegalArgumentException("Invalid Accept-Language header");
         }
+        requireHeaderValue(apiKey, "API key");
+        requireHeaderValue(token, "Bearer token");
         if (timeoutMs <= 0) throw new IllegalArgumentException("timeoutMs must be greater than zero");
         this.baseUrl = normaliseBaseUrl(baseUrl);
         String basePath = HttpUrl.get(this.baseUrl).encodedPath();
         int pathPrefixLength = basePath.endsWith("/") ? basePath.length() - 1 : basePath.length();
-        this.client = new OkHttpClient.Builder()
-                .connectionSpecs(CONNECTION_SPECS)
+        this.client = SHARED.newBuilder()
                 .retryOnConnectionFailure(allowRetries)
                 .followRedirects(false)
                 .followSslRedirects(false)
@@ -157,12 +150,19 @@ public class OkHttpApiClient implements ApiHttpClient {
                     }
                     // retryOnConnectionFailure(false) does not stop OkHttp repeating a request
                     // answered 503 with Retry-After: 0; a one-shot body is never sent twice.
-                    if ((!allowRetries || ONE_SHOT.matcher(path).matches()) && request.body() != null) {
+                    if (request.body() != null && (!allowRetries || !REPEATABLE.matcher(path).matches())) {
                         builder.method(request.method(), oneShot(request.body()));
                     }
                     return chain.proceed(builder.build());
                 })
                 .build();
+    }
+
+    // OkHttp quotes a rejected X-Api-Key value in its exception, so check it here without echoing it.
+    private static void requireHeaderValue(String value, String name) {
+        if (value != null && !value.isBlank() && !value.matches("[!-~]+")) {
+            throw new IllegalArgumentException(name + " must not contain spaces, line breaks or non-ASCII characters");
+        }
     }
 
     private static RequestBody oneShot(RequestBody body) {

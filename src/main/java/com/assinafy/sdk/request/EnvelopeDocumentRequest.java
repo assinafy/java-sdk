@@ -95,12 +95,13 @@ public class EnvelopeDocumentRequest {
     @JsonProperty("max_total_credits")
     private BigDecimal maxTotalCredits;
 
-    /** Nonnegative cost ceiling for adding this document; ignored during envelope creation.
+    /** Nonnegative cost ceiling for adding this document to an existing envelope.
      * @return the max_total_credits value, or null when absent
      */
     public BigDecimal getMaxTotalCredits() { return maxTotalCredits; }
 
-    /** Sets max_total_credits.
+    /** Sets max_total_credits. Only for {@code addDocument}: envelope creation refuses it, because
+     * the ceiling belongs to {@link CreateEnvelopeRequest}.
      * @param value the max_total_credits value
      */
     public void setMaxTotalCredits(BigDecimal value) { maxTotalCredits = value; }
@@ -140,7 +141,8 @@ public class EnvelopeDocumentRequest {
          * @return this builder
          */
         public Builder copyReceiverIds(List<String> value) { request.setCopyReceiverIds(value); return this; }
-        /** Sets max_total_credits.
+        /** Sets max_total_credits. Only for {@code addDocument}: envelope creation refuses it, because
+         * the ceiling belongs to {@link CreateEnvelopeRequest}.
          * @param value the max_total_credits value
          * @return this builder
          */

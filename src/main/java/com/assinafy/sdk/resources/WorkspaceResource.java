@@ -13,7 +13,6 @@ import com.assinafy.sdk.models.Workspace;
 import com.assinafy.sdk.request.CreateWorkspaceRequest;
 import com.assinafy.sdk.request.UpdateWorkspaceRequest;
 
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -560,7 +559,8 @@ public class WorkspaceResource extends BaseResource {
             throw new ValidationException("Logo image data is empty");
         }
         String name = fileName != null ? fileName : "logo";
-        String contentType = detectImageContentType(imageData);
+        String contentType = imageContentType(imageData);
+        if (contentType == null) throw new ValidationException("Logo image must be PNG, JPEG or WebP");
         return callMap("Failed to upload account logo",
                 () -> http.postFile("/accounts/" + id + "/logo", "file", name, imageData, contentType));
     }
@@ -575,17 +575,6 @@ public class WorkspaceResource extends BaseResource {
     public void deleteLogo(String accountId) {
         String id = pathSegment(accountId, "Account ID");
         callVoid("Failed to delete account logo", () -> http.delete("/accounts/" + id + "/logo"));
-    }
-
-    private static String detectImageContentType(byte[] data) {
-        if (data.length >= 3 && (data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8 && (data[2] & 0xFF) == 0xFF) {
-            return "image/jpeg";
-        }
-        if (data.length >= 12 && new String(data, 0, 4, StandardCharsets.ISO_8859_1).equals("RIFF")
-                && new String(data, 8, 4, StandardCharsets.ISO_8859_1).equals("WEBP")) return "image/webp";
-        if (data.length >= 4 && (data[0] & 0xff) == 0x89
-                && data[1] == 'P' && data[2] == 'N' && data[3] == 'G') return "image/png";
-        throw new ValidationException("Logo image must be PNG, JPEG or WebP");
     }
 
     private static void validateSenderType(String value) {

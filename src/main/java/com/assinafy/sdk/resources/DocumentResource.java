@@ -150,7 +150,8 @@ public class DocumentResource extends BaseResource {
      *
      * @param fileData  the document bytes (non-empty, ≤ 25 MB)
      * @param fileName  the file name (PDF, DOC, DOCX or ODT)
-     * @param metadata  optional metadata sent as a multipart field, or {@code null}
+     * @param metadata  optional multipart field, or {@code null}; the API accepts it but does not store or
+     *                  return it, so keep your own data by document ID
      * @param accountId workspace/account ID; falls back to the client default when {@code null}
      * @return the uploaded document summary
      * @throws com.assinafy.sdk.exceptions.ValidationException if the file is invalid
@@ -165,7 +166,7 @@ public class DocumentResource extends BaseResource {
      * or plan returns 403. See {@link #upload(byte[], String, Map, String)} for the full payload.
      * @param fileData document bytes
      * @param fileName PDF, DOC, DOCX or ODT name
-     * @param metadata optional metadata
+     * @param metadata optional; not stored by the API, see {@link #upload(byte[], String, Map, String)}
      * @param accountId workspace ID or null for the configured workspace
      * @param teamId destination team ID or null for workspace-wide visibility
      * @return the created document including its team ID
@@ -185,7 +186,7 @@ public class DocumentResource extends BaseResource {
      * without {@code documents:read} makes the API ignore the key.
      * @param fileData document bytes
      * @param fileName PDF, DOC, DOCX or ODT name
-     * @param metadata optional metadata
+     * @param metadata optional; not stored by the API, see {@link #upload(byte[], String, Map, String)}
      * @param accountId workspace ID or null for the configured workspace
      * @param teamId destination team ID or null for workspace-wide visibility
      * @param idempotencyKey new key per intended document, or null to omit it
@@ -1559,7 +1560,7 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Updated tags; 400 Invalid tag name;
+     * <p>Documented HTTP statuses: 200 Updated tags; 400 Invalid tag name or more than 1,000 names;
      * 401 Missing or invalid credentials;
      * 404 Resource missing or outside team visibility; 500
      * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
@@ -1661,7 +1662,7 @@ public class DocumentResource extends BaseResource {
      * }</pre>
      * <p>The SDK unwraps JSON envelopes to their <code>data</code> value; OAuth responses remain flat.
      * Void methods discard a success payload. Binary methods return the bytes directly.</p>
-     * <p>Documented HTTP statuses: 200 Attached tags; 400 Invalid tag name;
+     * <p>Documented HTTP statuses: 200 Attached tags; 400 Invalid tag name or more than 1,000 names;
      * 401 Missing or invalid credentials;
      * 404 Resource missing or outside team visibility; 500
      * Unexpected server error. Non-2xx HTTP or numeric envelope statuses raise
@@ -1694,7 +1695,7 @@ public class DocumentResource extends BaseResource {
     private List<Tag> sendDocumentTags(
             String documentId, List<String> tags, String accountId, boolean replace) {
         String path = "/accounts/" + accountId + "/documents/" + documentId + "/tags";
-        tags.forEach(TagResource::validateName);
+        TagResource.validateNames(tags);
         String json = serialise(Map.of("tags", tags));
         String label = replace ? "Failed to replace document tags" : "Failed to append document tags";
         return callList(label, () -> replace ? http.put(path, json) : http.post(path, json),
@@ -1824,7 +1825,7 @@ public class DocumentResource extends BaseResource {
                 body.put("editor_fields", request.getEditorFields());
             }
             if (request.getTags() != null) {
-                request.getTags().forEach(TagResource::validateName);
+                TagResource.validateNames(request.getTags());
                 body.put("tags", request.getTags());
             }
             if (request.getTeamId() != null) body.put("team_id", requireId(request.getTeamId(), "Team ID"));

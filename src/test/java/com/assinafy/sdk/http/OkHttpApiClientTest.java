@@ -433,6 +433,24 @@ class OkHttpApiClientTest {
     }
 
     @Test
+    void malformedCredentialsAreRefusedWithoutBeingEchoed() {
+        for (String bad : new String[]{"private-value\n", "private value", "private-valu\u00e9"}) {
+            assertThatThrownBy(() -> new OkHttpApiClient(baseUrl, bad, null, 5_000))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith("API key")
+                    .hasMessageNotContaining("private");
+            assertThatThrownBy(() -> new OkHttpApiClient(baseUrl, null, bad, 5_000))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith("Bearer token")
+                    .hasMessageNotContaining("private");
+        }
+    }
+
+    @Test
+    void transportsShareOneConnectionPool() {
+        assertThat(new OkHttpApiClient(baseUrl, "a", null, 5_000).client.connectionPool())
+                .isSameAs(new OkHttpApiClient(baseUrl, null, "b", 9_000, false).client.connectionPool());
+    }
+
+    @Test
     void rejectsInvalidTransportConfiguration() {
         assertThatThrownBy(() -> new OkHttpApiClient("not-a-url", "k", null, 5_000))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -461,7 +479,9 @@ class OkHttpApiClientTest {
             "/signers/downloads/token/resend", "/oauth/token", "/oauth/revoke",
             "/signers/identity-verification?signer-access-code=code", "/signers/certificate/complete?signer-access-code=code",
             "/public/documents/d/send-token", "/documents/d/assignments/a/signers/s/resend",
-            "/accounts/a/envelopes/e/signers/s/resend"})
+            "/accounts/a/envelopes/e/signers/s/resend",
+            "/accounts", "/accounts/a/signers", "/accounts/a/teams/t/members", "/accounts/a/webhooks/endpoints",
+            "/documents/d/assignments/a/signers/s/embed-sessions", "/accounts/a/documents/d/contract/terminate"})
     void neverReplaysOutcomeChangingRequestsAfter503(String path) throws Exception {
         server.enqueue(response(503).addHeader("Retry-After", "0").body("{}").build());
         server.enqueue(response(200).body("{}").build());
@@ -471,7 +491,8 @@ class OkHttpApiClientTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/signers/documents/sign-multiple", "/signers/documents/decline-multiple",
-            "/documents/d/assignments/a/reject"})
+            "/documents/d/assignments/a/reject",
+            "/documents/d/cancel"})
     void neverReplaysParticipantDecisionsAfter503(String path) throws Exception {
         server.enqueue(response(503).addHeader("Retry-After", "0").body("{}").build());
         server.enqueue(response(200).body("{}").build());
@@ -484,14 +505,15 @@ class OkHttpApiClientTest {
     void routeRulesMatchWholePathsOnly() throws Exception {
         server.enqueue(response(503).addHeader("Retry-After", "0").body("{}").build());
         server.enqueue(response(200).body("{}").build());
-        assertThat(withApiKey().post("/accounts/a/documents/d/verify", "{}").getStatusCode()).isEqualTo(200);
+        assertThat(withApiKey().get("/accounts/a/documents/d/verify").getStatusCode()).isEqualTo(200);
         assertThat(server.getRequestCount()).isEqualTo(2);
         assertThat(server.takeRequest().getHeaders().get("X-Api-Key")).isEqualTo("secret-key");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/accounts/a/signers", "/documents/d/assignments/estimate-cost"})
-    void replaysAnOrdinaryRequestAfter503WithZeroRetryAfter(String path) throws Exception {
+    @ValueSource(strings = {"/accounts/a/fields/f/validate", "/accounts/a/fields/validate-multiple",
+            "/documents/d/assignments/a/signers/s/estimate-resend-cost", "/documents/d/assignments/estimate-cost"})
+    void replaysACalculationAfter503WithZeroRetryAfter(String path) throws Exception {
         server.enqueue(response(503).addHeader("Retry-After", "0").body("{}").build());
         server.enqueue(response(200).body("{}").build());
         assertThat(withApiKey().post(path, "{}").getStatusCode()).isEqualTo(200);

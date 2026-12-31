@@ -955,6 +955,7 @@ public class SignerResource extends BaseResource {
      * <li>400: The code is wrong, or the signer's step has not started yet (sequential
      * signing).</li>
      * <li>401: Missing or invalid credentials.</li>
+     * <li>409: The signer was replaced, or their contact changed, meanwhile: the code no longer counts.</li>
      * <li>410: With a signer access code: the code is closed, because its signer finished (for a
      * document of an envelope, every document of it they are on) more than 30 minutes ago. It still
      * shows the signer's status and asks for the certified copy (<code>GET /v1/sign</code>).</li>
@@ -1160,11 +1161,10 @@ public class SignerResource extends BaseResource {
         if (imageData == null || imageData.length == 0) {
             throw new ValidationException("Signature image data is empty");
         }
-        boolean png = imageData.length >= 4 && (imageData[0] & 0xff) == 0x89
-                && imageData[1] == 'P' && imageData[2] == 'N' && imageData[3] == 'G';
-        boolean jpeg = imageData.length >= 3 && (imageData[0] & 0xff) == 0xff
-                && (imageData[1] & 0xff) == 0xd8 && (imageData[2] & 0xff) == 0xff;
-        if (!png && !jpeg) throw new ValidationException("Signature image must be PNG or JPEG");
+        String contentType = imageContentType(imageData);
+        if (contentType == null || contentType.equals("image/webp")) {
+            throw new ValidationException("Signature image must be PNG or JPEG");
+        }
         String path = withAccessCode("/signature", signerAccessCode);
         if (type != null && !type.isBlank()) path = path + "&type=" + encode(type);
         if (reuse != null) path = path + "&reuse=" + reuse;

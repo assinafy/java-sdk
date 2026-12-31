@@ -55,6 +55,9 @@ class EmbedResourceTest {
         assertThatThrownBy(() -> resource.deleteOrigin("..")).isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> resource.createSession("d", "a", "")).isInstanceOf(ValidationException.class);
         assertThatThrownBy(() -> resource.exchangeSession("short", null)).isInstanceOf(ValidationException.class);
+        String longOrigin = "https://" + "a.".repeat(124) + "invalid";
+        assertThatThrownBy(() -> resource.exchangeSession("a".repeat(64), longOrigin))
+                .isInstanceOf(ValidationException.class).hasMessageContaining("255");
         assertThat(http.capturedCount()).isZero();
     }
 

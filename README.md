@@ -15,11 +15,11 @@ A [referência](docs/API_REFERENCE.md) detalha rotas, campos, respostas e erros.
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.15.0</version>
+  <version>2.16.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.15.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.16.0")`.
 
 ## Fluxo completo de assinatura
 

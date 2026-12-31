@@ -192,6 +192,14 @@ public abstract class BaseResource {
         }
     }
 
+    /** Media type from the leading bytes, or null when the image is not PNG, JPEG or WebP. */
+    static String imageContentType(byte[] data) {
+        String head = new String(data, 0, Math.min(data.length, 12), StandardCharsets.ISO_8859_1);
+        if (head.startsWith("\u0089PNG")) return "image/png";
+        if (head.startsWith("\u00ff\u00d8\u00ff")) return "image/jpeg";
+        return head.startsWith("RIFF") && head.startsWith("WEBP", 8) ? "image/webp" : null;
+    }
+
     static void requireUniqueIds(Object value, String label, boolean allowEmpty) {
         if (!(value instanceof List<?> ids) || (!allowEmpty && ids.isEmpty())) {
             throw new ValidationException(label + " must be a list of IDs");

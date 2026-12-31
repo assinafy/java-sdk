@@ -174,7 +174,8 @@ public class UploadAndRequestSignaturesRequest {
     /**
      * Sets the metadata.
      *
-     * @param metadata the metadata
+     * @param metadata optional upload field; the API does not store or return it, so keep your own data
+     *                 by document ID
      */
     public void setMetadata(Map<String, Object> metadata) { this.metadata = metadata; }
 
@@ -447,7 +448,8 @@ public class UploadAndRequestSignaturesRequest {
         /**
          * Sets the metadata for the object being built.
          *
-         * @param metadata the metadata
+         * @param metadata optional upload field; the API does not store or return it, so keep your own data
+     *                 by document ID
          * @return this builder
          */
         public Builder metadata(Map<String, Object> metadata) { req.setMetadata(metadata); return this; }

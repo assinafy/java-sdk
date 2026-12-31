@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-12-31
+
+### Changed
+
+- The default transport sends every request that changes data once. Reads, estimates and field
+  validations may still be re-sent after a connection failure or a `503` with `Retry-After: 0`.
+- All clients in a process share one connection pool, so an application serving many workspaces
+  reuses its connections.
+- Document tag requests and template documents accept at most 1,000 tag names, the API's limit.
+- Update Okio to 3.19.0, the Maven Enforcer plugin to 3.8.0 and the Maven Wrapper to 3.4.0.
+
+### Fixed
+
+- An API key or token with a line break, space or non-ASCII character is refused when the client is
+  built. Its value no longer appears in exception messages.
+- Envelope creation refuses `maxTotalCredits` on a document instead of ignoring it.
+- An embed `parentOrigin` over 255 characters is refused before sending.
+- Document that field patterns need delimiters (`/^[A-Z]+$/`), that upload `metadata` is not
+  stored by the API, the `location` of webhook events, and the refusals for replaced signers,
+  abandoned identity checks and embed session limits.
+
+**Migration:** trim API keys and tokens loaded from files. Set the envelope credit ceiling on
+`CreateEnvelopeRequest`; `maxTotalCredits` on `EnvelopeDocumentRequest` applies to
+`envelopes().addDocument(...)`. Handle `NetworkException` on writes by reading the current state or
+repeating the call with its saved creation key.
+
 ## [2.15.0] - 2026-12-29
 
 ### Added

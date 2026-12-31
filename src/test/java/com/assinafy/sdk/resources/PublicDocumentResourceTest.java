@@ -22,12 +22,12 @@ class PublicDocumentResourceTest {
 
     @Test
     void getBasicInfoGetsPublicDocumentsPathAndReturnsTypedDetails() {
-        mock.enqueue(200, "{\"status\":200,\"data\":{\"id\":\"doc1\",\"name\":\"x.pdf\",\"status\":\"metadata_ready\"}}");
+        mock.enqueue(200, "{\"status\":200,\"data\":{\"resource\":\"document\",\"id\":\"doc1\",\"name\":\"x.pdf\",\"page_count\":\"2\",\"created_by\":\"Owner\"}}");
         com.assinafy.sdk.models.Document d = resource.getBasicInfo("doc1");
         assertThat(mock.lastCaptured().getMethod()).isEqualTo("GET");
         assertThat(mock.lastCaptured().getPath()).isEqualTo("/public/documents/doc1");
         assertThat(d.getId()).isEqualTo("doc1");
-        assertThat(d.getStatus()).isEqualTo("metadata_ready");
+        assertThat(d.getName()).isEqualTo("x.pdf");
     }
 
     @Test

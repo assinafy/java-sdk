@@ -72,6 +72,21 @@ class EnvelopeResourceTest {
     }
 
     @Test
+    void creationRefusesACeilingSetOnADocument() {
+        var http = new MockApiHttpClient().enqueue(200, "{\"status\":200,\"data\":{\"total_credits\":1}}");
+        var resource = new EnvelopeResource(http, "account");
+        var request = CreateEnvelopeRequest.builder().name("Agreements")
+                .signers(List.of(SignerReference.builder().id("signer").build()))
+                .documents(List.of(EnvelopeDocumentRequest.builder().id("document").signerIds(List.of("signer"))
+                        .maxTotalCredits(BigDecimal.ZERO).build())).build();
+        assertThatThrownBy(() -> resource.create(request)).isInstanceOf(ValidationException.class)
+                .hasMessageContaining("on the envelope");
+        assertThat(http.capturedCount()).isZero();
+        resource.estimateCost(request);
+        assertThat(http.lastCaptured().getJsonBody()).doesNotContain("max_total_credits");
+    }
+
+    @Test
     void preservesNullUpdatesAndSupportsTheWholeLifecycle() throws Exception {
         var http = new MockApiHttpClient().enqueue(200, "{\"status\":200,\"data\":[]}",
                         Map.of("X-Pagination-Per-Page", "2"))

@@ -254,8 +254,9 @@ public class EmbedResource extends BaseResource {
      * the document can no longer be signed or the signer's step has not started
      * (<code>document_unavailable</code>), or the workspace has no embed origin
      * (<code>embed_origins_missing</code>), <code>403</code> with code <code>PlanRestricted</code>
-     * when the plan does not include embedded signing, and <code>429</code> after 30 sessions for
-     * one signer in an hour.</p>
+     * when the plan does not include embedded signing, <code>403</code> for a member who is not an
+     * owner or organizer, and <code>429</code> after 30 sessions for one signer of an assignment
+     * in an hour.</p>
      *
      * <p><strong>HTTP:</strong> <code>POST
      * /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/embed-sessions</code>.
@@ -283,7 +284,8 @@ public class EmbedResource extends BaseResource {
      * The signer can not sign right now (<code>already_signed</code>,
      * <code>document_not_ready</code>, <code>document_unavailable</code>), or the workspace has no
      * embed origin (<code>embed_origins_missing</code>); 429 More than 30 sessions for this signer
-     * in the last hour; 500 Unexpected server error. {@link
+     * of the assignment in an hour, or too many API requests (see
+     * {@link com.assinafy.sdk.exceptions.RateLimitException}); 500 Unexpected server error. {@link
      * com.assinafy.sdk.exceptions.ApiException#getCode()} returns the refusal code when the API
      * sends one. Non-2xx HTTP or numeric envelope statuses raise <code>ApiException</code>; 401/403
      * raise <code>AuthenticationException</code>, 429 raises <code>RateLimitException</code>, and
@@ -339,7 +341,7 @@ public class EmbedResource extends BaseResource {
      *     ]
      *   }
      * }</pre>
-     * <p>Documented HTTP statuses: 200 The signing session; 409 The signer or document can not sign
+     * <p>Documented HTTP statuses: 200 The signing session; 400 Invalid input; 409 The signer or document can not sign
      * right now (<code>already_signed</code>, <code>document_not_ready</code>,
      * <code>document_unavailable</code>); 410 Unknown, expired or already used token
      * (<code>embed_session_invalid</code>); 500 Unexpected server error. {@link
@@ -350,7 +352,8 @@ public class EmbedResource extends BaseResource {
      * <code>ValidationException</code> before a request.</p>
      *
      * @param token single-use session token; only the embed page should exchange it
-     * @param parentOrigin optional origin hosting the iframe
+     * @param parentOrigin optional origin hosting the iframe, up to 255 characters; the API records it
+     *                     without verifying it
      * @return the signer access code and signing context
      * @throws ValidationException if local arguments are invalid
      */
@@ -358,7 +361,10 @@ public class EmbedResource extends BaseResource {
         requireId(token, "Embed token");
         if (token.length() != 64) throw new ValidationException("Embed token must have 64 characters");
         String path = "/embed/sessions/" + pathSegment(token, "Embed token") + "/exchange";
-        if (parentOrigin != null) validateOrigin(parentOrigin);
+        if (parentOrigin != null) {
+            validateOrigin(parentOrigin);
+            requireText(parentOrigin, "Parent origin", 255);
+        }
         String json = serialise(parentOrigin == null ? Map.of() : Map.of("parent_origin", parentOrigin));
         return call("Failed to exchange embed session", () -> http.post(path, json), EmbedSessionExchange.class);
     }

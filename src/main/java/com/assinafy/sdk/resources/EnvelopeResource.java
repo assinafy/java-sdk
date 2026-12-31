@@ -963,7 +963,8 @@ public class EnvelopeResource extends BaseResource {
      *   }
      * }</pre>
      * <p>Documented HTTP statuses: 200 Reminder result; 400 The signer has nothing left to sign in
-     * the envelope: every document of theirs is signed, closed or past its deadline; the signer was
+     * the envelope: every document of theirs is signed, closed or past its deadline; their identity
+     * check was declined or abandoned (they need a new signature request); the signer was
      * reminded less than 2 minutes ago, or is being reminded now, or the workspace already reminded
      * them 10 times in the 24 hours since the first of those reminders (one that may have gone out
      * counts; the signer asking for their link again doesn't; a reminder through any document of
@@ -1270,7 +1271,8 @@ public class EnvelopeResource extends BaseResource {
      * workspace's reminder prices: nothing by e-mail and the WhatsApp resend price by WhatsApp,
      * unless its plan prices them otherwise. Answers as a document's reminder estimate. It does not
      * check whether a reminder would be accepted now: the reminder itself refuses a closed envelope
-     * (<code>409</code>), and a signer with nothing left to sign or one reminded too recently or
+     * (<code>409</code>), a signer with nothing left to sign, one whose identity check was
+     * declined or abandoned, or one reminded too recently or
      * too often (<code>400</code>).</p>
      *
      * <p><strong>HTTP:</strong> <code>POST
@@ -1365,6 +1367,9 @@ public class EnvelopeResource extends BaseResource {
         int totalCopyReceivers = 0;
         for (EnvelopeDocumentRequest document : request.getDocuments()) {
             Map<String, Object> payload = documentPayload(document);
+            if (!estimate && document.getMaxTotalCredits() != null) {
+                throw new ValidationException("Set maxTotalCredits on the envelope, not on its documents");
+            }
             if (!documentIds.add(document.getId())) throw new ValidationException("Duplicate document ID");
             for (String signerId : document.getSignerIds()) {
                 SignerReference signer = signers.get(signerId);

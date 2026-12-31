@@ -15,11 +15,11 @@ The [reference](docs/API_REFERENCE.md) covers each route, request, response and 
 <dependency>
   <groupId>com.assinafy</groupId>
   <artifactId>assinafy-sdk</artifactId>
-  <version>2.15.0</version>
+  <version>2.16.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.assinafy:assinafy-sdk:2.15.0")`.
+Gradle: `implementation("com.assinafy:assinafy-sdk:2.16.0")`.
 
 ## Complete signing flow
 

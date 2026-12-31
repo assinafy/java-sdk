@@ -575,7 +575,7 @@ public class AssignmentResource extends BaseResource {
     /**
      * Update an assignment's expiration. Passing {@code expiresAt = null} sends
      * {@code expires_at: null} to clear it. The API emails only pending signers already
-     * invited by email whose turn has arrived. A 503 may leave the change saved with
+     * invited by email whose turn has arrived, and nobody when the date is unchanged. A 503 may leave the change saved with
      * some signers uninformed. Read the assignment before retrying. The default transport
      * never automatically replays this change.
      *

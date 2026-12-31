@@ -40,7 +40,7 @@ public class WebhookPayload {
     @JsonProperty("payload")
     private Object payloadRaw;
 
-    /** Originating IP / user agent of the request that triggered the event. */
+    /** Address, user agent and location of the request that triggered the event. */
     @JsonProperty("origin")
     private Map<String, Object> origin;
 
@@ -160,9 +160,11 @@ public class WebhookPayload {
     public Object getPayloadRaw() { return payloadRaw; }
 
     /**
-     * Returns the origin.
+     * Returns where the action came from: {@code ip}, {@code user-agent} and, for events recorded
+     * with one, a {@code location} object with any of the parts of {@link ActivityOrigin.Location}.
+     * It is personal data of whoever acted; store only what you need.
      *
-     * @return the origin
+     * @return the origin, or {@code null} when the event did not come from a request
      */
     public Map<String, Object> getOrigin() { return origin; }
 
